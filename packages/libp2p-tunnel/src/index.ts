@@ -2,6 +2,8 @@ export {
   ENVIRONMENT_PEER_KEY_FILE,
   environmentPeerIdFromKey,
   COVE_TUNNEL_REGISTER_PROTOCOL,
+  decodeLibp2pPrivateKey,
+  encodeLibp2pPrivateKey,
   isAllowedLoopbackHost,
   loadOrCreateLibp2pPrivateKey,
   readBoundedJsonLine,

@@ -58,15 +58,18 @@ jobs:
         run: docker build -f infra/cp/Dockerfile --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" -t "$IMAGE:$GITHUB_SHA" .
       - name: Verify migrations and control panel discovery
         run: |
+          secrets_file="$(mktemp)"
+          docker run --rm "$IMAGE:$GITHUB_SHA" node infra/cp/src/bin.ts --generate-secrets > "$secrets_file"
+          peer="$(sed -n 's/^# libp2pPeerId=//p' "$secrets_file")"
           docker run -d --name cove-cp --network host \
+            --env-file "$secrets_file" \
             -e DATABASE_URL=postgres://postgres:cove-test@127.0.0.1:5432/cove \
             -e COVE_CP_PUBLIC_URL=http://127.0.0.1:8787 \
-            -e COVE_CP_DATA_DIR=/tmp/cove \
             "$IMAGE:$GITHUB_SHA"
-          trap 'docker logs cove-cp; docker rm -f cove-cp' EXIT
+          trap 'rm -f "$secrets_file"; docker logs cove-cp; docker rm -f cove-cp' EXIT
           curl --fail --silent --show-error --retry 12 --retry-delay 1 --retry-connrefused \
-            http://127.0.0.1:8787/.well-known/cove-control-plane | jq -e \
-            '.controlPlaneUrl == "http://127.0.0.1:8787" and (.libp2p.peerId | type == "string")'
+            http://127.0.0.1:8787/.well-known/cove-control-plane | jq -e --arg peer "$peer" \
+            '.controlPlaneUrl == "http://127.0.0.1:8787" and .libp2p.peerId == $peer'
       - name: Publish versioned image
         if: inputs.publish && github.repository == 'reonokiy/covecode' && github.ref_type == 'tag'
         env:

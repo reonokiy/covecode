@@ -26,13 +26,10 @@ services:
       - "8787:8787"
       - "4001:4001"
       - "4002:4002"
-    volumes:
-      - cp_state:/data/cove-cp
     environment:
       HOST: 0.0.0.0
       PORT: "8787"
       DATABASE_URL: postgres://cove:cove-change-me@postgres:5432/cove_cp
-      COVE_CP_DATA_DIR: /data/cove-cp
       COVE_CP_AUTO_MIGRATE: ${COVE_CP_AUTO_MIGRATE:-true}
       # Replace with your public HTTPS origin and OIDC provider settings:
       COVE_CP_PUBLIC_URL: ${COVE_CP_PUBLIC_URL:-http://localhost:8787}
@@ -43,10 +40,11 @@ services:
       COVE_CP_LIBP2P_ENABLED: "true"
       COVE_CP_LIBP2P_LISTEN: /ip4/0.0.0.0/tcp/4001,/ip4/0.0.0.0/tcp/4002/ws
       COVE_CP_LIBP2P_ANNOUNCE: ${COVE_CP_LIBP2P_ANNOUNCE:-}
+      COVE_CP_LIBP2P_PRIVATE_KEY: ${COVE_CP_LIBP2P_PRIVATE_KEY:?Set COVE_CP_LIBP2P_PRIVATE_KEY}
       COVE_CP_LIBP2P_REPLICAS: ${COVE_CP_LIBP2P_REPLICAS:-}
-      COVE_CP_SIGNING_PRIVATE_KEY: ${COVE_CP_SIGNING_PRIVATE_KEY:-}
+      COVE_CP_SIGNING_PRIVATE_KEY: ${COVE_CP_SIGNING_PRIVATE_KEY:?Set COVE_CP_SIGNING_PRIVATE_KEY}
       COVE_CP_SIGNING_PUBLIC_KEY: ${COVE_CP_SIGNING_PUBLIC_KEY:-}
-      COVE_CP_TUNNEL_SECRET: ${COVE_CP_TUNNEL_SECRET:-}
+      COVE_CP_TUNNEL_SECRET: ${COVE_CP_TUNNEL_SECRET:?Set COVE_CP_TUNNEL_SECRET}
       COVE_CP_APNS_JOB_SECRET: ${COVE_CP_APNS_JOB_SECRET:-}
       COVE_CP_LIBP2P_RELAY_DURATION_MS: ${COVE_CP_LIBP2P_RELAY_DURATION_MS:-}
       COVE_CP_LIBP2P_RELAY_BYTES: ${COVE_CP_LIBP2P_RELAY_BYTES:-}
@@ -55,4 +53,3 @@ services:
 
 volumes:
   postgres_data:
-  cp_state:

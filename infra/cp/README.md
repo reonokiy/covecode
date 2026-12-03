@@ -28,7 +28,8 @@ Install dependencies from the repository root, start PostgreSQL, configure `.env
 ```sh
 vp i
 cp infra/cp/.env.example infra/cp/.env
-# Edit infra/cp/.env for your database, writable data directory and OIDC provider.
+node infra/cp/src/bin.ts --generate-secrets >> infra/cp/.env
+# Edit infra/cp/.env for your database, public URL, and OIDC provider.
 vp run --filter cove-cp start
 ```
 
@@ -47,13 +48,21 @@ vp run --filter cove-cp typecheck
 
 ## Docker Compose Deployment
 
-Copy [`docker-compose.example.yml`](./docker-compose.example.yml) and adjust `COVE_CP_PUBLIC_URL`, `COVE_CP_OIDC_ISSUER`, `COVE_CP_OIDC_CLIENT_ID`, and `COVE_CP_LIBP2P_ANNOUNCE`:
+Generate static secrets once and write them into `infra/cp/.env`:
+
+```sh
+node infra/cp/src/bin.ts --generate-secrets
+```
+
+Copy [`docker-compose.example.yml`](./docker-compose.example.yml) and set `COVE_CP_PUBLIC_URL`, `COVE_CP_OIDC_ISSUER`, `COVE_CP_OIDC_CLIENT_ID`, `COVE_CP_LIBP2P_ANNOUNCE`, `COVE_CP_SIGNING_PRIVATE_KEY`, `COVE_CP_TUNNEL_SECRET`, and `COVE_CP_LIBP2P_PRIVATE_KEY` (`COVE_CP_SIGNING_PUBLIC_KEY` is derived automatically from `COVE_CP_SIGNING_PRIVATE_KEY`; `COVE_CP_APNS_JOB_SECRET` is required only when APNs is enabled):
 
 ```sh
 docker compose --env-file infra/cp/.env -f infra/cp/docker-compose.example.yml up --build
 ```
 
-For browser relay fallback, serve the web app over HTTPS and advertise a secure WebSocket relay, for example `/dns4/p2p.example.com/tcp/443/tls/ws`. Forward WebSocket upgrades at that hostname to the CP's WebSocket listener (port 4002 by default). Advertise the public TCP listener as well for native clients. The CP includes its peer ID in the discovery response. Keep its data directory on persistent storage.
+`cove-cp` itself is stateless (no local volume / PVC required and compatible with read-only root filesystems); all durable state lives in PostgreSQL.
+
+For browser relay fallback, serve the web app over HTTPS and advertise a secure WebSocket relay, for example `/dns4/p2p.example.com/tcp/443/tls/ws`. Forward WebSocket upgrades at that hostname to the CP's WebSocket listener (port 4002 by default). Advertise the public TCP listener as well for native clients. The CP includes its peer ID in the discovery response.
 
 Give users the HTTPS origin in `COVE_CP_PUBLIC_URL`. Clients fetch `/.well-known/cove-control-plane` there before sign-in. Register the web app’s origin with a trailing slash as an OIDC redirect URI, and `covecode://app/auth/cove` for the desktop app (`covecode-dev://app/auth/cove` for development). Register the mobile app’s Expo redirect URI for its installed variant as well.
 
@@ -65,8 +74,8 @@ On first connection, run `cove connect peer-id` on the environment machine and c
 
 Point one public HTTPS origin at all CP HTTP listeners. Configure the load balancer to check `GET /health`. The API can serve successive requests on different replicas. Give each relay a dedicated DNS name or port that always reaches that peer. For Web clients, terminate TLS for each relay hostname and forward WebSocket upgrades to that replica.
 
-1. Point all replicas at the same PostgreSQL database. Use the same `COVE_CP_PUBLIC_URL`, OIDC settings, tunnel namespace, Ed25519 signing key pair (`COVE_CP_SIGNING_PRIVATE_KEY` and `COVE_CP_SIGNING_PUBLIC_KEY` in PEM format), and `COVE_CP_TUNNEL_SECRET`. For push notifications, configure the same provider credentials and, for APNs, the same `COVE_CP_APNS_JOB_SECRET`. When expanding an existing installation, reuse its signing keys and secrets to preserve issued credentials.
-2. Give each replica a separate persistent `COVE_CP_DATA_DIR`. Start each once with its local listen settings to generate its peer key and read `libp2pPeerId` from the startup log. Keep that key with the same hostname across restarts.
+1. Point all replicas at the same PostgreSQL database. Use the same `COVE_CP_PUBLIC_URL`, OIDC settings, tunnel namespace, Ed25519 signing key (`COVE_CP_SIGNING_PRIVATE_KEY`, plus optional `COVE_CP_SIGNING_PUBLIC_KEY` in PEM format), and `COVE_CP_TUNNEL_SECRET`. For push notifications, configure the same provider credentials and, for APNs, the same `COVE_CP_APNS_JOB_SECRET`. When expanding an existing installation, reuse its signing keys and secrets to preserve issued credentials.
+2. Give each replica a separate `COVE_CP_LIBP2P_PRIVATE_KEY` (run `node infra/cp/src/bin.ts --generate-secrets` once per replica and read its `# libp2pPeerId=...` header). Keep each replica's peer key paired with the same hostname across restarts.
 3. Set `COVE_CP_LIBP2P_REPLICAS` to the same comma-separated list on every replica, including its own address. In this mode each replica advertises the entries ending in its own peer ID. Environments use the full list to maintain reservations. Restart environment hosts with updated runtime configuration after adding relay addresses.
 
    ```dotenv

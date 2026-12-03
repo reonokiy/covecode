@@ -33,7 +33,6 @@ export interface RelayLibp2pNodeOptions {
   readonly listenMultiaddrs?: readonly string[];
   readonly replicaMultiaddrs?: readonly string[];
   readonly announceMultiaddrs?: readonly string[];
-  readonly keyPath?: string;
   readonly privateKey?: PrivateKey;
   readonly maxReservations?: number;
   readonly connectionLimits?: { readonly durationMs?: number; readonly bytes?: number };
@@ -93,7 +92,7 @@ export interface RelayLibp2pNode {
 export async function createRelayLibp2pNode(
   options: RelayLibp2pNodeOptions,
 ): Promise<RelayLibp2pNode> {
-  const privateKey = options.privateKey ?? (await loadOrCreateLibp2pPrivateKey(options.keyPath));
+  const privateKey = options.privateKey ?? (await loadOrCreateLibp2pPrivateKey());
   const listen = [...(options.listenMultiaddrs ?? ["/ip4/127.0.0.1/tcp/0/ws"])];
   let announce = options.announceMultiaddrs?.length ? [...options.announceMultiaddrs] : undefined;
   if (options.replicaMultiaddrs) {

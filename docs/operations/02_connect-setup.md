@@ -10,10 +10,12 @@ is the source of deployment commands and operator configuration.
 
 Configure `infra/cp/.env` from
 [`infra/cp/.env.example`](../../infra/cp/.env.example). Supply a PostgreSQL
-database, OIDC issuer and public client ID, public HTTPS origin, signing keys,
-tunnel secret, and persistent relay data directory. Keep signing keys and
-operator secrets out of client builds. Run the database migrations before
-serving traffic.
+database, OIDC issuer and public client ID, public HTTPS origin, and the
+stateless secret environment variables (`COVE_CP_SIGNING_PRIVATE_KEY`,
+`COVE_CP_TUNNEL_SECRET`, `COVE_CP_LIBP2P_PRIVATE_KEY`, plus
+`COVE_CP_APNS_JOB_SECRET` when APNs is enabled; run `node infra/cp/src/bin.ts
+--generate-secrets` to generate them). Keep signing keys and operator secrets out
+of client builds. Run the database migrations before serving traffic.
 
 Verify `GET /.well-known/cove-control-plane` at the public origin. Clients
 read that metadata before signing in. Give users that origin as their control

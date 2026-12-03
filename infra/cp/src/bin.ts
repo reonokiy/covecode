@@ -6,7 +6,7 @@ import * as Redacted from "effect/Redacted";
 
 import type * as RelayConfiguration from "./Config.ts";
 import * as RelayDb from "./db.ts";
-import { startControlPlaneServer } from "./server.ts";
+import { generateControlPlaneSecrets, startControlPlaneServer } from "./server.ts";
 
 function optionalEnv(value: string | undefined): string | undefined {
   const trimmed = value?.trim();
@@ -85,6 +85,23 @@ function readApnsFromEnv(env: NodeJS.ProcessEnv): RelayConfiguration.ApnsCredent
 }
 
 async function main(): Promise<void> {
+  if (process.argv.slice(2).includes("--generate-secrets")) {
+    const generated = await generateControlPlaneSecrets();
+    const escapedSigningPrivateKey = generated.signingPrivateKey.replace(/\n/gu, "\\n");
+    process.stdout.write(
+      [
+        `# libp2pPeerId=${generated.libp2pPeerId}`,
+        `COVE_CP_SIGNING_PRIVATE_KEY=${escapedSigningPrivateKey}`,
+        `COVE_CP_TUNNEL_SECRET=${generated.tunnelSecret}`,
+        `COVE_CP_LIBP2P_PRIVATE_KEY=${generated.libp2pPrivateKey}`,
+        "# Optional (only required when APNs push is enabled across replicas):",
+        `# COVE_CP_APNS_JOB_SECRET=${generated.apnsJobSecret}`,
+        "",
+      ].join("\n"),
+    );
+    return;
+  }
+
   const env = process.env;
   const databaseUrl = optionalEnv(env["DATABASE_URL"]);
   if (!databaseUrl) {
@@ -93,7 +110,48 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (
+    optionalEnv(env["COVE_CP_DATA_DIR"]) !== undefined ||
+    optionalEnv(env["COVE_CP_LIBP2P_KEY_PATH"]) !== undefined
+  ) {
+    await Effect.runPromise(
+      Effect.logError(
+        "COVE_CP_DATA_DIR and COVE_CP_LIBP2P_KEY_PATH are not supported; supply secrets via environment variables instead (run `node infra/cp/src/bin.ts --generate-secrets`).",
+      ),
+    );
+    process.exitCode = 1;
+    return;
+  }
+
   const migrateOnly = process.argv.slice(2).includes("--migrate-only");
+  const libp2pEnabled = optionalEnv(env["COVE_CP_LIBP2P_ENABLED"]) !== "false";
+  const apns = readApnsFromEnv(env);
+  const libp2pPrivateKey = optionalEnv(env["COVE_CP_LIBP2P_PRIVATE_KEY"]);
+  const tunnelSecret = optionalEnv(env["COVE_CP_TUNNEL_SECRET"]);
+  const cloudMintPrivateKey = optionalEnv(env["COVE_CP_SIGNING_PRIVATE_KEY"]);
+  const cloudMintPublicKey = optionalEnv(env["COVE_CP_SIGNING_PUBLIC_KEY"]);
+  const apnsDeliveryJobSigningSecret = optionalEnv(env["COVE_CP_APNS_JOB_SECRET"]);
+
+  if (!migrateOnly) {
+    const missing = [
+      ...(cloudMintPrivateKey === undefined ? ["COVE_CP_SIGNING_PRIVATE_KEY"] : []),
+      ...(tunnelSecret === undefined ? ["COVE_CP_TUNNEL_SECRET"] : []),
+      ...(libp2pEnabled && libp2pPrivateKey === undefined ? ["COVE_CP_LIBP2P_PRIVATE_KEY"] : []),
+      ...(apns !== null && apnsDeliveryJobSigningSecret === undefined
+        ? ["COVE_CP_APNS_JOB_SECRET"]
+        : []),
+    ];
+    if (missing.length > 0) {
+      await Effect.runPromise(
+        Effect.logError(
+          `Missing required environment variables: ${missing.join(", ")}. Run \`node infra/cp/src/bin.ts --generate-secrets\` to generate them.`,
+        ),
+      );
+      process.exitCode = 1;
+      return;
+    }
+  }
+
   if (migrateOnly || optionalEnv(env["COVE_CP_AUTO_MIGRATE"]) !== "false") {
     const migrateEffect = Effect.gen(function* () {
       const path = yield* Path.Path;
@@ -116,7 +174,6 @@ async function main(): Promise<void> {
   const host = optionalEnv(env["HOST"]) ?? "0.0.0.0";
   const port = parsePort(env["PORT"], 8787);
   const publicUrl = optionalEnv(env["COVE_CP_PUBLIC_URL"]);
-  const dataDir = optionalEnv(env["COVE_CP_DATA_DIR"]);
   const oidc = readOidcFromEnv(env);
   if (oidc === null) {
     await Effect.runPromise(
@@ -126,20 +183,14 @@ async function main(): Promise<void> {
     );
   }
 
-  const libp2pEnabled = optionalEnv(env["COVE_CP_LIBP2P_ENABLED"]) !== "false";
   const listenMultiaddrs = parseCommaList(env["COVE_CP_LIBP2P_LISTEN"], [
     "/ip4/0.0.0.0/tcp/4001",
     "/ip4/0.0.0.0/tcp/4002/ws",
   ]);
   const announceMultiaddrs = parseCommaList(env["COVE_CP_LIBP2P_ANNOUNCE"], []);
-  const libp2pKeyPath = optionalEnv(env["COVE_CP_LIBP2P_KEY_PATH"]);
   const relayDurationMs = optionalEnv(env["COVE_CP_LIBP2P_RELAY_DURATION_MS"]);
   const relayBytes = optionalEnv(env["COVE_CP_LIBP2P_RELAY_BYTES"]);
-  const tunnelSecret = optionalEnv(env["COVE_CP_TUNNEL_SECRET"]);
 
-  const cloudMintPrivateKey = optionalEnv(env["COVE_CP_SIGNING_PRIVATE_KEY"]);
-  const cloudMintPublicKey = optionalEnv(env["COVE_CP_SIGNING_PUBLIC_KEY"]);
-  const apnsDeliveryJobSigningSecret = optionalEnv(env["COVE_CP_APNS_JOB_SECRET"]);
   const managedEndpointBaseDomain = optionalEnv(env["COVE_CP_TUNNEL_BASE_DOMAIN"]);
   const managedEndpointNamespace = optionalEnv(env["COVE_CP_TUNNEL_NAMESPACE"]);
   const defaultMaxManagedTunnels = parsePositiveInt(env["COVE_CP_MAX_MANAGED_TUNNELS"]);
@@ -150,12 +201,10 @@ async function main(): Promise<void> {
     port,
     databaseUrl,
     oidc,
-    apns: readApnsFromEnv(env),
+    apns,
     ...(publicUrl !== undefined ? { publicUrl } : {}),
-    ...(dataDir !== undefined ? { dataDir } : {}),
-    ...(cloudMintPrivateKey !== undefined && cloudMintPublicKey !== undefined
-      ? { cloudMintPrivateKey, cloudMintPublicKey }
-      : {}),
+    ...(cloudMintPrivateKey !== undefined ? { cloudMintPrivateKey } : {}),
+    ...(cloudMintPublicKey !== undefined ? { cloudMintPublicKey } : {}),
     ...(apnsDeliveryJobSigningSecret !== undefined ? { apnsDeliveryJobSigningSecret } : {}),
     ...(fcmServiceAccount !== undefined ? { fcmServiceAccount } : {}),
     ...(managedEndpointBaseDomain !== undefined ? { managedEndpointBaseDomain } : {}),
@@ -172,7 +221,7 @@ async function main(): Promise<void> {
         ...(relayDurationMs !== undefined ? { durationMs: Number(relayDurationMs) } : {}),
         ...(relayBytes !== undefined ? { bytes: Number(relayBytes) } : {}),
       },
-      ...(libp2pKeyPath !== undefined ? { keyPath: libp2pKeyPath } : {}),
+      ...(libp2pPrivateKey !== undefined ? { privateKey: libp2pPrivateKey } : {}),
       ...(tunnelSecret !== undefined ? { tunnelSecret } : {}),
     },
   });

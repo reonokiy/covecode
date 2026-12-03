@@ -1,6 +1,12 @@
+import { peerIdFromPrivateKey } from "@libp2p/peer-id";
 import type { Stream } from "@libp2p/interface";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { readBoundedJsonLine } from "./protocols.ts";
+import {
+  decodeLibp2pPrivateKey,
+  encodeLibp2pPrivateKey,
+  loadOrCreateLibp2pPrivateKey,
+  readBoundedJsonLine,
+} from "./protocols.ts";
 
 function controlStream() {
   const events = new EventTarget();
@@ -55,5 +61,31 @@ describe("readBoundedJsonLine", () => {
     await expect(result).resolves.toEqual({ ready: true });
     send("invalid\n");
     expect(abort).not.toHaveBeenCalled();
+  });
+});
+
+describe("libp2p private key encoding", () => {
+  it("round-trips standard base64, whitespace-wrapped base64, and unpadded base64url", async () => {
+    const original = await loadOrCreateLibp2pPrivateKey();
+    const expectedPeerId = peerIdFromPrivateKey(original).toString();
+    const standard = encodeLibp2pPrivateKey(original);
+    const wrapped = `${standard.slice(0, 12)}\n  ${standard.slice(12)}  `;
+    const base64url = standard.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+
+    for (const candidate of [standard, wrapped, base64url]) {
+      const decoded = decodeLibp2pPrivateKey(candidate);
+      expect(peerIdFromPrivateKey(decoded).toString()).toBe(expectedPeerId);
+    }
+  });
+
+  it.each([
+    "",
+    "   ",
+    "not!valid*base64",
+    "abcde",
+    "ab=",
+    Buffer.from("not-a-key").toString("base64"),
+  ])("rejects invalid libp2p private key %j", (candidate) => {
+    expect(() => decodeLibp2pPrivateKey(candidate)).toThrow("Invalid libp2p private key");
   });
 });

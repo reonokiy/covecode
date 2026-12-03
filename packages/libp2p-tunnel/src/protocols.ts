@@ -19,6 +19,35 @@ export function isAllowedLoopbackHost(host: string): boolean {
   return ALLOWED_LOOPBACK_HOSTS.has(host.trim().toLowerCase());
 }
 
+export function encodeLibp2pPrivateKey(privateKey: PrivateKey): string {
+  return Buffer.from(keys.privateKeyToProtobuf(privateKey)).toString("base64");
+}
+
+export function decodeLibp2pPrivateKey(encoded: string): PrivateKey {
+  const cleaned = encoded.replace(/\s+/gu, "");
+  if (
+    cleaned.length === 0 ||
+    cleaned.length % 4 === 1 ||
+    !/^[A-Za-z0-9+/_-]+={0,2}$/u.test(cleaned) ||
+    (cleaned.includes("=") && cleaned.length % 4 !== 0)
+  ) {
+    throw new Error("Invalid libp2p private key");
+  }
+  const base64 = cleaned.replace(/-/gu, "+").replace(/_/gu, "/");
+  const padded = base64.includes("=")
+    ? base64
+    : base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=");
+  const bytes = Buffer.from(padded, "base64");
+  if (bytes.byteLength === 0) {
+    throw new Error("Invalid libp2p private key");
+  }
+  try {
+    return keys.privateKeyFromProtobuf(bytes);
+  } catch {
+    throw new Error("Invalid libp2p private key");
+  }
+}
+
 export async function loadOrCreateLibp2pPrivateKey(keyPath?: string): Promise<PrivateKey> {
   if (keyPath !== undefined) {
     try {
