@@ -18,13 +18,15 @@ It works with Claude Code, Codex, Cursor, OpenCode, Grok Build, Antigravity, Kir
 
 [Download CoveCode](https://cove.nokiy.net/download/) or browse [GitHub Releases](https://github.com/reonokiy/covecode/releases) for desktop, the standalone CLI, or the web client. Each release also publishes Linux x64 images for the web client (`ghcr.io/reonokiy/cove-web:vX.Y.Z`) and the control panel (`ghcr.io/reonokiy/cove-cp:vX.Y.Z`).
 
-To serve the web client locally, replace `vX.Y.Z` with the release tag in this command.
+To serve the web client locally, replace `vX.Y.Z` with the release tag in this command (omit `COVECODE_RELAY_URL` to prompt for a control panel address at sign-in).
 
 ```sh
-docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/reonokiy/cove-web:vX.Y.Z
+docker run --rm -p 127.0.0.1:8080:8080 \
+  -e COVECODE_RELAY_URL=https://cp.example.com \
+  ghcr.io/reonokiy/cove-web:vX.Y.Z
 ```
 
-Open `http://localhost:8080` and select your control panel at sign-in. For remote browsers, serve the container behind an HTTPS reverse proxy so the browser can use the tunnel service worker.
+Open `http://localhost:8080`. When `COVECODE_RELAY_URL` is set, sign-in goes straight to that default control panel; when it is omitted, sign-in asks for a control panel address. For remote browsers, serve the container behind an HTTPS reverse proxy so the browser can use the tunnel service worker.
 
 Cove CI checks pushes and pull requests to `covecode`. To publish a stable release, push a new `vX.Y.Z` tag on a commit from that branch. GitHub Actions builds the platform archives, assembles the updater manifests and checksums, and publishes them in this repository.
 

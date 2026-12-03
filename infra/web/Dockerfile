@@ -1,4 +1,7 @@
 FROM nginxinc/nginx-unprivileged:stable-alpine
 
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+ENV COVECODE_RELAY_URL=""
+ENV NGINX_ENVSUBST_FILTER="^COVECODE_RELAY_URL$"
+
+COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 ADD cove-web-*.tar.gz /srv/cove-web/

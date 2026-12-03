@@ -55,6 +55,7 @@ import {
 } from "./assets/AttachmentUpload.ts";
 import * as BrowserTraceCollector from "./observability/BrowserTraceCollector.ts";
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
+import { optionalRelayUrlConfig } from "./cloud/publicConfig.ts";
 import { traceRelayRequest } from "./cloud/traceRelayRequest.ts";
 import {
   annotateEnvironmentRequest,
@@ -682,8 +683,15 @@ const SPA_FRAME_HEADERS = {
   "X-Frame-Options": "DENY",
 };
 
+const encodeRuntimeConfig = Schema.encodeSync(
+  Schema.fromJsonString(Schema.Struct({ controlPlaneUrl: Schema.optionalKey(Schema.String) })),
+);
+
 const handleStaticAndDevRequest = Effect.fn("handleStaticAndDevRequest")(
-  function* (immutableBuildAssets: ReadonlySet<string>) {
+  function* (
+    immutableBuildAssets: ReadonlySet<string>,
+    defaultControlPlaneUrl: string | undefined,
+  ) {
     const request = yield* HttpServerRequest.HttpServerRequest;
     const url = requestUrl(request);
 
@@ -716,6 +724,21 @@ const handleStaticAndDevRequest = Effect.fn("handleStaticAndDevRequest")(
       return HttpServerResponse.text("No static directory configured and no dev URL set.", {
         status: 503,
       });
+    }
+
+    if (url.value.pathname === "/cove-config.json") {
+      const body = encodeRuntimeConfig(
+        defaultControlPlaneUrl !== undefined ? { controlPlaneUrl: defaultControlPlaneUrl } : {},
+      );
+      const bytes = new TextEncoder().encode(body);
+      return HttpServerResponse.stream(
+        request.method === "HEAD" ? Stream.empty : Stream.make(bytes),
+        {
+          headers: { "Cache-Control": "no-store" },
+          contentType: "application/json; charset=utf-8",
+          contentLength: bytes.byteLength,
+        },
+      );
     }
 
     const path = yield* Path.Path;
@@ -843,7 +866,11 @@ const handleStaticAndDevRequest = Effect.fn("handleStaticAndDevRequest")(
 );
 
 export const layerStaticAndDevRoute = Layer.unwrap(
-  loadImmutableBuildAssets.pipe(
-    Effect.map((assets) => HttpRouter.add("GET", "*", handleStaticAndDevRequest(assets))),
-  ),
+  Effect.gen(function* () {
+    const assets = yield* loadImmutableBuildAssets;
+    const defaultControlPlaneUrl = Option.getOrUndefined(
+      yield* optionalRelayUrlConfig.pipe(Effect.orElseSucceed(() => Option.none())),
+    );
+    return HttpRouter.add("GET", "*", handleStaticAndDevRequest(assets, defaultControlPlaneUrl));
+  }),
 );

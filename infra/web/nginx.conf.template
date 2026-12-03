@@ -13,6 +13,12 @@ server {
         try_files $uri =404;
     }
 
+    location = /cove-config.json {
+        default_type application/json;
+        add_header Cache-Control "no-store";
+        return 200 '{"controlPlaneUrl":"${COVECODE_RELAY_URL}"}';
+    }
+
     location = /.well-known/apple-app-site-association {
         rewrite ^ /.well-known/apple-app-site-association.json last;
     }

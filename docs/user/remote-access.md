@@ -120,7 +120,7 @@ If that port is already in use, choose another with `--tailscale-serve-port`. Se
 
 ### Web client
 
-The web client is self-hosted. Run the `ghcr.io/reonokiy/cove-web` image and open it over HTTPS (or localhost), selecting your control panel at sign-in. For remote browsers, serve the container behind an HTTPS reverse proxy so the browser can use the Service Worker required for encrypted environment resources. A plain HTTP LAN page cannot pair securely with a Service Worker; pair in the desktop or mobile app instead. Cove Connect relays encrypted client traffic; it does not provide an application HTTP proxy or convert HTTP to HTTPS.
+The web client is self-hosted. Run the `ghcr.io/reonokiy/cove-web` image and open it over HTTPS (or localhost), selecting your control panel at sign-in. Setting `COVECODE_RELAY_URL` on the container preconfigures a default control panel so sign-in skips the address prompt. For remote browsers, serve the container behind an HTTPS reverse proxy so the browser can use the Service Worker required for encrypted environment resources. A plain HTTP LAN page cannot pair securely with a Service Worker; pair in the desktop or mobile app instead. Cove Connect relays encrypted client traffic; it does not provide an application HTTP proxy or convert HTTP to HTTPS.
 
 ### Balance new threads across machines
 

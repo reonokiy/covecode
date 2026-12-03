@@ -19,8 +19,8 @@ of client builds. Run the database migrations before serving traffic.
 
 Verify `GET /.well-known/cove-control-plane` at the public origin. Clients
 read that metadata before signing in. Give users that origin as their control
-plane address; `COVECODE_RELAY_URL` selects the default deployment for builds
-and server configuration. OIDC configuration comes from the selected control
+plane address; `COVECODE_RELAY_URL` selects the default deployment for builds,
+the `cove-web` container, and `cove` server configuration. OIDC configuration comes from the selected control
 plane, not a client-side Clerk JWT template.
 
 Serve the web app over HTTPS. Browser relay fallback also needs an advertised

@@ -35,14 +35,14 @@ function ConfiguredCoveConnectSidebarAvatar() {
 }
 
 export function CoveConnectSidebarSignIn() {
-  const { isLoaded, isSignedIn, loadFailed } = useCloudAuth();
+  const { isLoaded, isSignedIn, loadFailed, retry } = useCloudAuth();
   const { openAuthPrompt } = useCloudAuthPrompt();
 
   if (loadFailed) {
     return (
       <SidebarMenu>
         <SidebarMenuItem>
-          <SidebarMenuButton onClick={openAuthPrompt}>
+          <SidebarMenuButton onClick={retry}>
             <RotateCwIcon />
             <span>
               <T>Retry sign-in</T>

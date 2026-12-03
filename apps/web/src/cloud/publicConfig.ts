@@ -13,11 +13,33 @@ function readSelectedOrigin() {
   }
 }
 
+function readRuntimeControlPlaneUrl(): string | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+  return normalizeSecureRelayUrl(window.__COVE_RUNTIME_CONFIG__?.controlPlaneUrl ?? "");
+}
+
+export function resolveDefaultControlPlaneUrl(): string | null {
+  return (
+    readRuntimeControlPlaneUrl() ??
+    normalizeSecureRelayUrl(
+      (import.meta.env.VITE_COVECODE_RELAY_URL as string | undefined) ?? "",
+    ) ??
+    normalizeSecureRelayUrl((import.meta.env.VITE_T3CODE_RELAY_URL as string | undefined) ?? "")
+  );
+}
+
 // A tab's account and runtime must keep using the same CP until the next navigation.
 const selectedOrigin = readSelectedOrigin();
 export function rememberControlPlane(origin: string) {
   window.sessionStorage.setItem(selectionKey, origin);
-  window.localStorage.setItem(selectionKey, origin);
+  // Keep new tabs on the deployment default unless the user chose a different panel.
+  if (origin === resolveDefaultControlPlaneUrl()) {
+    window.localStorage.removeItem(selectionKey);
+  } else {
+    window.localStorage.setItem(selectionKey, origin);
+  }
 }
 
 export interface CloudPublicConfig {
@@ -44,12 +66,7 @@ function normalizeSecureUrl(value: string): string | null {
 
 export function resolveCloudPublicConfig(): CloudPublicConfig {
   return {
-    relayUrl:
-      selectedOrigin ??
-      normalizeSecureRelayUrl(
-        (import.meta.env.VITE_COVECODE_RELAY_URL as string | undefined) ?? "",
-      ) ??
-      normalizeSecureRelayUrl((import.meta.env.VITE_T3CODE_RELAY_URL as string | undefined) ?? ""),
+    relayUrl: selectedOrigin ?? resolveDefaultControlPlaneUrl(),
     relayTracing: {
       tracesUrl: normalizeSecureUrl(
         (import.meta.env.VITE_RELAY_OTLP_TRACES_URL as string | undefined) ?? "",
