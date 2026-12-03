@@ -23,7 +23,6 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-      packages: write
     env:
       IMAGE: ghcr.io/reonokiy/cove-web
       VERSION: ${{ inputs.version }}
@@ -72,11 +71,15 @@ jobs:
           path: infra/web/cove-web-*.tar.gz
           if-no-files-found: error
           retention-days: 1
-      - name: Publish versioned image
+          compression-level: 0
+      - name: Save verified image
         if: inputs.version != '' && github.ref_type == 'tag'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker tag "$IMAGE:$GITHUB_SHA" "$IMAGE:$GITHUB_REF_NAME"
-          docker push "$IMAGE:$GITHUB_REF_NAME"
+        run: docker save "$IMAGE:$GITHUB_SHA" | gzip -1 > "${{ runner.temp }}/cove-web-image.tar.gz"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: inputs.version != '' && github.ref_type == 'tag'
+        with:
+          name: cove-web-image
+          path: ${{ runner.temp }}/cove-web-image.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0

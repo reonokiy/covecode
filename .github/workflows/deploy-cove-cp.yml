@@ -3,7 +3,7 @@ name: Cove control panel image
 on:
   workflow_call:
     inputs:
-      publish:
+      upload_image:
         type: boolean
         default: false
   workflow_dispatch:
@@ -27,7 +27,6 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-      packages: write
     services:
       postgres:
         image: postgres:17-alpine
@@ -70,11 +69,14 @@ jobs:
           curl --fail --silent --show-error --retry 12 --retry-delay 1 --retry-connrefused \
             http://127.0.0.1:8787/.well-known/cove-control-plane | jq -e --arg peer "$peer" \
             '.controlPlaneUrl == "http://127.0.0.1:8787" and .libp2p.peerId == $peer'
-      - name: Publish versioned image
-        if: inputs.publish && github.repository == 'reonokiy/covecode' && github.ref_type == 'tag'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker tag "$IMAGE:$GITHUB_SHA" "$IMAGE:$GITHUB_REF_NAME"
-          docker push "$IMAGE:$GITHUB_REF_NAME"
+      - name: Save verified image
+        if: inputs.upload_image && github.repository == 'reonokiy/covecode' && github.ref_type == 'tag'
+        run: docker save "$IMAGE:$GITHUB_SHA" | gzip -1 > "${{ runner.temp }}/cove-cp-image.tar.gz"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: inputs.upload_image && github.repository == 'reonokiy/covecode' && github.ref_type == 'tag'
+        with:
+          name: cove-cp-image
+          path: ${{ runner.temp }}/cove-cp-image.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
