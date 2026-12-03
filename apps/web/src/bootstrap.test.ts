@@ -136,8 +136,9 @@ describe("bootstrap", () => {
     }
   });
 
-  it("still imports main when fetching /cove-config.json fails or returns 404", async () => {
+  it("still imports main and leaves runtime config unset when /cove-config.json is empty, fails, or returns 404", async () => {
     for (const fetchImpl of [
+      () => Promise.resolve(Response.json({ controlPlaneUrl: "" })),
       () => Promise.resolve(new Response(null, { status: 404 })),
       () => Promise.reject(new Error("network error")),
     ]) {

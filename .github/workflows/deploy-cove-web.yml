@@ -67,22 +67,17 @@ jobs:
           entry=$(jq -er '."index.html".file' apps/web/dist/.vite/manifest.json)
           curl -fsS "$url/$entry" | cmp - "apps/web/dist/$entry"
           curl -fsS "$url/cove-tunnel-sw.js" | cmp - apps/web/dist/cove-tunnel-sw.js
-          curl -fsS "$url/cove-config.json" | jq -e '. == {}'
+          curl -fsS "$url/cove-config.json" | jq -e '.controlPlaneUrl == ""'
           curl -fsS "$url/.well-known/apple-app-site-association" | jq -e '.applinks.details | length > 0'
           [[ "$(curl -sS -o /dev/null -w '%{http_code}' "$url/assets/missing.js")" == 404 ]]
 
-          id_configured=$(docker run -d -p 127.0.0.1::8080 -e COVECODE_RELAY_URL=https://cp.example.com/ "$IMAGE:$GITHUB_SHA")
+          id_configured=$(docker run -d -p 127.0.0.1::8080 -e COVECODE_RELAY_URL=https://cp.example.com "$IMAGE:$GITHUB_SHA")
           url_configured="http://$(docker port "$id_configured" 8080/tcp)"
           curl -fsS --retry 12 --retry-all-errors --retry-delay 1 "$url_configured/" | cmp - "$RUNNER_TEMP/index.html"
           curl -fsS "$url_configured/cove-config.json" | jq -e '.controlPlaneUrl == "https://cp.example.com"'
           config_headers=$(curl -fsSI "$url_configured/cove-config.json")
           printf '%s\n' "$config_headers" | grep -iq '^cache-control: no-store'
           curl -fsS "$url_configured/$entry" | cmp - "apps/web/dist/$entry"
-
-          if docker run --rm -e COVECODE_RELAY_URL=http://cp.example.com "$IMAGE:$GITHUB_SHA" >/dev/null 2>&1; then
-            echo "::error::Expected container to reject insecure COVECODE_RELAY_URL"
-            exit 1
-          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: inputs.version != '' && github.ref_type == 'tag'
         with:

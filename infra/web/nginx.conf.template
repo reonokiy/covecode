@@ -14,14 +14,9 @@ server {
     }
 
     location = /cove-config.json {
+        default_type application/json;
         add_header Cache-Control "no-store";
-        root /tmp;
-        try_files /cove-config.json @default_cove_config;
-    }
-
-    location @default_cove_config {
-        add_header Cache-Control "no-store";
-        try_files /cove-config.json =404;
+        return 200 '{"controlPlaneUrl":"${COVECODE_RELAY_URL}"}';
     }
 
     location = /.well-known/apple-app-site-association {

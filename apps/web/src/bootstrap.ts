@@ -21,7 +21,8 @@ async function loadRuntimeConfig(): Promise<void> {
       payload !== null &&
       typeof payload === "object" &&
       "controlPlaneUrl" in payload &&
-      typeof payload.controlPlaneUrl === "string"
+      typeof payload.controlPlaneUrl === "string" &&
+      payload.controlPlaneUrl.trim().length > 0
     ) {
       window.__COVE_RUNTIME_CONFIG__ = { controlPlaneUrl: payload.controlPlaneUrl };
     }
