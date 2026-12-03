@@ -26,7 +26,7 @@ jobs:
         run: |
           git init .
           git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
-          git fetch --no-tags --filter=blob:none origin "$GITHUB_SHA" refs/heads/covecode:refs/remotes/origin/covecode
+          git fetch --no-tags --filter=blob:none origin "$GITHUB_SHA" refs/heads/main:refs/remotes/origin/main
           git sparse-checkout set --no-cone '/*' '!/.repos/'
           git checkout --detach "$GITHUB_SHA"
       - id: version
@@ -42,7 +42,7 @@ jobs:
             echo "::error::Expected vX.Y.Z or vX.Y.Z-nightly.YYYYMMDD.N"
             exit 1
           fi
-          git merge-base --is-ancestor HEAD origin/covecode
+          git merge-base --is-ancestor HEAD origin/main
           echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
           echo "channel=$channel" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/setup-ci-deps

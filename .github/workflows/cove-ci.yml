@@ -2,9 +2,9 @@ name: Cove CI
 
 on:
   push:
-    branches: [covecode]
+    branches: [main]
   pull_request:
-    branches: [covecode]
+    branches: [main]
 
 permissions:
   contents: read
