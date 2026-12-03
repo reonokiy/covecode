@@ -12,12 +12,12 @@ Install the `cove` command to `~/.local/bin`:
 
 ```bash
 # macOS / Linux
-curl -fsSL https://raw.githubusercontent.com/reonokiy/covecode/covecode/scripts/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/reonokiy/covecode/main/scripts/install.sh | sh
 ```
 
 ```powershell
 # Windows (PowerShell)
-irm https://raw.githubusercontent.com/reonokiy/covecode/covecode/scripts/install.ps1 | iex
+irm https://raw.githubusercontent.com/reonokiy/covecode/main/scripts/install.ps1 | iex
 ```
 
 Set `T3CODE_CHANNEL=nightly` for nightly builds or `T3CODE_VERSION=<ver>` to pin a version. Release archives are also available from [GitHub Releases](https://github.com/reonokiy/covecode/releases); unpack one and run its `cove` binary to try a build without installing.

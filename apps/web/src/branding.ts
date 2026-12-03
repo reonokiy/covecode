@@ -32,4 +32,4 @@ export const APP_DISPLAY_NAME =
 export const APP_VERSION = import.meta.env.APP_VERSION || "0.0.0";
 export const DESKTOP_DOWNLOAD_URL = "https://github.com/reonokiy/covecode/releases";
 export const MOBILE_APP_URL =
-  "https://github.com/reonokiy/covecode/blob/covecode/apps/mobile/README.md";
+  "https://github.com/reonokiy/covecode/blob/main/apps/mobile/README.md";

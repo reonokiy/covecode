@@ -529,7 +529,7 @@ export type CoveConnectTroubleshootingSection =
 
 /** Clients, the CLI, and server logs link here as "More info". */
 export function coveConnectTroubleshootingUrl(section: CoveConnectTroubleshootingSection): string {
-  return `https://github.com/reonokiy/covecode/blob/covecode/docs/user/t3-connect-troubleshooting.md#${section}`;
+  return `https://github.com/reonokiy/covecode/blob/main/docs/user/t3-connect-troubleshooting.md#${section}`;
 }
 
 const REACHABILITY_SECTION = {

@@ -402,7 +402,7 @@ describe("Cove Connect troubleshooting links", () => {
     for (const section of COVE_CONNECT_TROUBLESHOOTING_SECTIONS) {
       expect(anchors, section).toContain(section);
       expect(coveConnectTroubleshootingUrl(section)).toBe(
-        `https://github.com/reonokiy/covecode/blob/covecode/docs/user/t3-connect-troubleshooting.md#${section}`,
+        `https://github.com/reonokiy/covecode/blob/main/docs/user/t3-connect-troubleshooting.md#${section}`,
       );
     }
   });
