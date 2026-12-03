@@ -9,8 +9,6 @@
 - **Encrypted environment connections.** Clients verify the environment peer ID and try a direct libp2p connection. Circuit Relay v2 carries the encrypted stream when direct connectivity fails. The CP handles discovery, authentication and reachability checks.
 - **Third-party webhooks and rich notifications.** The CP accepts webhook bodies over HTTPS, buffers them while an environment is offline and forwards them to its hook handler. The CP and the configured push provider can read the fields used for lock-screen notifications and Live Activities.
 
-- **No third-party telemetry**: Mobile telemetry ingestion is disabled by default.
-
 ## Code Map
 
 - [`src/bin.ts`](./src/bin.ts): CLI entrypoint that parses environment variables, runs PostgreSQL migrations, and manages server lifecycle.

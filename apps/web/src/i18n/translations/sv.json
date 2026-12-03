@@ -617,7 +617,6 @@
   "95415031a0ab40f5": "Reläet kunde inte länka miljön ({reason}).",
   "cf6c0a128ca2424d": "Reläet kan inte etablera den hanterade slutpunkten ({reason}). Misslyckat steg: {stage}.",
   "b3ba3316beb56b56": "Reläet kan inte etablera den hanterade slutpunkten ({reason}).",
-  "1b164f9fcfd25a9d": "Reläet nekade länken: kontot har redan sitt maximala antal på {maxTunnels} hanterade tunnlar. Ta bort länken till en miljö, eller länka ett betalt T3 Chat-konto i kontoinställningarna för Cove Connect på webben eller i skrivbordsappen. Pro höjer standardgränsen till {pro} och Premier till {premier}.",
   "3fa8dd65853cde4a": "Reläet nekade länken: kontot har redan sitt maximala antal på {maxTunnels} hanterade tunnlar. Ta bort länken till en miljö för att frigöra en.",
   "5860595dfbdb353d": "Reläet avvisade ett utgånget bevis för publicering av agentaktivitet.",
   "a9c2a00bd53a7ad6": "Reläet avvisade beviset för publicering av agentaktivitet ({reason}).",
@@ -638,9 +637,6 @@
   "7147a8d6ea393093": "Tidsgränsen nåddes vid avregistrering av mobil enhet hos reläet.",
   "936e50d45c51c355": "Tidsgränsen nåddes vid registrering av liveaktivitet hos reläet.",
   "37aced7201e3dfd5": "Tidsgränsen nåddes för reläets ögonblicksbild av agentaktivitet.",
-  "97a0e5a3bfc39f01": "Tidsgränsen nåddes vid uppslag av T3 Chat-länk hos reläet.",
-  "90942977620bfa54": "Tidsgränsen nåddes för begäran om T3 Chat-länk hos reläet.",
-  "89b6523bc5027dec": "Tidsgränsen nåddes vid borttagning av T3 Chat-länk hos reläet.",
   "1b131f4a1e385e63": "Reläets URL måste vara ett säkert, absolut HTTPS-ursprung.",
   "b78ffb07a78ccdaa": "Kunde inte byta ut reläets DPoP-åtkomsttoken.",
   "dcb4e4eac85cd701": "Kunde inte byta ut reläets DPoP-åtkomsttoken:",
@@ -666,12 +662,6 @@
   "39580b186af968a2": "Kunde inte registrera liveaktivitet hos reläet:",
   "eca3f17b9bacc81d": "Kunde inte läsa reläets ögonblicksbild av agentaktivitet.",
   "b807e9d8a69b58e7": "Kunde inte läsa reläets ögonblicksbild av agentaktivitet:",
-  "6631ca029bacc351": "Kunde inte läsa länkat T3 Chat-konto.",
-  "14d596018bb793a0": "Kunde inte läsa länkat T3 Chat-konto:",
-  "36432edd4485ea02": "Kunde inte starta länkning av T3 Chat.",
-  "a2ff94aae58fa7a5": "Kunde inte starta länkning av T3 Chat:",
-  "cc1e2c278f47a9a3": "Kunde inte ta bort länken till T3 Chat-kontot.",
-  "ba8abde6fed6eae8": "Kunde inte ta bort länken till T3 Chat-kontot:",
   "60f753a10ca45e3b": "Reläet beviljade oväntade omfång för DPoP-åtkomsttoken.",
   "db175ac741d0a3c8": "Kunde inte skapa DPoP-bevis för relätoken.",
   "f8a02d02a4ccb3a2": "Kunde inte skapa DPoP-bevis för relä-begäran.",
@@ -679,8 +669,6 @@
   "d2d3f66c9cb4ba50": "Tidsgränsen nåddes när sessionstoken för Cove Connect skulle hämtas.",
   "aaf69bc6cf85dd8d": "Sessionstoken för Cove Connect är inte tillgänglig.",
   "c5a523273b703349": "Logga in på Cove Connect innan du avregistrerar en miljö.",
-  "92bcc050c79da547": "Logga in på Cove Connect innan du länkar T3 Chat.",
-  "c630a0a08d17a186": "Logga in på Cove Connect innan du tar bort länken till T3 Chat.",
   "1ccc84eb32b9fea8": "Logga in på Cove Connect innan du läser in reläets data.",
   "89542da663b76e40": "Kunde inte läsa in data från Cove Connect.",
   "815d11d0059f89b0": "Den här anslutningen kräver {scope}.",
@@ -5091,8 +5079,6 @@
   "e535cf8977e2a253": "Bekräfta avregistrering av {environment}",
   "c36af6045c0cf0c3": "Avregistrerar…",
   "794422807b4a8af0": "Avregistrera",
-  "33816562fde5450a": "Öppnar…",
-  "059a4cf9769039b8": "Länka T3 Chat",
   "d56bcdf4eef03768": "Servern avregistrerades",
   "b6be8b2aea76c0be": "Åtkomsten till Cove Connect återkallades och en värdplats är nu ledig.",
   "90f209d56fdf349a": "Kunde inte avregistrera servern.",
@@ -5110,17 +5096,6 @@
     "” tas bort från det här kontot."
   ],
   "f34cbe0a6ff533d7": "Åtkomsten till Cove Connect återkallas, eventuella hanterade tunnlar tas bort och en värdplats blir ledig. Lokala anslutningar på dina enheter ändras inte.",
-  "ac298836b1483a1a": [
-    "Bekräfta på",
-    " ",
-    {
-      "t": "a",
-      "i": 1,
-      "c": "t3.chat"
-    },
-    " och välj sedan Uppdatera."
-  ],
-  "7364ee75aca1673d": "Uppgradera på T3 Chat",
   "082917bb855b2949": "Kunde inte läsa in Cove Connect-miljöer",
   "6e9c36110fff2893": "Läser in miljöer…",
   "9b401cbc7dee9a8a": "Inga Cove Connect-miljöer",
@@ -5177,56 +5152,6 @@
     " för att avregistrera den där."
   ],
   "3bd17825c03a079e": "Ta bort från den här enheten",
-  "19082f137f23dea3": "Länka ett betalt T3 Chat-konto för fler Cove Connect-tunnlar: upp till {pro} med Pro, {premier} med Premier.",
-  "fa83ec856513632c": "Inte länkat",
-  "24bab46ab33849d8": "Du bekräftar länken på t3.chat.",
-  "beee4f20216dd965": "Tar bort länk…",
-  "ce63a11bca54e095": "Ta bort länk",
-  "7a61689a0b789db0": [
-    "Premier · upp till ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " tunnlar"
-  ],
-  "eadafc8408e122aa": [
-    "Pro · upp till ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " tunnlar.",
-    " ",
-    {
-      "t": "a",
-      "i": 2,
-      "c": "Uppgradera på T3 Chat"
-    },
-    " ",
-    "till Premier för ",
-    {
-      "i": 3,
-      "k": "_gt_value_3",
-      "v": "v"
-    },
-    "."
-  ],
-  "b50f44cd6c5c9bfa": [
-    {
-      "t": "a",
-      "i": 1,
-      "c": "Uppgradera på T3 Chat"
-    },
-    " ",
-    "för fler tunnlar"
-  ],
-  "c62b030942233a2e": "Kunde inte läsa in T3 Chat-länken",
-  "0519fd03437574d7": "Den här Cove Connect-servern stöder inte länkning till T3 Chat.",
-  "4ca5cd9620f5034e": "Kunde inte starta länkningen",
-  "cb9a3a318d10fcbf": "Kunde inte ta bort länken till T3 Chat",
   "2815f4d8ab3293ee": "Cove Connect-rutt tillagd",
   "97e57975f9afd3b5": "Miljön lades till",
   "45903399907d2ebb": "{environment} faller tillbaka på Cove Connect när dess andra rutter inte kan nås.",
@@ -5267,17 +5192,6 @@
   "21d0ab2cb7685f9c": "Inte nu",
   "fb4516dffeebe159": "Klar",
   "a4461ecfdea68985": "Inga andra miljöer är publicerade på ditt konto än. Publicera en från en annan enhet så visas den här.",
-  "ac6b00c217d156e2": "Länka T3 Chat Pro för upp till {pro} tunnlar eller Premier för upp till {premier}.",
-  "4c7f00b3a935fda0": "Uppgradera till T3 Chat Pro för upp till {pro} tunnlar eller Premier för upp till {premier}.",
-  "94d4efdfa061e791": "Uppgradera till T3 Chat Premier för upp till {premier} tunnlar.",
-  "c514527399c1187f": "{used} av {limit} tunnlar används",
-  "ffc87ec00be0bfe9": "Cove Connect-tunnlar som används",
-  "43c211068ab48950": "Byt till Tailscale eller få fler tunnlar genom att länka ditt T3 Chat-abonnemang (förlåt!)",
-  "0d2e28cc30790c9f": "Byt till Tailscale eller få fler tunnlar genom att uppgradera ditt T3 Chat-abonnemang (förlåt!)",
-  "897c43fea0cdd373": "Byt till Tailscale eller avregistrera en miljö som du inte längre använder (förlåt!)",
-  "2e8204f5adb9ab51": "Länka T3 Chat",
-  "15d0b952ce2b6cf7": "Hantera tunnlar",
-  "2851d4a61427a90d": "Du har slut på tunnlar (de kostar oss pengar).",
   "c752acb0b7088295": "Ansluten",
   "a097631b7acab9d8": "Väntar på godkännande…",
   "aabd9632196ee7e5": "Återansluter…",
@@ -6091,7 +6005,6 @@
   "c843e82bbb4223f6": "{environment} får en krypterad anslutning, inte en offentlig MCP-adress.",
   "91ffc62a69e19703": "Bara appar du godkänner kan använda den. Du kan stänga av det i Inställningar.",
   "e76bfbe44a97f9e8": "Aktivera",
-  "6ba196fe7ecd3167": "Hantera tunnlar",
   "1c01241f9e1c5aeb": "Cove Connect stöder inte offentliga MCP-anslutningar",
   "56de4632ac0ec639": "Cove Connect använder krypterade libp2p-anslutningar. En annan app kan inte använda kontrollplanets adress som en MCP-URL.",
   "3c6ac687c5416de1": "När appen öppnar inloggningssidan väljer du vad den får göra och godkänner med ditt Cove Connect-konto.",
@@ -6117,7 +6030,6 @@
   "9ec433045537acfc": "Kontrollera igen",
   "4185ab55471fc0a7": "Kontrollerar Cove Connect…",
   "94fba99bca63be3b": "Logga in på Cove Connect",
-  "42cdda78716fe8a7": "Ditt Cove Connect-konto har slut på tunnlar.",
   "27f1ee2a5a0e7d5c": [
     "Starta om Cove Code på ",
     {
@@ -9875,7 +9787,6 @@
   "0e4f42dd41b74e9a": "Klicka på ”Lägg till miljö” för att parkoppla en annan miljö.",
   "579a261154e2db62": "Kopiera MCP-URL",
   "4a1e6124e121d54f": "Kopiera spårnings-ID",
-  "8693499e957364d1": "Skaffa fler tunnlar",
   "903d91cbbe864b52": "Inga sparade fjärrmiljöer",
   "c6ecee717dfa118b": "Sö",
   "47ef4ce689384c76": "Må",

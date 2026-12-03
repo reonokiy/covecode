@@ -235,7 +235,7 @@ describe("useCloudLinkController", () => {
     expect(testState.preferences).not.toHaveBeenCalled();
   });
 
-  it("reports a relay tunnel cap refusal as tunnelLimit instead of an error", async () => {
+  it("surfaces a relay tunnel cap refusal via operationError and toast without T3 Chat copy", async () => {
     using _setup = setup();
     testState.snapshot = { ...linkedState, linked: false, managedTunnelActive: false };
     testState.link.mockResolvedValueOnce(
@@ -259,8 +259,12 @@ describe("useCloudLinkController", () => {
     await using screen = await mountController();
 
     expect(await screen.reconcile({ managedTunnel: true, publish: false })).toBe(false);
-    expect(screen.controller()?.tunnelLimit).toBe(3);
-    expect(screen.controller()?.operationError).toBeNull();
-    expect(testState.toast).not.toHaveBeenCalled();
+    expect(screen.controller()?.operationError).toBe("environment-links failed");
+    expect(testState.toast).toHaveBeenCalledTimes(1);
+    const toast = testState.toast.mock.calls[0]?.[0] as { description?: string } | undefined;
+    expect(toast?.description).toBe(
+      "Relay refused the link: this account already has its maximum of 3 managed tunnels. Unlink an environment to free one up.",
+    );
+    expect(toast?.description).not.toContain("T3 Chat");
   });
 });

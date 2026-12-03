@@ -617,7 +617,6 @@
   "95415031a0ab40f5": "Le relais n’a pas pu associer l’environnement ({reason}).",
   "cf6c0a128ca2424d": "Le relais ne peut pas provisionner le point de terminaison géré ({reason}). Étape en échec : {stage}.",
   "b3ba3316beb56b56": "Le relais ne peut pas provisionner le point de terminaison géré ({reason}).",
-  "1b164f9fcfd25a9d": "Le relais a refusé l’association : ce compte a déjà atteint son maximum de {maxTunnels} tunnels gérés. Dissociez un environnement, ou associez un compte T3 Chat payant dans les paramètres de votre compte Cove Connect sur le web ou sur desktop. Pro relève la limite par défaut à {pro} et Premier à {premier}.",
   "3fa8dd65853cde4a": "Le relais a refusé l’association : ce compte a déjà atteint son maximum de {maxTunnels} tunnels gérés. Dissociez un environnement pour en libérer un.",
   "5860595dfbdb353d": "Le relais a rejeté une preuve de publication d’activité d’agent expirée.",
   "a9c2a00bd53a7ad6": "Le relais a rejeté la preuve de publication d’activité d’agent ({reason}).",
@@ -638,9 +637,6 @@
   "7147a8d6ea393093": "Délai dépassé pour la désinscription de l’appareil mobile du relais.",
   "936e50d45c51c355": "Délai dépassé pour l’inscription de la Live Activity auprès du relais.",
   "37aced7201e3dfd5": "Délai dépassé pour l’instantané d’activité des agents du relais.",
-  "97a0e5a3bfc39f01": "Délai dépassé pour la recherche de l’association T3 Chat du relais.",
-  "90942977620bfa54": "Délai dépassé pour la demande d’association T3 Chat du relais.",
-  "89b6523bc5027dec": "Délai dépassé pour la dissociation de T3 Chat du relais.",
   "1b131f4a1e385e63": "L’URL du relais doit être une origine HTTPS absolue et sécurisée.",
   "b78ffb07a78ccdaa": "Impossible d’échanger le jeton d’accès DPoP du relais.",
   "dcb4e4eac85cd701": "Impossible d’échanger le jeton d’accès DPoP du relais :",
@@ -666,12 +662,6 @@
   "39580b186af968a2": "Impossible d’inscrire la Live Activity auprès du relais :",
   "eca3f17b9bacc81d": "Impossible de lire l’instantané d’activité des agents du relais.",
   "b807e9d8a69b58e7": "Impossible de lire l’instantané d’activité des agents du relais :",
-  "6631ca029bacc351": "Impossible de lire le compte T3 Chat associé.",
-  "14d596018bb793a0": "Impossible de lire le compte T3 Chat associé :",
-  "36432edd4485ea02": "Impossible de lancer l’association à T3 Chat.",
-  "a2ff94aae58fa7a5": "Impossible de lancer l’association à T3 Chat :",
-  "cc1e2c278f47a9a3": "Impossible de dissocier le compte T3 Chat.",
-  "ba8abde6fed6eae8": "Impossible de dissocier le compte T3 Chat :",
   "60f753a10ca45e3b": "Le relais a accordé des portées inattendues au jeton d’accès DPoP.",
   "db175ac741d0a3c8": "Impossible de créer la preuve DPoP du jeton du relais.",
   "f8a02d02a4ccb3a2": "Impossible de créer la preuve DPoP de la requête au relais.",
@@ -679,8 +669,6 @@
   "d2d3f66c9cb4ba50": "Délai dépassé pour l’obtention du jeton de session Cove Connect.",
   "aaf69bc6cf85dd8d": "Le jeton de session Cove Connect n’est pas disponible.",
   "c5a523273b703349": "Connectez-vous à Cove Connect avant de désinscrire un environnement.",
-  "92bcc050c79da547": "Connectez-vous à Cove Connect avant d’associer T3 Chat.",
-  "c630a0a08d17a186": "Connectez-vous à Cove Connect avant de dissocier T3 Chat.",
   "1ccc84eb32b9fea8": "Connectez-vous à Cove Connect avant de charger les données du relais.",
   "89542da663b76e40": "Impossible de charger les données Cove Connect.",
   "815d11d0059f89b0": "Cette connexion nécessite {scope}.",
@@ -5091,8 +5079,6 @@
   "e535cf8977e2a253": "Confirmer la désinscription de {environment}",
   "c36af6045c0cf0c3": "Désinscription…",
   "794422807b4a8af0": "Désinscrire",
-  "33816562fde5450a": "Ouverture…",
-  "059a4cf9769039b8": "Associer T3 Chat",
   "d56bcdf4eef03768": "Serveur désinscrit",
   "b6be8b2aea76c0be": "L’accès Cove Connect a été révoqué et un emplacement d’hôte est désormais disponible.",
   "90f209d56fdf349a": "Impossible de désinscrire le serveur.",
@@ -5110,17 +5096,6 @@
     " » sera retiré de ce compte."
   ],
   "f34cbe0a6ff533d7": "L’accès Cove Connect sera révoqué, tout tunnel géré sera supprimé et un emplacement d’hôte se libérera. Les connexions locales de vos appareils ne sont pas modifiées.",
-  "ac298836b1483a1a": [
-    "Confirmez sur",
-    " ",
-    {
-      "t": "a",
-      "i": 1,
-      "c": "t3.chat"
-    },
-    ", puis sélectionnez Actualiser."
-  ],
-  "7364ee75aca1673d": "Passer à l’offre supérieure sur T3 Chat",
   "082917bb855b2949": "Impossible de charger les environnements Cove Connect",
   "6e9c36110fff2893": "Chargement des environnements…",
   "9b401cbc7dee9a8a": "Aucun environnement Cove Connect",
@@ -5177,56 +5152,6 @@
     "."
   ],
   "3bd17825c03a079e": "Retirer de cet appareil",
-  "19082f137f23dea3": "Associez un compte T3 Chat payant pour plus de tunnels Cove Connect : jusqu’à {pro} avec Pro, {premier} avec Premier.",
-  "fa83ec856513632c": "Non associé",
-  "24bab46ab33849d8": "Vous confirmez l’association sur t3.chat.",
-  "beee4f20216dd965": "Dissociation…",
-  "ce63a11bca54e095": "Dissocier",
-  "7a61689a0b789db0": [
-    "Premier · jusqu’à ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " tunnels"
-  ],
-  "eadafc8408e122aa": [
-    "Pro · jusqu’à ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " tunnels.",
-    " ",
-    {
-      "t": "a",
-      "i": 2,
-      "c": "Passez à Premier sur T3 Chat"
-    },
-    " ",
-    "pour en avoir ",
-    {
-      "i": 3,
-      "k": "_gt_value_3",
-      "v": "v"
-    },
-    "."
-  ],
-  "b50f44cd6c5c9bfa": [
-    {
-      "t": "a",
-      "i": 1,
-      "c": "Passez à l’offre supérieure sur T3 Chat"
-    },
-    " ",
-    "pour plus de tunnels"
-  ],
-  "c62b030942233a2e": "Impossible de charger l’association T3 Chat",
-  "0519fd03437574d7": "Ce serveur Cove Connect ne prend pas en charge l’association à T3 Chat.",
-  "4ca5cd9620f5034e": "Impossible de lancer l’association",
-  "cb9a3a318d10fcbf": "Impossible de dissocier T3 Chat",
   "2815f4d8ab3293ee": "Route Cove Connect ajoutée",
   "97e57975f9afd3b5": "Environnement ajouté",
   "45903399907d2ebb": "{environment} se rabat sur Cove Connect quand ses autres routes sont injoignables.",
@@ -5267,17 +5192,6 @@
   "21d0ab2cb7685f9c": "Pas maintenant",
   "fb4516dffeebe159": "Terminé",
   "a4461ecfdea68985": "Aucun autre environnement n’est encore publié sur votre compte. Publiez-en un depuis un autre appareil et il apparaîtra ici.",
-  "ac6b00c217d156e2": "Associez T3 Chat Pro pour jusqu’à {pro} tunnels, ou Premier pour jusqu’à {premier}.",
-  "4c7f00b3a935fda0": "Passez à T3 Chat Pro pour jusqu’à {pro} tunnels, ou Premier pour jusqu’à {premier}.",
-  "94d4efdfa061e791": "Passez à T3 Chat Premier pour jusqu’à {premier} tunnels.",
-  "c514527399c1187f": "{used} tunnels utilisés sur {limit}",
-  "ffc87ec00be0bfe9": "Tunnels Cove Connect utilisés",
-  "43c211068ab48950": "Passez à Tailscale ou obtenez plus de tunnels en associant votre abonnement T3 Chat (désolé !)",
-  "0d2e28cc30790c9f": "Passez à Tailscale ou obtenez plus de tunnels en améliorant votre abonnement T3 Chat (désolé !)",
-  "897c43fea0cdd373": "Passez à Tailscale ou désinscrivez un environnement que vous n’utilisez plus (désolé !)",
-  "2e8204f5adb9ab51": "Associer T3 Chat",
-  "15d0b952ce2b6cf7": "Gérer les tunnels",
-  "2851d4a61427a90d": "Vous n’avez plus de tunnels (ils nous coûtent de l’argent).",
   "c752acb0b7088295": "Connecté",
   "a097631b7acab9d8": "En attente d’approbation…",
   "aabd9632196ee7e5": "Reconnexion…",
@@ -6091,7 +6005,6 @@
   "c843e82bbb4223f6": "{environment} bénéficie d’une connexion chiffrée, pas d’une adresse MCP publique.",
   "91ffc62a69e19703": "Seules les apps que vous approuvez peuvent l’utiliser. Vous pouvez le désactiver dans les Paramètres.",
   "e76bfbe44a97f9e8": "Activer",
-  "6ba196fe7ecd3167": "Gérer les tunnels",
   "1c01241f9e1c5aeb": "Cove Connect ne prend pas en charge les connexions MCP publiques",
   "56de4632ac0ec639": "Cove Connect utilise des connexions libp2p chiffrées. Une autre application ne peut pas utiliser l’adresse du plan de contrôle comme URL MCP.",
   "3c6ac687c5416de1": "Quand l’app ouvre la page de connexion, choisissez ce qu’elle peut faire et approuvez avec votre compte Cove Connect.",
@@ -6117,7 +6030,6 @@
   "9ec433045537acfc": "Vérifier à nouveau",
   "4185ab55471fc0a7": "Vérification de Cove Connect…",
   "94fba99bca63be3b": "Se connecter à Cove Connect",
-  "42cdda78716fe8a7": "Votre compte Cove Connect n’a plus de tunnels.",
   "27f1ee2a5a0e7d5c": [
     "Redémarrez Cove Code sur ",
     {
@@ -9867,7 +9779,6 @@
   "0e4f42dd41b74e9a": "Cliquez sur « Ajouter un environnement » pour appairer un autre environnement.",
   "579a261154e2db62": "Copier l’URL MCP",
   "4a1e6124e121d54f": "Copier l’ID de trace",
-  "8693499e957364d1": "Obtenir plus de tunnels",
   "903d91cbbe864b52": "Aucun environnement distant enregistré",
   "c6ecee717dfa118b": "Di",
   "47ef4ce689384c76": "Lu",
