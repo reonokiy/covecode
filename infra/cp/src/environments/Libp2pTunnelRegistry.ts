@@ -2,6 +2,7 @@ import { hmac } from "@noble/hashes/hmac";
 import { sha256 } from "@noble/hashes/sha2";
 import {
   createRelayLibp2pNode,
+  decodeLibp2pPrivateKey,
   type RelayLibp2pNode,
   type RelayRegisteredEndpoint,
 } from "@covecode/libp2p-tunnel";
@@ -14,6 +15,7 @@ import * as Effect from "effect/Effect";
 import * as Base64Url from "effect/encoding/Base64Url";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 
 import * as RelayConfiguration from "../Config.ts";
 import {
@@ -89,6 +91,15 @@ export class Libp2pTunnelRegistry extends Context.Service<
   Libp2pTunnelRegistry,
   Libp2pTunnelRegistryService
 >()("cove-cp/environments/Libp2pTunnelRegistry") {}
+
+class InvalidLibp2pPrivateKeyError extends Schema.TaggedError<InvalidLibp2pPrivateKeyError>()(
+  "InvalidLibp2pPrivateKeyError",
+  { reason: Schema.String },
+) {
+  override get message(): string {
+    return this.reason;
+  }
+}
 
 export function makeInternalTunnelFetch(
   registry: Libp2pTunnelRegistryService,
@@ -171,6 +182,19 @@ export const layerLive = Layer.effect(
 
     const namespace = config.managedEndpointNamespace ?? DEFAULT_MANAGED_ENDPOINT_NAMESPACE;
     const tunnelSecret = Redacted.value(config.libp2p.tunnelSecret);
+    const rawPrivateKey = config.libp2p.privateKey;
+    if (rawPrivateKey === undefined) {
+      return yield* new InvalidLibp2pPrivateKeyError({
+        reason: "COVE_CP_LIBP2P_PRIVATE_KEY is required when libp2p is enabled",
+      });
+    }
+    const privateKey = yield* Effect.try({
+      try: () => decodeLibp2pPrivateKey(Redacted.value(rawPrivateKey)),
+      catch: (cause) =>
+        new InvalidLibp2pPrivateKeyError({
+          reason: cause instanceof Error ? cause.message : String(cause),
+        }),
+    });
 
     const db = yield* RelayDb;
     const directory = config.libp2p.replicaMultiaddrs
@@ -190,7 +214,7 @@ export const layerLive = Layer.effect(
           ...(config.libp2p.connectionLimits !== undefined
             ? { connectionLimits: config.libp2p.connectionLimits }
             : {}),
-          ...(config.libp2p.keyPath !== undefined ? { keyPath: config.libp2p.keyPath } : {}),
+          privateKey,
           ...(directory
             ? {
                 onEndpointReady: (entry: RelayRegisteredEndpoint) =>

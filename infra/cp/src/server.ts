@@ -7,6 +7,11 @@ import type * as NodeStream from "node:stream";
 import * as NodeCryptoLayer from "@effect/platform-node/NodeCrypto";
 import * as NodeHttpPlatform from "@effect/platform-node/NodeHttpPlatform";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import {
+  encodeLibp2pPrivateKey,
+  environmentPeerIdFromKey,
+  loadOrCreateLibp2pPrivateKey,
+} from "@covecode/libp2p-tunnel";
 import { RelayApi } from "@t3tools/contracts/relay";
 import { normalizeRelayIssuer } from "@t3tools/shared/relayJwt";
 
@@ -15,9 +20,7 @@ import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import * as Path from "effect/Path";
 import * as PushJobs from "./agentActivity/PushJobs.ts";
 import * as Redacted from "effect/Redacted";
 import * as Schedule from "effect/Schedule";
@@ -87,7 +90,6 @@ export interface ControlPlaneServerOptions {
     never,
     RelayConfiguration.RelayConfiguration
   >;
-  readonly dataDir?: string;
   readonly cloudMintPrivateKey?: string;
   readonly cloudMintPublicKey?: string;
   readonly apns?: RelayConfiguration.ApnsCredentials | null;
@@ -102,11 +104,37 @@ export interface ControlPlaneServerOptions {
     readonly listenMultiaddrs?: ReadonlyArray<string>;
     readonly replicaMultiaddrs?: ReadonlyArray<string>;
     readonly announceMultiaddrs?: ReadonlyArray<string>;
-    readonly keyPath?: string;
+    readonly privateKey?: string;
     readonly tunnelSecret?: string;
     readonly connectionLimits?: NonNullable<
       RelayConfiguration.Libp2pGatewayConfiguration["connectionLimits"]
     >;
+  };
+}
+
+interface GeneratedControlPlaneSecrets {
+  readonly signingPrivateKey: string;
+  readonly signingPublicKey: string;
+  readonly tunnelSecret: string;
+  readonly apnsJobSecret: string;
+  readonly libp2pPrivateKey: string;
+  readonly libp2pPeerId: string;
+}
+
+export async function generateControlPlaneSecrets(): Promise<GeneratedControlPlaneSecrets> {
+  const pair = NodeCrypto.generateKeyPairSync("ed25519", {
+    privateKeyEncoding: { format: "pem", type: "pkcs8" },
+    publicKeyEncoding: { format: "pem", type: "spki" },
+  });
+  const libp2pKey = await loadOrCreateLibp2pPrivateKey();
+  const libp2pPrivateKey = encodeLibp2pPrivateKey(libp2pKey);
+  return {
+    signingPrivateKey: pair.privateKey.trim(),
+    signingPublicKey: pair.publicKey.trim(),
+    tunnelSecret: NodeCrypto.randomBytes(32).toString("base64url"),
+    apnsJobSecret: NodeCrypto.randomBytes(32).toString("base64url"),
+    libp2pPrivateKey,
+    libp2pPeerId: environmentPeerIdFromKey(Buffer.from(libp2pPrivateKey, "base64")),
   };
 }
 
@@ -150,83 +178,73 @@ const makeHookRateLimiter = (db: RelayDb.RelayDb["Service"]) => {
   });
 };
 
-const loadOrGenerateSecrets = Effect.fn("relay.server.load_secrets")(function* (
-  options: ControlPlaneServerOptions,
-) {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
+function normalizePem(value: string): string {
+  const trimmed = value.trim();
+  const unquoted =
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+      ? trimmed.slice(1, -1)
+      : trimmed;
+  return unquoted.replace(/\\n/gu, "\n").trim();
+}
 
-  if (options.dataDir) {
-    yield* fs.makeDirectory(options.dataDir, { recursive: true, mode: 0o700 });
+function deriveEd25519PublicKeyPem(privateKeyPem: string): string {
+  let keyObject: NodeCrypto.KeyObject;
+  try {
+    keyObject = NodeCrypto.createPrivateKey(privateKeyPem);
+  } catch {
+    throw new Error("Invalid COVE_CP_SIGNING_PRIVATE_KEY");
+  }
+  if (keyObject.asymmetricKeyType !== "ed25519") {
+    throw new Error("COVE_CP_SIGNING_PRIVATE_KEY must be an Ed25519 private key");
+  }
+  return NodeCrypto.createPublicKey(keyObject)
+    .export({ format: "pem", type: "spki" })
+    .toString()
+    .trim();
+}
+
+function resolveControlPlaneSecrets(options: ControlPlaneServerOptions) {
+  if (!options.cloudMintPrivateKey) {
+    if (options.cloudMintPublicKey) {
+      throw new Error("COVE_CP_SIGNING_PUBLIC_KEY requires COVE_CP_SIGNING_PRIVATE_KEY");
+    }
+    throw new Error("COVE_CP_SIGNING_PRIVATE_KEY is required");
+  }
+  const cloudMintPrivateKey = normalizePem(options.cloudMintPrivateKey);
+  if (!cloudMintPrivateKey) {
+    throw new Error("COVE_CP_SIGNING_PRIVATE_KEY is required");
+  }
+  const cloudMintPublicKey = options.cloudMintPublicKey
+    ? normalizePem(options.cloudMintPublicKey)
+    : deriveEd25519PublicKeyPem(cloudMintPrivateKey);
+
+  if (!options.libp2p?.tunnelSecret) {
+    throw new Error("COVE_CP_TUNNEL_SECRET is required");
   }
 
-  const readOrGenerateSecretFile = Effect.fnUntraced(function* (
-    explicitValue: string | undefined,
-    fileName: string,
-  ) {
-    if (explicitValue) return explicitValue;
-    if (!options.dataDir) {
-      return NodeCrypto.randomBytes(32).toString("base64url");
-    }
-    const targetPath = path.join(options.dataDir, fileName);
-    if (yield* fs.exists(targetPath)) {
-      const existing = (yield* fs.readFileString(targetPath)).trim();
-      if (existing.length > 0) return existing;
-    }
-    const generated = NodeCrypto.randomBytes(32).toString("base64url");
-    yield* fs.writeFileString(targetPath, `${generated}\n`, { mode: 0o600 });
-    return generated;
-  });
+  const libp2pEnabled = options.libp2p?.enabled ?? true;
+  if (libp2pEnabled && !options.libp2p?.privateKey) {
+    throw new Error("COVE_CP_LIBP2P_PRIVATE_KEY is required when libp2p is enabled");
+  }
 
-  const loadOrGenerateMintKeyPair = Effect.gen(function* () {
-    if (options.cloudMintPrivateKey && options.cloudMintPublicKey) {
-      return {
-        privateKey: options.cloudMintPrivateKey,
-        publicKey: options.cloudMintPublicKey,
-      };
-    }
-    if (options.dataDir) {
-      const privPath = path.join(options.dataDir, "cloud-mint-ed25519.pkcs8.pem");
-      const pubPath = path.join(options.dataDir, "cloud-mint-ed25519.spki.pem");
-      if ((yield* fs.exists(privPath)) && (yield* fs.exists(pubPath))) {
-        const privateKey = yield* fs.readFileString(privPath);
-        const publicKey = yield* fs.readFileString(pubPath);
-        if (privateKey.trim().length > 0 && publicKey.trim().length > 0) {
-          return { privateKey, publicKey };
-        }
-      }
-      const pair = NodeCrypto.generateKeyPairSync("ed25519", {
-        privateKeyEncoding: { format: "pem", type: "pkcs8" },
-        publicKeyEncoding: { format: "pem", type: "spki" },
-      });
-      yield* fs.writeFileString(privPath, pair.privateKey, { mode: 0o600 });
-      yield* fs.writeFileString(pubPath, pair.publicKey, { mode: 0o644 });
-      return pair;
-    }
-    return NodeCrypto.generateKeyPairSync("ed25519", {
-      privateKeyEncoding: { format: "pem", type: "pkcs8" },
-      publicKeyEncoding: { format: "pem", type: "spki" },
-    });
-  });
+  if (options.apns && !options.apnsDeliveryJobSigningSecret) {
+    throw new Error("COVE_CP_APNS_JOB_SECRET is required when APNs is configured");
+  }
 
-  const [mintKeys, tunnelSecret, apnsDeliveryJobSigningSecret] = yield* Effect.all([
-    loadOrGenerateMintKeyPair,
-    readOrGenerateSecretFile(options.libp2p?.tunnelSecret, "tunnel-secret.key"),
-    readOrGenerateSecretFile(options.apnsDeliveryJobSigningSecret, "apns-job-secret.key"),
-  ]);
-
-  const libp2pKeyPath =
-    options.libp2p?.keyPath ??
-    (options.dataDir ? path.join(options.dataDir, "libp2p-peer.key") : undefined);
+  if (options.libp2p?.replicaMultiaddrs && !options.publicUrl) {
+    throw new Error("COVE_CP_PUBLIC_URL is required when COVE_CP_LIBP2P_REPLICAS is set");
+  }
 
   return {
-    cloudMintPrivateKey: mintKeys.privateKey,
-    cloudMintPublicKey: mintKeys.publicKey,
-    tunnelSecret,
-    apnsDeliveryJobSigningSecret,
-    libp2pKeyPath,
+    cloudMintPrivateKey,
+    cloudMintPublicKey,
+    tunnelSecret: options.libp2p.tunnelSecret,
+    apnsDeliveryJobSigningSecret:
+      options.apnsDeliveryJobSigningSecret ?? NodeCrypto.randomBytes(32).toString("base64url"),
+    libp2pPrivateKey: options.libp2p?.privateKey,
   };
-});
+}
 
 async function listenHttpServer(
   server: NodeHttp.Server,
@@ -339,18 +357,7 @@ export async function startControlPlaneServer(
     throw new Error("cove-cp requires either databaseUrl or relayDbLayer");
   }
 
-  if (
-    options.libp2p?.replicaMultiaddrs &&
-    (!options.publicUrl ||
-      !options.cloudMintPrivateKey ||
-      !options.cloudMintPublicKey ||
-      !options.libp2p.tunnelSecret ||
-      (options.apns && !options.apnsDeliveryJobSigningSecret))
-  ) {
-    throw new Error(
-      "Replicas require a common public URL, mint key pair, tunnel secret and, for APNs, shared job signing secret",
-    );
-  }
+  const secrets = resolveControlPlaneSecrets(options);
   const host = options.host ?? "0.0.0.0";
   const requestedPort = options.port ?? 8787;
   const httpServer = NodeHttp.createServer();
@@ -365,7 +372,6 @@ export async function startControlPlaneServer(
   try {
     const bootEffect = Effect.gen(function* () {
       const memoMap = yield* Layer.makeMemoMap;
-      const secrets = yield* loadOrGenerateSecrets(options);
 
       const libp2pEnabled = options.libp2p?.enabled ?? true;
       const config: RelayConfiguration.RelayConfiguration["Service"] = {
@@ -381,7 +387,9 @@ export async function startControlPlaneServer(
             "/ip4/0.0.0.0/tcp/4002/ws",
           ],
           announceMultiaddrs: options.libp2p?.announceMultiaddrs ?? [],
-          ...(secrets.libp2pKeyPath !== undefined ? { keyPath: secrets.libp2pKeyPath } : {}),
+          ...(secrets.libp2pPrivateKey !== undefined
+            ? { privateKey: Redacted.make(secrets.libp2pPrivateKey) }
+            : {}),
           tunnelSecret: Redacted.make(secrets.tunnelSecret),
           ...(options.libp2p?.connectionLimits !== undefined
             ? { connectionLimits: options.libp2p.connectionLimits }

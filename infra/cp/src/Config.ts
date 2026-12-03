@@ -34,7 +34,7 @@ export interface Libp2pGatewayConfiguration {
   readonly listenMultiaddrs: ReadonlyArray<string>;
   readonly replicaMultiaddrs?: ReadonlyArray<string>;
   readonly announceMultiaddrs: ReadonlyArray<string>;
-  readonly keyPath?: string;
+  readonly privateKey?: Redacted.Redacted<string>;
   readonly connectionLimits?: NonNullable<RelayLibp2pNodeOptions["connectionLimits"]>;
   readonly tunnelSecret: Redacted.Redacted<string>;
 }

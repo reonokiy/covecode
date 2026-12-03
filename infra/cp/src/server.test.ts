@@ -7,11 +7,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as PgClient from "@effect/sql-pg/PgClient";
 import { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "@effect/vitest";
-import {
-  createEnvironmentLibp2pTunnel,
-  environmentPeerIdFromKey,
-  loadOrCreateLibp2pPrivateKey,
-} from "@covecode/libp2p-tunnel";
+import { createEnvironmentLibp2pTunnel } from "@covecode/libp2p-tunnel";
 import { openDesktopStream, openEnvironmentPeer } from "@covecode/libp2p-tunnel/desktop";
 import { browserWire, peerHttpClient } from "@covecode/libp2p-tunnel/http-client";
 import * as PgDrizzle from "drizzle-orm/effect-postgres";
@@ -25,6 +21,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as Redacted from "effect/Redacted";
 import * as Semaphore from "effect/Semaphore";
 import { WebSocket, WebSocketServer } from "ws";
 
@@ -39,7 +36,7 @@ import {
 } from "./deploymentConfig.ts";
 import { deriveTunnelConnectorToken } from "./environments/Libp2pTunnelRegistry.ts";
 import { relayEnvironmentLinks, relayManagedEndpointAllocations } from "./persistence/schema.ts";
-import { startControlPlaneServer } from "./server.ts";
+import { generateControlPlaneSecrets, startControlPlaneServer } from "./server.ts";
 
 interface PgShimState {
   readonly layer: Layer.Layer<RelayDb.RelayDb | RelayDb.RelayTransactions>;
@@ -515,12 +512,9 @@ describe("cove-cp", () => {
           privateKeyEncoding: { format: "pem", type: "pkcs8" },
           publicKeyEncoding: { format: "pem", type: "spki" },
         });
-        const fs = yield* FileSystem.FileSystem;
-        const directory = yield* fs.makeTempDirectoryScoped();
-        const prepare = Effect.fn("test.prepare_replica")(function* (name: string) {
-          const keyPath = `${directory}/${name}.key`;
-          yield* Effect.promise(() => loadOrCreateLibp2pPrivateKey(keyPath));
-          const peer = environmentPeerIdFromKey(yield* fs.readFile(keyPath));
+        const prepare = Effect.fn("test.prepare_replica")(function* () {
+          const secrets = yield* Effect.promise(() => generateControlPlaneSecrets());
+          const peer = secrets.libp2pPeerId;
           const listener = yield* Effect.acquireRelease(
             Effect.sync(() => NodeHttp.createServer()),
             (server) =>
@@ -528,10 +522,15 @@ describe("cove-cp", () => {
           );
           const port = yield* Effect.promise(() => listenNodeHttpServer(listener));
           const address = `/ip4/127.0.0.1/tcp/${port}/ws`;
-          return { listener, keyPath, address, qualified: `${address}/p2p/${peer}` };
+          return {
+            listener,
+            privateKey: secrets.libp2pPrivateKey,
+            address,
+            qualified: `${address}/p2p/${peer}`,
+          };
         });
-        const first = yield* prepare("a");
-        const second = yield* prepare("b");
+        const first = yield* prepare();
+        const second = yield* prepare();
         const replicaMultiaddrs = [first.qualified, second.qualified];
         const start = (replica: typeof first) =>
           Effect.acquireRelease(
@@ -553,7 +552,7 @@ describe("cove-cp", () => {
                 libp2p: {
                   enabled: true,
                   listenMultiaddrs: [replica.address],
-                  keyPath: replica.keyPath,
+                  privateKey: replica.privateKey,
                   replicaMultiaddrs,
                   tunnelSecret,
                 },
@@ -790,5 +789,246 @@ describe("cove-cp", () => {
         );
         expect(upgradeStatus).toBe(404);
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.live(
+    "boots statelessly from env-style secrets and preserves peer identity across restarts",
+    () =>
+      Effect.gen(function* () {
+        const pgDb = yield* makePgliteRelayDb();
+        const generated = yield* Effect.promise(() => generateControlPlaneSecrets());
+        const escapedSigningPrivateKey = generated.signingPrivateKey.replace(/\n/gu, "\\n");
+
+        const bootOptions = {
+          host: "127.0.0.1",
+          port: 0,
+          relayDbLayer: pgDb.layer,
+          publicUrl: "https://cp.example.test",
+          cloudMintPrivateKey: escapedSigningPrivateKey,
+          oidc: null,
+          libp2p: {
+            enabled: true,
+            listenMultiaddrs: ["/ip4/127.0.0.1/tcp/0/ws"],
+            privateKey: generated.libp2pPrivateKey,
+            tunnelSecret: generated.tunnelSecret,
+          },
+        };
+
+        const first = yield* Effect.promise(() => startControlPlaneServer(bootOptions));
+        try {
+          expect(first.libp2pPeerId).toBe(generated.libp2pPeerId);
+          const metadata = yield* Effect.promise(() =>
+            httpRequestJson({ url: `${first.baseUrl}/.well-known/cove-control-plane` }),
+          );
+          expect(metadata.status).toBe(200);
+          expect(metadata.body).toMatchObject({
+            controlPlaneUrl: "https://cp.example.test",
+            libp2p: {
+              enabled: true,
+              peerId: generated.libp2pPeerId,
+            },
+          });
+          const relayMultiaddrs = (
+            metadata.body as { readonly libp2p: { readonly relayMultiaddrs: readonly string[] } }
+          ).libp2p.relayMultiaddrs;
+          expect(
+            relayMultiaddrs.some((addr) => addr.endsWith(`/p2p/${generated.libp2pPeerId}`)),
+          ).toBe(true);
+        } finally {
+          yield* Effect.promise(() => first.stop());
+        }
+
+        const second = yield* Effect.acquireRelease(
+          Effect.promise(() =>
+            startControlPlaneServer({
+              ...bootOptions,
+              cloudMintPrivateKey: `"${escapedSigningPrivateKey}"`,
+            }),
+          ),
+          (handle) => Effect.promise(() => handle.stop()).pipe(Effect.ignore),
+        );
+        expect(second.libp2pPeerId).toBe(generated.libp2pPeerId);
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.live("boots multiple replicas statelessly using per-replica libp2p private keys", () =>
+    Effect.gen(function* () {
+      const pgDb = yield* makePgliteRelayDb();
+      const firstSecrets = yield* Effect.promise(() => generateControlPlaneSecrets());
+      const secondSecrets = yield* Effect.promise(() => generateControlPlaneSecrets());
+      const escapedSigningPrivateKey = firstSecrets.signingPrivateKey.replace(/\n/gu, "\\n");
+
+      const reserveAddress = Effect.fn("test.reserve_replica_address")(function* (peerId: string) {
+        const listener = yield* Effect.acquireRelease(
+          Effect.sync(() => NodeHttp.createServer()),
+          (server) =>
+            Effect.promise(() => new Promise<void>((resolve) => server.close(() => resolve()))),
+        );
+        const port = yield* Effect.promise(() => listenNodeHttpServer(listener));
+        const address = `/ip4/127.0.0.1/tcp/${port}/ws`;
+        return { listener, address, qualified: `${address}/p2p/${peerId}` };
+      });
+
+      const firstAddr = yield* reserveAddress(firstSecrets.libp2pPeerId);
+      const secondAddr = yield* reserveAddress(secondSecrets.libp2pPeerId);
+      const replicaMultiaddrs = [firstAddr.qualified, secondAddr.qualified];
+
+      const startReplica = (addr: typeof firstAddr, libp2pPrivateKey: string) =>
+        Effect.acquireRelease(
+          Effect.promise(async () => {
+            await new Promise<void>((resolve) => addr.listener.close(() => resolve()));
+            return startControlPlaneServer({
+              host: "127.0.0.1",
+              port: 0,
+              relayDbLayer: pgDb.layer,
+              publicUrl: "https://cp.example.test",
+              cloudMintPrivateKey: escapedSigningPrivateKey,
+              oidc: null,
+              libp2p: {
+                enabled: true,
+                listenMultiaddrs: [addr.address],
+                privateKey: libp2pPrivateKey,
+                replicaMultiaddrs,
+                tunnelSecret: firstSecrets.tunnelSecret,
+              },
+            });
+          }),
+          (handle) => Effect.promise(() => handle.stop()).pipe(Effect.ignore),
+        );
+
+      const firstReplica = yield* startReplica(firstAddr, firstSecrets.libp2pPrivateKey);
+      const secondReplica = yield* startReplica(secondAddr, secondSecrets.libp2pPrivateKey);
+      expect(firstReplica.libp2pPeerId).toBe(firstSecrets.libp2pPeerId);
+      expect(secondReplica.libp2pPeerId).toBe(secondSecrets.libp2pPeerId);
+
+      const metadata = yield* Effect.promise(() =>
+        httpRequestJson({ url: `${secondReplica.baseUrl}/.well-known/cove-control-plane` }),
+      );
+      expect(metadata.status).toBe(200);
+      expect(metadata.body).toMatchObject({
+        libp2p: {
+          enabled: true,
+          peerId: null,
+          relayMultiaddrs: replicaMultiaddrs,
+        },
+      });
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.live("fails fast on invalid or missing secret config", () =>
+    Effect.gen(function* () {
+      const pgDb = yield* makePgliteRelayDb();
+      const generated = yield* Effect.promise(() => generateControlPlaneSecrets());
+
+      const captureFailure = (options: Parameters<typeof startControlPlaneServer>[0]) =>
+        Effect.promise(() =>
+          startControlPlaneServer(options).then(
+            async (handle) => {
+              await handle.stop();
+              return null;
+            },
+            (error: unknown) => error,
+          ),
+        );
+
+      const invalidLibp2p = yield* captureFailure({
+        host: "127.0.0.1",
+        port: 0,
+        relayDbLayer: pgDb.layer,
+        cloudMintPrivateKey: generated.signingPrivateKey,
+        oidc: null,
+        libp2p: {
+          enabled: true,
+          listenMultiaddrs: ["/ip4/127.0.0.1/tcp/0/ws"],
+          privateKey: "not-a-valid-key",
+          tunnelSecret: generated.tunnelSecret,
+        },
+      });
+      expect(invalidLibp2p).toBeInstanceOf(Error);
+      expect((invalidLibp2p as Error).message).toContain("Invalid libp2p private key");
+
+      const publicKeyOnly = yield* captureFailure({
+        host: "127.0.0.1",
+        port: 0,
+        relayDbLayer: pgDb.layer,
+        oidc: null,
+        cloudMintPublicKey: generated.signingPublicKey,
+        libp2p: {
+          enabled: false,
+          tunnelSecret: generated.tunnelSecret,
+        },
+      });
+      expect(publicKeyOnly).toBeInstanceOf(Error);
+      expect((publicKeyOnly as Error).message).toContain(
+        "COVE_CP_SIGNING_PUBLIC_KEY requires COVE_CP_SIGNING_PRIVATE_KEY",
+      );
+
+      const missingSigningKey = yield* captureFailure({
+        host: "127.0.0.1",
+        port: 0,
+        relayDbLayer: pgDb.layer,
+        oidc: null,
+        libp2p: {
+          enabled: false,
+          tunnelSecret: generated.tunnelSecret,
+        },
+      });
+      expect(missingSigningKey).toBeInstanceOf(Error);
+      expect((missingSigningKey as Error).message).toContain(
+        "COVE_CP_SIGNING_PRIVATE_KEY is required",
+      );
+
+      const missingTunnelSecret = yield* captureFailure({
+        host: "127.0.0.1",
+        port: 0,
+        relayDbLayer: pgDb.layer,
+        cloudMintPrivateKey: generated.signingPrivateKey,
+        oidc: null,
+        libp2p: {
+          enabled: false,
+        },
+      });
+      expect(missingTunnelSecret).toBeInstanceOf(Error);
+      expect((missingTunnelSecret as Error).message).toContain("COVE_CP_TUNNEL_SECRET is required");
+
+      const missingLibp2pKey = yield* captureFailure({
+        host: "127.0.0.1",
+        port: 0,
+        relayDbLayer: pgDb.layer,
+        cloudMintPrivateKey: generated.signingPrivateKey,
+        oidc: null,
+        libp2p: {
+          enabled: true,
+          tunnelSecret: generated.tunnelSecret,
+        },
+      });
+      expect(missingLibp2pKey).toBeInstanceOf(Error);
+      expect((missingLibp2pKey as Error).message).toContain(
+        "COVE_CP_LIBP2P_PRIVATE_KEY is required when libp2p is enabled",
+      );
+
+      const missingApnsJobSecret = yield* captureFailure({
+        host: "127.0.0.1",
+        port: 0,
+        relayDbLayer: pgDb.layer,
+        cloudMintPrivateKey: generated.signingPrivateKey,
+        oidc: null,
+        apns: {
+          teamId: "TEAMID",
+          keyId: "KEYID",
+          privateKey: Redacted.make("apns-private-key"),
+          bundleId: "net.nokiy.cove",
+          environment: "sandbox",
+        },
+        libp2p: {
+          enabled: false,
+          tunnelSecret: generated.tunnelSecret,
+        },
+      });
+      expect(missingApnsJobSecret).toBeInstanceOf(Error);
+      expect((missingApnsJobSecret as Error).message).toContain(
+        "COVE_CP_APNS_JOB_SECRET is required when APNs is configured",
+      );
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 });
