@@ -4,7 +4,13 @@ import { Image } from "astro:assets";
 import iconStable from "../../assets/icon.webp";
 import Layout from "../../layouts/Layout.astro";
 import { RELEASES_URL } from "../../lib/releases";
-import { MOBILE_README_URL } from "../../lib/site";
+import {
+  CP_CONTAINER_IMAGE,
+  CP_CONTAINER_URL,
+  MOBILE_README_URL,
+  WEB_CONTAINER_IMAGE,
+  WEB_CONTAINER_URL,
+} from "../../lib/site";
 import { breadcrumbJsonLd, softwareJsonLd } from "../../lib/seo";
 import { messagesFor } from "../../i18n";
 import { localeStaticPaths, localizedHref, templateParts } from "../../i18n/locales";
@@ -29,7 +35,7 @@ const imageProps = {
   jsonLd={[
     softwareJsonLd(messagesFor(locale).layout.defaultDescription),
     breadcrumbJsonLd([
-      { name: "Cove Code", path: localizedHref(locale, "/") },
+      { name: "CoveCode", path: localizedHref(locale, "/") },
       { name: t.breadcrumb, path: localizedHref(locale, "/download") },
     ]),
   ]}
@@ -157,8 +163,28 @@ const imageProps = {
           <svg class="platform-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7l5 5-5 5M12 17h7"/></svg>
           <h2 class="platform-name">{t.terminal}</h2>
         </div>
-        <code class="cli-line">curl -fsSL https://raw.githubusercontent.com/reonokiy/covecode/main/scripts/install.sh | sh</code>
-        <code class="cli-line">irm https://raw.githubusercontent.com/reonokiy/covecode/main/scripts/install.ps1 | iex</code>
+        <code class="cli-line">curl -fsSL https://cove.nokiy.net/install.sh | sh</code>
+        <code class="cli-line">irm https://cove.nokiy.net/install.ps1 | iex</code>
+      </section>
+
+      <section class="platform-section platform-section--containers" data-rise style="--d:450ms">
+        <div class="platform-header">
+          <svg class="platform-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg>
+          <h2 class="platform-name">{t.selfHost}</h2>
+        </div>
+        <p class="intel-note">
+          {templateParts(t.selfHostNote).map((part) =>
+            typeof part === "string" ? part
+            : part.key === "web" ? (
+              <a href={WEB_CONTAINER_URL} target="_blank" rel="noopener noreferrer">{WEB_CONTAINER_IMAGE}</a>
+            ) : (
+              <a href={CP_CONTAINER_URL} target="_blank" rel="noopener noreferrer">{CP_CONTAINER_IMAGE}</a>
+            ),
+          )}
+        </p>
+        <code class="cli-line" id="docker-web-cmd" data-image={WEB_CONTAINER_IMAGE}>
+          {`docker run --rm -p 127.0.0.1:8080:8080 ${WEB_CONTAINER_IMAGE}:vX.Y.Z`}
+        </code>
       </section>
     </div>
 
@@ -180,6 +206,7 @@ const imageProps = {
   const page = document.getElementById("download-page")!;
   const versionLabel = document.getElementById("version-label")!;
   const changelogLink = document.getElementById("changelog-link") as HTMLAnchorElement;
+  const dockerWebCmd = document.getElementById("docker-web-cmd");
   const cards = page.querySelectorAll<HTMLAnchorElement>("a[data-asset]");
 
   async function load() {
@@ -187,6 +214,12 @@ const imageProps = {
       const release = await fetchLatestRelease();
       versionLabel.textContent = release.tag_name;
       if (release.html_url) changelogLink.href = release.html_url;
+      if (dockerWebCmd && release.tag_name) {
+        const image = dockerWebCmd.dataset.image;
+        if (image) {
+          dockerWebCmd.textContent = `docker run --rm -p 127.0.0.1:8080:8080 ${image}:${release.tag_name}`;
+        }
+      }
       cards.forEach((card) => {
         const match = (release.assets ?? []).find((a) => a.name.endsWith(`-${card.dataset.asset}`));
         card.href = match?.browser_download_url ?? RELEASES_URL;
@@ -300,6 +333,9 @@ const imageProps = {
 
   .cli-line {
     align-self: flex-start;
+    max-width: 100%;
+    overflow-x: auto;
+    white-space: nowrap;
     font-family: var(--font-mono);
     font-size: 0.85rem;
     padding: 0.6rem 0.9rem;
@@ -362,6 +398,7 @@ const imageProps = {
   .intel-note {
     font-size: 0.8rem;
     color: var(--fg-dim);
+    line-height: 1.5;
   }
 
   .intel-note a,

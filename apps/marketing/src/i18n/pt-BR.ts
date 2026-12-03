@@ -2,44 +2,71 @@ import type { Messages } from "./en";
 
 export const ptBR: Messages = {
   layout: {
-    defaultTitle: "Cove Code",
-    defaultDescription: "Cove Code. O painel de controle open source para agentes de programação.",
+    defaultTitle: "CoveCode",
+    defaultDescription:
+      "CoveCode. Um fork independente e não oficial de código aberto do T3 Code para orquestrar agentes de programação.",
     socialImageAlt:
-      "Cove Code: o painel de controle open source para agentes de programação, com Claude Code, Codex, Cursor, OpenCode, Grok e Antigravity.",
-    homeLabel: "Página inicial do Cove Code",
+      "CoveCode: um fork não oficial de código aberto do T3 Code para agentes de programação, com Claude Code, Codex, Cursor, OpenCode, Grok e Antigravity.",
+    homeLabel: "Página inicial do CoveCode",
     download: "Baixar",
-    starsLabel: "Dê uma estrela ao Cove Code no GitHub, {stars} estrelas",
+    starsLabel: "Dê uma estrela ao CoveCode no GitHub, {stars} estrelas",
     githubStars: "{stars} estrelas no GitHub",
+    github: "GitHub",
     language: "Idioma",
     mitLicensed: "Licença MIT",
-    iosApp: "App para iOS",
-    androidApp: "App para Android",
     terms: "Termos",
     privacy: "Privacidade",
     security: "Segurança",
+    forkDisclaimer:
+      "CoveCode é um fork independente e não oficial de código aberto baseado no {upstream}, sem afiliação, endosso ou manutenção pela T3 Tools, Inc.",
   },
   home: {
-    title: "Cove Code | O painel de controle open source para agentes de programação",
-    description: "Cove Code. O painel de controle open source para agentes de programação.",
+    title: "CoveCode | O painel de controle open source para agentes de programação",
+    description:
+      "CoveCode. Fork independente e não oficial do T3 Code sem telemetria por padrão, com plano de controle auto-hospedado e túneis libp2p.",
+    forkBadge: "Fork não oficial do T3 Code · Sem vínculo com a T3 Tools, Inc.",
     heroTitle: ["O painel de controle", "open source para", "agentes de código."],
     heroSub:
-      "Orquestre Claude Code, Codex, Antigravity, OpenCode, Cursor e Grok em um só lugar. Use a sua própria assinatura. Faça um fork do projeto inteiro.",
+      "Orquestre Claude Code, Codex, Antigravity, OpenCode, Cursor e Grok em um só lugar. Use sua própria assinatura. Auto-hospede tudo.",
     downloadForMac: "Baixar para macOS",
     downloadForWindows: "Baixar para Windows",
     downloadForLinux: "Baixar para Linux",
-    downloadForIos: "Baixar para iOS",
-    downloadForAndroid: "Baixar para Android",
-    sourceLink: "Roube nosso código (legalmente)",
+    sourceLink: "Ver código no GitHub",
     alsoOnPhone: "iOS e Android (compilar a partir do código-fonte)",
     screenshotAlt:
-      "Cove Code executando subagentes do Claude, Codex, Muse e Gemini em uma mesma thread",
-    endorsementsTitle: "Derivado do T3 Code, usado por mais de {users} devs",
-    endorsementsSub: "O que desenvolvedores dizem sobre o projeto original T3 Code.",
-    endorsementsLabel: "Depoimentos de desenvolvedores",
-    readPost: "Ler o post de {handle} no X",
+      "CoveCode orquestrando subagentes do Claude Code, Codex e Antigravity por túneis libp2p criptografados",
+    featuresEyebrow: "Por que CoveCode",
+    featuresTitle: "Reforçado para auto-hospedagem e privacidade.",
+    featuresSub:
+      "Um fork independente construído sobre o código MIT do T3 Code, com zero telemetria por padrão, seu próprio plano de controle e acesso remoto P2P.",
+    features: [
+      {
+        tag: "telemetry: off",
+        title: "Zero telemetria por padrão",
+        body: "Análises de uso, relatórios de falhas e rastreamento de relay vêm desativados de fábrica e nunca saem da sua máquina sem consentimento explícito.",
+      },
+      {
+        tag: "cove-web · cove-cp",
+        title: "Cliente web e painel de controle auto-hospedados",
+        body: "Implante seu próprio cliente web independente e plano de controle com PostgreSQL a partir de imagens GHCR publicadas, sem depender de nuvem externa.",
+      },
+      {
+        tag: "libp2p",
+        title: "Túneis remotos P2P criptografados",
+        body: "Transporta HTTP e WebSockets por fluxos libp2p autenticados para conectar clientes web, desktop e mobile à sua máquina em qualquer rede.",
+      },
+      {
+        tag: "~/.cove · cove · :3774",
+        title: "Instalação isolada lado a lado",
+        body: "Executa com seu próprio diretório ~/.cove, binário cove, esquema covecode:// e porta 3774 para coexistir sem conflitos com o projeto original.",
+      },
+    ],
+    attributionTitle: "Aviso de fork independente",
+    attributionBody:
+      "CoveCode é um fork não oficial de código aberto derivado do código-fonte de {upstream} sob licença MIT. Não é afiliado, endossado ou mantido pela T3 Tools, Inc., e usa sua própria marca, identificadores e infraestrutura.",
     harnessTitle: "Traga sua própria assinatura",
     harnessBody:
-      "O Cove Code não revende tokens. Conecte Claude Code, Codex, Antigravity, OpenCode, Cursor ou Grok com as credenciais que você já tem. Nós orquestramos, você mantém seu plano.",
+      "O CoveCode não revende tokens. Conecte Claude Code, Codex, Antigravity, OpenCode, Cursor ou Grok com as credenciais que você já tem. Nós orquestramos, você mantém seu plano.",
     googleSignIn: "Login com Google",
     harnessPoints: [
       "Sem revenda de chaves. Sem limite de cota.",
@@ -47,7 +74,7 @@ export const ptBR: Messages = {
       "Novos agentes toda semana.",
     ],
     gitVisualLabel:
-      "Ilustração do fluxo de Git no Cove Code: revisar um diff, fazer commit e push das alterações e abrir um pull request.",
+      "Ilustração do fluxo de Git no CoveCode: revisar um diff, fazer commit e push das alterações e abrir um pull request.",
     prReady: "Pronto",
     prCommits: "3 commits",
     viewDiff: "Ver diff",
@@ -72,31 +99,30 @@ export const ptBR: Messages = {
       },
     ],
     stars: "{stars} estrelas",
+    openMetaFork: "Fork não oficial do T3 Code",
     forkOnGithub: "Fazer fork no GitHub",
     browseSource: "Ver o código",
     ctaTitle: "Seus agentes merecem mais do que um terminal.",
     ctaSub:
-      "O Cove Code é gratuito, open source e rápido. Instale, conecte o provedor que você já paga para usar e coloque seus agentes para trabalhar.",
+      "O CoveCode é gratuito, open source e auto-hospedável. Instale, conecte o provedor que você já paga e coloque seus agentes para trabalhar.",
     otherPlatforms: "Outras plataformas",
   },
   download: {
-    title: "Baixe o Cove Code para macOS, Windows e Linux | Cove Code",
-    description: "Baixe o Cove Code para macOS, Windows ou Linux, ou instale a CLI pelo terminal.",
+    title: "Baixe o CoveCode para macOS, Windows e Linux | CoveCode",
+    description:
+      "Baixe o CoveCode para macOS, Windows ou Linux, instale a CLI pelo terminal ou execute contêineres Docker auto-hospedados.",
     breadcrumb: "Baixar",
-    heading: "Baixar o Cove Code",
-    channelLabel: "Canal de versões",
-    stable: "Estável",
-    nightly: "Nightly",
+    heading: "Baixar o CoveCode",
     intelNote: "Tem um Mac com Intel? {link}.",
     intelLink: "Baixe a versão x64",
     armNote: "Usa ARM? Baixe o {deb} ou o {appimage} para arm64.",
     mobile: "Mobile",
-    iphoneIpad: "iPhone e iPad",
     terminal: "Terminal",
-    tryOnce: "Ou experimente uma vez sem instalar:",
+    selfHost: "Contêineres auto-hospedados",
+    selfHostNote:
+      "Execute o cliente web independente ou seu próprio painel de controle com Docker ({web} e {cp}).",
     allBuilds: "Todas as versões estão na {link}",
     releasesPage: "página de releases do GitHub",
-    builtAgo: "Compilado {age}",
     releasesFallback: "Versões",
   },
 };

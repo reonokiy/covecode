@@ -9,9 +9,9 @@ import { LOCALES } from "./src/i18n/locales.ts";
 delete process.env.VP_RUN_NODE_CLIENT_PATH;
 
 export default defineConfig({
-  site: "https://t3.codes",
-  // Vercel 308s `/path/` to `/path` (see vercel.ts), so every internal link and canonical uses one form.
-  trailingSlash: "never",
+  site: "https://cove.nokiy.net",
+  // GitHub Pages serves directory indexes cleanly with trailing slashes, so links and canonicals match.
+  trailingSlash: "always",
   // English stays unprefixed at `/`; see src/i18n/locales.ts for each locale's URL segment.
   i18n: {
     defaultLocale: "en",

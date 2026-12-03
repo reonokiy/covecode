@@ -1,17 +1,26 @@
 ---
 import Layout from "../layouts/Layout.astro";
+import { GITHUB_REPOSITORY_URL, UPSTREAM_REPOSITORY_URL } from "../lib/site";
 ---
 
-<Layout title="Page not found | Cove Code" description="This page does not exist on t3.codes." noindex>
+<Layout
+  title="Page not found | CoveCode"
+  description="This page does not exist on cove.nokiy.net."
+  noindex
+>
   <section class="not-found container">
     <p class="eyebrow">404</p>
     <h1 class="display">This page does not exist.</h1>
     <p class="not-found-lede">
-      t3.codes is the only official Cove Code website. Download builds from this site, GitHub releases,
-      or the app stores.
+      cove.nokiy.net is the website for CoveCode, an independent, unofficial open-source fork of{" "}
+      <a href={UPSTREAM_REPOSITORY_URL} target="_blank" rel="noopener noreferrer">T3 Code</a>
+      {" "}with no affiliation to T3 Tools, Inc. Download builds from this site or{" "}
+      <a href={`${GITHUB_REPOSITORY_URL}/releases`} target="_blank" rel="noopener noreferrer">
+        GitHub Releases
+      </a>.
     </p>
     <div class="not-found-actions">
-      <a class="btn btn-primary btn-lg" href="/download">Download Cove Code</a>
+      <a class="btn btn-primary btn-lg" href="/download/">Download CoveCode</a>
       <a class="btn btn-ghost btn-lg" href="/">Home</a>
     </div>
   </section>
@@ -33,6 +42,13 @@ import Layout from "../layouts/Layout.astro";
     color: var(--fg-muted);
     font-size: 1.05rem;
     line-height: 1.7;
+  }
+
+  .not-found-lede a {
+    color: var(--fg);
+    text-decoration: underline;
+    text-decoration-color: rgba(255, 255, 255, 0.35);
+    text-underline-offset: 3px;
   }
 
   .not-found-actions {

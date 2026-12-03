@@ -2,44 +2,71 @@ import type { Messages } from "./en";
 
 export const ja: Messages = {
   layout: {
-    defaultTitle: "Cove Code",
-    defaultDescription: "Cove Code。オープンソースのコーディングエージェント制御プレーン。",
+    defaultTitle: "CoveCode",
+    defaultDescription:
+      "CoveCode。T3 Code から派生した独立系・非公式のオープンソースコーディングエージェント制御プレーン。",
     socialImageAlt:
-      "Cove Code：オープンソースのコーディングエージェント制御プレーン。Claude Code、Codex、Cursor、OpenCode、Grok、Antigravity に対応。",
-    homeLabel: "Cove Code ホーム",
+      "CoveCode：T3 Code の非公式オープンソースフォーク。Claude Code、Codex、Cursor、OpenCode、Grok、Antigravity に対応。",
+    homeLabel: "CoveCode ホーム",
     download: "ダウンロード",
-    starsLabel: "GitHub で Cove Code にスターを付ける（{stars} スター）",
+    starsLabel: "GitHub で CoveCode にスターを付ける（{stars} スター）",
     githubStars: "GitHub スター {stars}",
+    github: "GitHub",
     language: "言語",
     mitLicensed: "MIT ライセンス",
-    iosApp: "iOS アプリ",
-    androidApp: "Android アプリ",
     terms: "利用規約",
     privacy: "プライバシー",
     security: "セキュリティ",
+    forkDisclaimer:
+      "CoveCode は {upstream} のソースコードを基にした独立かつ非公式のオープンソースフォークであり、T3 Tools, Inc. とは一切関係・提携・承認・保守関係にありません。",
   },
   home: {
-    title: "Cove Code | オープンソースのコーディングエージェント制御プレーン",
-    description: "Cove Code。オープンソースのコーディングエージェント制御プレーン。",
+    title: "CoveCode | オープンソースのコーディングエージェント制御プレーン",
+    description:
+      "CoveCode。T3 Code の独立した非公式フォーク。既定でテレメトリ無効、セルフホスト可能な制御プレーン、libp2p リモートトンネルを備えています。",
+    forkBadge: "T3 Code の非公式フォーク · T3 Tools, Inc. とは無関係",
     heroTitle: ["オープンソースの", "コーディングエージェント", "制御プレーン。"],
     heroSub:
-      "Claude Code、Codex、Antigravity、OpenCode、Cursor、Grok をひとつの画面からオーケストレーション。サブスクリプションは手持ちのものをそのまま。まるごとフォークも自由です。",
+      "Claude Code、Codex、Antigravity、OpenCode、Cursor、Grok をひとつの画面からオーケストレーション。手持ちのサブスクリプションをそのまま使い、すべてをセルフホストできます。",
     downloadForMac: "macOS 版をダウンロード",
     downloadForWindows: "Windows 版をダウンロード",
     downloadForLinux: "Linux 版をダウンロード",
-    downloadForIos: "iOS 版をダウンロード",
-    downloadForAndroid: "Android 版をダウンロード",
-    sourceLink: "コードを盗もう（合法的に）",
+    sourceLink: "GitHub でソースを見る",
     alsoOnPhone: "iOS・Android（ソースからビルド）",
     screenshotAlt:
-      "ひとつのスレッドで Claude、Codex、Muse、Gemini のサブエージェントを動かす Cove Code",
-    endorsementsTitle: "{users}人以上の開発者に使われる T3 Code から派生",
-    endorsementsSub: "アップストリームの T3 Code に対する開発者の声。",
-    endorsementsLabel: "開発者の声",
-    readPost: "X で {handle} の投稿を読む",
+      "暗号化された libp2p トンネル経由で Claude Code、Codex、Antigravity サブエージェントを実行する CoveCode",
+    featuresEyebrow: "CoveCode の特徴",
+    featuresTitle: "セルフホストとプライバシーのために強化。",
+    featuresSub:
+      "MIT ライセンスの T3 Code コードベースから生まれた独立フォーク。既定でテレメトリを無効化し、独自制御プレーンと P2P リモートアクセスを搭載しています。",
+    features: [
+      {
+        tag: "telemetry: off",
+        title: "既定でテレメトリ無効",
+        body: "利用状況の分析、クラッシュレポート、リレートレースは初期状態で無効になっており、明示的に有効化しない限り外部へ送信されません。",
+      },
+      {
+        tag: "cove-web · cove-cp",
+        title: "セルフホスト Web クライアント＆制御プレーン",
+        body: "公開されている GHCR コンテナイメージを使って、外部クラウドに依存せず独自の Web クライアントと PostgreSQL 制御プレーンを運用できます。",
+      },
+      {
+        tag: "libp2p",
+        title: "暗号化 P2P リモートトンネル",
+        body: "認証済み libp2p ストリーム上で HTTP と WebSocket を中継し、Web・デスクトップ・モバイルから開発環境へ安全かつ安定して接続します。",
+      },
+      {
+        tag: "~/.cove · cove · :3774",
+        title: "競合しない分離インストール",
+        body: "専用の ~/.cove データディレクトリ、cove CLI、covecode:// スキーム、ポート 3774 を使用し、アップストリーム版と共存できます。",
+      },
+    ],
+    attributionTitle: "独立フォークに関する注記",
+    attributionBody:
+      "CoveCode は MIT ライセンスで公開されている {upstream} のソースコードから派生した非公式のオープンソースフォークです。T3 Tools, Inc. との提携・承認・保守関係はなく、独自のブランド、識別子、セルフホスト基盤を使用しています。",
     harnessTitle: "サブスクは持ち込みで",
     harnessBody:
-      "Cove Code はトークンの上乗せ販売を行いません。すでにお持ちの認証情報で、Claude Code、Codex、Antigravity、OpenCode、Cursor、Grok をつなぐだけ。Cove Code は制御プレーンのみを提供。プランは今のままで。",
+      "CoveCode はトークンの上乗せ販売を行いません。すでにお持ちの認証情報で、Claude Code、Codex、Antigravity、OpenCode、Cursor、Grok をつなぐだけ。CoveCode は制御プレーンのみを提供。プランは今のままで。",
     googleSignIn: "Google でサインイン",
     harnessPoints: [
       "キーの再販なし。使用量の上限なし。",
@@ -47,7 +74,7 @@ export const ja: Messages = {
       "対応エージェントは毎週追加。",
     ],
     gitVisualLabel:
-      "Cove Code の Git ワークフローの図：diff を確認し、変更をコミットしてプッシュし、プルリクエストを作成する。",
+      "CoveCode の Git ワークフローの図：diff を確認し、変更をコミットしてプッシュし、プルリクエストを作成する。",
     prReady: "準備完了",
     prCommits: "3 コミット",
     viewDiff: "diff を表示",
@@ -72,32 +99,30 @@ export const ja: Messages = {
       },
     ],
     stars: "{stars} スター",
+    openMetaFork: "T3 Code の非公式フォーク",
     forkOnGithub: "GitHub でフォーク",
     browseSource: "ソースを見る",
     ctaTitle: "あなたのエージェントに、ターミナルよりふさわしい場所を。",
     ctaSub:
-      "Cove Code は無料、オープンソースで、高速です。インストールしたら、お使いのハーネスをつなぐだけ。すぐに仕事に取り掛かれます。",
+      "CoveCode は無料、オープンソースでセルフホスト可能です。インストールしてお使いのハーネスをつなげば、すぐに作業を始められます。",
     otherPlatforms: "ほかのプラットフォーム",
   },
   download: {
-    title: "Cove Code をダウンロード（macOS、Windows、Linux）| Cove Code",
+    title: "CoveCode をダウンロード（macOS、Windows、Linux）| CoveCode",
     description:
-      "Cove Code デスクトップアプリ（macOS、Windows、Linux）をダウンロードするか、ターミナルから CLI をインストールできます。",
+      "CoveCode デスクトップアプリ（macOS、Windows、Linux）をダウンロードするか、ターミナルから CLI や Docker コンテナを起動できます。",
     breadcrumb: "ダウンロード",
-    heading: "Cove Code をダウンロード",
-    channelLabel: "リリースチャンネル",
-    stable: "安定版",
-    nightly: "Nightly",
+    heading: "CoveCode をダウンロード",
     intelNote: "Intel Mac をお使いですか？　{link}。",
     intelLink: "x64 版をダウンロード",
     armNote: "ARM をお使いですか？　arm64 版の {deb} または {appimage} をダウンロード。",
     mobile: "モバイル",
-    iphoneIpad: "iPhone と iPad",
     terminal: "ターミナル",
-    tryOnce: "インストールせずに試すなら：",
+    selfHost: "セルフホストコンテナ",
+    selfHostNote:
+      "Docker を使って独立した Web クライアントや独自の制御プレーンを起動できます（{web} と {cp}）。",
     allBuilds: "すべてのビルド：{link}",
     releasesPage: "GitHub のリリースページ",
-    builtAgo: "{age}にビルド",
     releasesFallback: "リリース",
   },
 };

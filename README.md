@@ -16,7 +16,7 @@ It works with Claude Code, Codex, Cursor, OpenCode, Grok Build, Antigravity, Kir
 
 ## Releases
 
-[Download Cove Code](https://github.com/reonokiy/covecode/releases) for desktop, the standalone CLI, or the web client. Each release also publishes Linux x64 images for the web client (`ghcr.io/reonokiy/cove-web:vX.Y.Z`) and the control panel (`ghcr.io/reonokiy/cove-cp:vX.Y.Z`).
+[Download CoveCode](https://cove.nokiy.net/download/) or browse [GitHub Releases](https://github.com/reonokiy/covecode/releases) for desktop, the standalone CLI, or the web client. Each release also publishes Linux x64 images for the web client (`ghcr.io/reonokiy/cove-web:vX.Y.Z`) and the control panel (`ghcr.io/reonokiy/cove-cp:vX.Y.Z`).
 
 To serve the web client locally, replace `vX.Y.Z` with the release tag in this command.
 

@@ -1,43 +1,45 @@
 ---
 import LegalPage from "../components/LegalPage.astro";
+import {
+  GITHUB_REPOSITORY_URL,
+  GITHUB_SECURITY_ADVISORIES_URL,
+  UPSTREAM_REPOSITORY_URL,
+} from "../lib/site";
 
 const sections = [
-  ["introduction", "Introduction"],
+  ["scope", "Scope and fork distinction"],
   ["reporting", "Reporting security issues"],
-  ["safe-harbor", "Responsible research and safe harbor"],
-  ["practices", "Our security practices"],
-  ["responsibilities", "Your responsibilities"],
-  ["updates", "Updates to this policy"],
-  ["contact", "Contact us"],
+  ["safe-harbor", "Responsible research"],
+  ["practices", "Security architecture"],
+  ["responsibilities", "Operator responsibilities"],
+  ["contact", "Contact"],
 ] as const;
 ---
 
 <LegalPage
-  title="Security Policy | Cove Code"
-  description="How to report security issues in Cove Code and how T3 Tools approaches product security."
-  heading="Cove Code Security Policy"
-  lede="Security is a shared responsibility. This policy explains how to report a vulnerability, how we protect T3 Tools-operated services, and how you can secure the environments and providers you connect to Cove Code."
-  effectiveDate="2026-11-06"
-  lastUpdated="2026-11-06"
+  title="Security Policy | CoveCode"
+  description="How to privately report security vulnerabilities in CoveCode via GitHub Security Advisories and how CoveCode isolates local state and remote tunnels."
+  heading="CoveCode Security Policy"
+  lede="CoveCode is an unofficial, security-hardened open-source fork of T3 Code (not affiliated with T3 Tools, Inc.). Report vulnerabilities privately through GitHub Security Advisories rather than public issues."
+  effectiveDate="2026-12-03"
+  lastUpdated="2026-12-03"
   sections={sections}
 >
-  <section id="introduction">
+  <section id="scope">
     <p class="section-number">01</p>
-    <h2>Introduction</h2>
+    <h2>Scope and Fork Distinction</h2>
     <p>
-      This Security Policy describes the vulnerability-reporting process and security practices for
-      the Cove Code desktop and mobile applications, the hosted application at{" "}<a
-        href="https://app.t3.codes">https://app.t3.codes</a
-      >, the optional Cove Connect service, and the Cove Code website at{" "}<a href="https://t3.codes"
-        >https://t3.codes</a
-      >.
+      This Security Policy applies to the CoveCode repository (<code>reonokiy/covecode</code>),
+      its desktop, CLI, mobile, web client (<code>cove-web</code>), and self-hosted control panel (
+      <code>cove-cp</code>) artifacts, and the static website at{" "}
+      <a href="https://cove.nokiy.net">https://cove.nokiy.net</a>.
     </p>
     <p>
-      Cove Code connects software running on your devices and in environments you control with
-      coding-agent harnesses and providers you choose. We secure the software and infrastructure
-      operated by T3 Tools, but we do not control the security of your devices, environments,
-      repositories, networks, credentials, or third-party providers. Please review the shared
-      responsibilities below when assessing risk.
+      CoveCode is independent from{" "}
+      <a href={UPSTREAM_REPOSITORY_URL} target="_blank" rel="noopener noreferrer">T3 Code</a>
+      {" "}and T3 Tools, Inc. If you find an issue that affects upstream T3 Code or T3 Tools
+      infrastructure, please also report it to the upstream maintainers according to their own
+      security policy.
     </p>
   </section>
 
@@ -45,143 +47,91 @@ const sections = [
     <p class="section-number">02</p>
     <h2>Reporting Security Issues</h2>
     <p>
-      If you believe you have found a security vulnerability affecting Cove Code or T3 Tools-operated
-      infrastructure, email{" "}<a href="mailto:security@t3.codes">security@t3.codes</a>. Please do not
-      disclose the issue publicly until we have had a reasonable opportunity to investigate and
-      remediate it.
+      Please report suspected vulnerabilities privately using GitHub Security Advisories at{" "}
+      <a href={GITHUB_SECURITY_ADVISORIES_URL} target="_blank" rel="noopener noreferrer">
+        GitHub Security Advisories
+      </a>
+      {" "}instead of filing a public issue or pull request.
     </p>
-    <p>Please include, when available:</p>
+    <p>Please include when available:</p>
     <ul>
-      <li>A description of the issue and its potential impact;</li>
-      <li>The affected application, version, URL, endpoint, or component;</li>
-      <li>Clear reproduction steps or a minimal proof of concept;</li>
-      <li>Relevant logs, screenshots, or request and response details with secrets removed; and</li>
-      <li>Your preferred contact information and whether you want public credit.</li>
+      <li>A clear summary of the vulnerability and its potential security impact;</li>
+      <li>The affected component, release version, commit SHA, or build target;</li>
+      <li>Minimal reproduction steps or a proof of concept;</li>
+      <li>Sanitized logs or screenshots with any tokens, keys, or secrets redacted.</li>
     </ul>
-    <p>
-      We aim to acknowledge complete reports within one business day, keep reporters informed of
-      material progress, and coordinate disclosure after a fix is available. Resolution time varies
-      with severity, complexity, and dependencies on third parties.
-    </p>
   </section>
 
   <section id="safe-harbor">
     <p class="section-number">03</p>
-    <h2>Responsible Research and Safe Harbor</h2>
+    <h2>Responsible Research</h2>
     <p>
-      We support good-faith security research. If you make a genuine effort to comply with this
-      policy, avoid harm, respect privacy, and report findings promptly, we will treat your research
-      as authorized and will not initiate legal action against you for accidental, good-faith
-      violations of this policy. If a third party initiates legal action concerning compliant
-      research, we will make our authorization known where appropriate.
+      We welcome good-faith security research against CoveCode codebases and deployments you own
+      or have permission to test. To coordinate responsibly:
     </p>
-    <p>To remain within this safe harbor, you must:</p>
     <ul>
-      <li>Test only accounts, data, and systems you own or have explicit permission to test;</li>
-      <li>Stop and report immediately if you encounter personal, confidential, or production data;</li>
-      <li>Access only the minimum information needed to demonstrate the issue;</li>
-      <li>Avoid disrupting availability, degrading performance, or damaging or deleting data;</li>
-      <li>Not use social engineering, phishing, physical attacks, or denial-of-service testing;</li>
-      <li>Not test third-party services or infrastructure outside T3 Tools’ control; and</li>
-      <li>Give us reasonable time to address the issue before public disclosure.</li>
+      <li>Test only your own self-hosted instances, local devices, and test accounts;</li>
+      <li>Do not disrupt availability, perform denial-of-service testing, or test third-party AI providers;</li>
+      <li>Allow reasonable time for a fix and release before publishing exploit details.</li>
     </ul>
-    <p>
-      This safe harbor does not authorize violations of law or activity outside the scope of this
-      policy. Vulnerability rewards are not guaranteed and, if offered, are determined by T3 Tools
-      in its discretion.
-    </p>
   </section>
 
   <section id="practices">
     <p class="section-number">04</p>
-    <h2>Our Security Practices</h2>
-    <p>
-      We use administrative, technical, and organizational safeguards designed for the nature of T3
-      Code and the information processed by T3 Tools-operated services. These practices include:
-    </p>
+    <h2>Security Architecture</h2>
     <ul>
       <li>
-        <strong>Data minimization.</strong> Cove Code is designed so coding-session content can remain
-        between your clients, your environment, and the harnesses and providers you configure. We
-        process information through T3 Tools-operated infrastructure only when needed for a feature
-        you enable.
+        <strong>Zero telemetry by default.</strong> Product analytics, crash reporting, and relay
+        tracing are turned off by default across CoveCode builds.
       </li>
       <li>
-        <strong>Encrypted transport.</strong> T3 Tools-operated network services use encrypted
-        transport. Supported connection flows use scoped credentials and security controls designed
-        to reduce unauthorized reuse.
+        <strong>Isolated local state.</strong> CoveCode stores local runtime data in{" "}
+        <code>~/.cove</code>, uses the <code>covecode://</code> scheme, and binds port{" "}
+        <code>3774</code> separately from upstream installations.
       </li>
       <li>
-        <strong>Credential protection.</strong> Cove Code uses platform-provided protected storage for
-        credentials and session tokens where supported. We design operational logging to avoid
-        collecting secrets that are not needed to operate or troubleshoot the Services.
+        <strong>Encrypted peer-to-peer tunnels.</strong> Remote connections carry HTTP and
+        WebSockets over authenticated <code>libp2p</code> streams with peer verification.
       </li>
       <li>
-        <strong>Access controls.</strong> Access to production systems and operational data is limited
-        according to job responsibilities and protected using authentication and authorization
-        controls.
-      </li>
-      <li>
-        <strong>Maintenance and monitoring.</strong> We monitor T3 Tools-operated services for
-        reliability and security events, review dependencies, and deploy updates and mitigations as
-        appropriate.
-      </li>
-      <li>
-        <strong>Established providers.</strong> We use specialized providers for services such as
-        authentication, hosting, and application distribution and evaluate the controls relevant to
-        their role.
+        <strong>Strict control-panel secret configuration.</strong> Self-hosted{" "}
+        <code>cove-cp</code> deployments load signing and peer secrets strictly from environment
+        variables rather than committed files.
       </li>
     </ul>
-    <p>
-      No system is completely secure. These practices reduce risk but do not guarantee that the Site
-      or Services will be free from vulnerabilities or unauthorized access.
-    </p>
   </section>
 
   <section id="responsibilities">
     <p class="section-number">05</p>
-    <h2>Your Responsibilities</h2>
+    <h2>Operator Responsibilities</h2>
     <p>
-      Because you control much of the Cove Code execution path, you play an important role in securing
-      it. You are responsible for:
-    </p>
-    <ul>
-      <li>Keeping Cove Code, your operating systems, and connected tools up to date;</li>
-      <li>Securing your devices, repositories, environments, networks, and backups;</li>
-      <li>Protecting account, provider, repository, and environment credentials;</li>
-      <li>Using multi-factor authentication where your identity and coding-agent providers support it;</li>
-      <li>Granting providers and integrations only the permissions they need;</li>
-      <li>Reviewing commands, source changes, and other agent output before applying or executing it;</li>
-      <li>Removing lost or unused devices and revoking credentials you believe may be compromised; and</li>
-      <li>Following the security policies of your selected harnesses, providers, and infrastructure.</li>
-    </ul>
-    <p>
-      Do not send passwords, API keys, access tokens, or private keys in a vulnerability report.
-      Revoke any secret that may have been exposed before sharing sanitized evidence with us.
-    </p>
-  </section>
-
-  <section id="updates">
-    <p class="section-number">06</p>
-    <h2>Updates to This Policy</h2>
-    <p>
-      We may update this Security Policy as Cove Code, our infrastructure, and security practices
-      evolve. We will post revisions at this URL and update the dates above. Material changes to the
-      vulnerability-reporting process or safe-harbor terms will apply prospectively.
+      Because CoveCode runs locally and on infrastructure you deploy, you remain responsible for
+      keeping builds updated, serving self-hosted web/control-panel containers behind TLS,
+      securing database credentials and API tokens, and reviewing commands or code changes
+      proposed by coding agents before execution.
     </p>
   </section>
 
   <section id="contact">
-    <p class="section-number">07</p>
-    <h2>Contact Us</h2>
+    <p class="section-number">06</p>
+    <h2>Contact</h2>
     <p>
-      Report security issues or ask security-related questions at{" "}<a
-        href="mailto:security@t3.codes">security@t3.codes</a
-      >.
+      Submit vulnerability reports privately via GitHub Security Advisories (no public email desk is
+      maintained):
     </p>
-    <p>
-      For general legal questions, contact{" "}<a href="mailto:legal@t3.tools">legal@t3.tools</a>.
-      For privacy requests, contact{" "}<a href="mailto:privacy@t3.tools">privacy@t3.tools</a>.
+    <a
+      class="contact-link"
+      href={GITHUB_SECURITY_ADVISORIES_URL}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      {GITHUB_SECURITY_ADVISORIES_URL}
+    </a>
+    <p style="margin-top: 18px;">
+      General repository documentation and codebase reference:{" "}
+      <a href={GITHUB_REPOSITORY_URL} target="_blank" rel="noopener noreferrer">
+        {GITHUB_REPOSITORY_URL}
+      </a>
     </p>
   </section>
 </LegalPage>

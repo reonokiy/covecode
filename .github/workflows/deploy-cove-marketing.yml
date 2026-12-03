@@ -1,0 +1,82 @@
+name: Deploy CoveCode website
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/deploy-cove-marketing.yml"
+      - "apps/marketing/**"
+      - "scripts/install.sh"
+      - "scripts/install.ps1"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'reonokiy/covecode'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        run: |
+          git init .
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags --depth=1 --filter=blob:none origin "$GITHUB_SHA"
+          git sparse-checkout set --no-cone '/*' '!/.repos/'
+          git checkout --detach FETCH_HEAD
+      - uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=@t3tools/marketing...
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+      - name: Build static site
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: vp run --filter @t3tools/marketing build
+      - name: Verify built output
+        shell: bash
+        run: |
+          dist="apps/marketing/dist"
+          for required in \
+            index.html \
+            zh/index.html \
+            download/index.html \
+            privacy-policy/index.html \
+            terms-of-service/index.html \
+            security-policy/index.html \
+            404.html \
+            CNAME \
+            .nojekyll \
+            install.sh \
+            install.ps1 \
+            .well-known/security.txt \
+            sitemap.xml \
+            llms.txt; do
+            test -e "$dist/$required"
+          done
+          if grep -rnEiq 't3\.codes|t3\.tools|@t3dotgg|2261 Market|mailto:|pfps/|t3-code-concepts' "$dist" --exclude='t3.json'; then
+            echo "::error::Found leaked upstream domain, email, or brand asset in built marketing output"
+            exit 1
+          fi
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        with:
+          path: apps/marketing/dist
+
+  deploy:
+    needs: build
+    if: github.repository == 'reonokiy/covecode'
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

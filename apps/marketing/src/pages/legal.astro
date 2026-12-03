@@ -1,38 +1,46 @@
 ---
 import Layout from "../layouts/Layout.astro";
+import { UPSTREAM_REPOSITORY_URL } from "../lib/site";
 
 const documents = [
   {
     number: "01",
     title: "Privacy Policy",
-    description: "How Cove Code handles information, connected services, and your privacy choices.",
-    href: "/privacy-policy",
+    description:
+      "How CoveCode handles local state, optional self-hosted connections, and static site requests on cove.nokiy.net.",
+    href: "/privacy-policy/",
   },
   {
     number: "02",
     title: "Terms of Service",
-    description: "The terms that govern your use of Cove Code and T3 Tools-operated services.",
-    href: "/terms-of-service",
+    description:
+      "The open-source MIT terms, trademark boundaries, and disclaimers for CoveCode software and cove.nokiy.net.",
+    href: "/terms-of-service/",
   },
   {
     number: "03",
     title: "Security Policy",
-    description: "Our security practices, responsible disclosure process, and shared responsibilities.",
-    href: "/security-policy",
+    description:
+      "Private vulnerability reporting via GitHub Security Advisories, safe harbor, and self-hosting security practices.",
+    href: "/security-policy/",
   },
 ] as const;
 ---
 
 <Layout
-  title="Legal | Cove Code"
-  description="Privacy, terms, and security documents for Cove Code."
+  title="Legal | CoveCode"
+  description="Privacy, terms, and security documents for CoveCode, an unofficial open-source fork of T3 Code."
   pageClass="legal-document-page"
 >
   <div class="legal-index">
     <header class="legal-index-hero">
-      <p class="eyebrow">T3 Tools, Inc. / Legal</p>
+      <p class="eyebrow">CoveCode / Legal</p>
       <h1>Legal</h1>
-      <p>Policies and terms for Cove Code, collected in one place.</p>
+      <p>
+        Policies and notices for CoveCode, an independent, unofficial open-source fork derived from{" "}
+        <a href={UPSTREAM_REPOSITORY_URL} target="_blank" rel="noopener noreferrer">T3 Code</a>
+        {" "}and not affiliated with T3 Tools, Inc.
+      </p>
     </header>
 
     <nav class="document-list" aria-label="Legal documents">
@@ -75,6 +83,13 @@ const documents = [
     color: var(--fg-muted);
     font-size: clamp(1.05rem, 2vw, 1.3rem);
     line-height: 1.65;
+  }
+
+  .legal-index-hero a {
+    color: var(--fg);
+    text-decoration: underline;
+    text-decoration-color: rgba(255, 255, 255, 0.35);
+    text-underline-offset: 4px;
   }
 
   .document-list {

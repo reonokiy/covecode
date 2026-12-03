@@ -2,43 +2,71 @@
 // `{name}` placeholders are filled at render time and must survive translation.
 export const en = {
   layout: {
-    defaultTitle: "Cove Code",
-    defaultDescription: "Cove Code. The open-source control plane for coding agents.",
+    defaultTitle: "CoveCode",
+    defaultDescription:
+      "CoveCode. An independent, unofficial open-source fork of T3 Code for orchestrating coding agents.",
     socialImageAlt:
-      "Cove Code: the open-source control plane for coding agents, with Claude Code, Codex, Cursor, OpenCode, Grok and Antigravity.",
-    homeLabel: "Cove Code home",
+      "CoveCode: an unofficial open-source fork of T3 Code for coding agents, with Claude Code, Codex, Cursor, OpenCode, Grok, and Antigravity.",
+    homeLabel: "CoveCode home",
     download: "Download",
-    starsLabel: "Star Cove Code on GitHub, {stars} stars",
+    starsLabel: "Star CoveCode on GitHub, {stars} stars",
     githubStars: "{stars} GitHub stars",
+    github: "GitHub",
     language: "Language",
     mitLicensed: "MIT licensed",
-    iosApp: "iOS app",
-    androidApp: "Android app",
     terms: "Terms",
     privacy: "Privacy",
     security: "Security",
+    forkDisclaimer:
+      "CoveCode is an independent, unofficial open-source fork based on {upstream}, and is not affiliated with, endorsed by, or maintained by T3 Tools, Inc.",
   },
   home: {
-    title: "Cove Code | The open-source control plane for coding agents",
-    description: "Cove Code. The open-source control plane for coding agents.",
+    title: "CoveCode | The open-source control plane for coding agents",
+    description:
+      "CoveCode. An independent, unofficial open-source fork of T3 Code with zero default telemetry, self-hosted control plane, and libp2p remote tunnels.",
+    forkBadge: "Unofficial fork of T3 Code · Not affiliated with T3 Tools, Inc.",
     heroTitle: ["The open-source", "control plane", "for coding agents."],
     heroSub:
-      "Orchestrate Claude Code, Codex, Antigravity, OpenCode, Cursor, and Grok from one surface. Bring your own subscription. Fork the whole thing.",
+      "Orchestrate Claude Code, Codex, Antigravity, OpenCode, Cursor, and Grok from one surface. Bring your own subscription. Self-host everything.",
     downloadForMac: "Download for macOS",
     downloadForWindows: "Download for Windows",
     downloadForLinux: "Download for Linux",
-    downloadForIos: "Download for iOS",
-    downloadForAndroid: "Download for Android",
-    sourceLink: "Steal our code (legally)",
+    sourceLink: "View source on GitHub",
     alsoOnPhone: "iOS & Android (build from source)",
-    screenshotAlt: "Cove Code running Claude, Codex, Muse, and Gemini subagents in one thread",
-    endorsementsTitle: "Forked from T3 Code, used by over {users} devs",
-    endorsementsSub: "What developers say about the upstream T3 Code project.",
-    endorsementsLabel: "Developer endorsements",
-    readPost: "Read {handle}'s post on X",
+    screenshotAlt:
+      "CoveCode orchestrating Claude Code, Codex, and Antigravity subagents over encrypted libp2p tunnels",
+    featuresEyebrow: "Why CoveCode",
+    featuresTitle: "Hardened for self-hosting and privacy.",
+    featuresSub:
+      "An independent fork built on the MIT-licensed T3 Code codebase, with zero default telemetry, your own control plane, and peer-to-peer remote access.",
+    features: [
+      {
+        tag: "telemetry: off",
+        title: "Zero telemetry by default",
+        body: "Product analytics, crash reporting, and relay tracing are disabled out of the box and never leave your machine unless you explicitly opt in.",
+      },
+      {
+        tag: "cove-web · cove-cp",
+        title: "Self-hosted web client & control panel",
+        body: "Deploy your own standalone web client and PostgreSQL-backed control plane from published GHCR container images with zero external cloud lock-in.",
+      },
+      {
+        tag: "libp2p",
+        title: "Encrypted P2P remote tunnels",
+        body: "Carry HTTP and WebSockets over authenticated libp2p streams so web, desktop, and mobile clients reach your dev box reliably across networks.",
+      },
+      {
+        tag: "~/.cove · cove · :3774",
+        title: "Isolated side-by-side install",
+        body: "Runs with its own ~/.cove state directory, cove CLI binary, covecode:// URL scheme, and port 3774 so it coexists cleanly with upstream installs.",
+      },
+    ],
+    attributionTitle: "Independent fork notice",
+    attributionBody:
+      "CoveCode is an unofficial open-source fork derived from the MIT-licensed {upstream} source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc., and uses its own branding, identifiers, and self-hosted infrastructure.",
     harnessTitle: "Bring your own sub",
     harnessBody:
-      "Cove Code doesn't resell tokens. Plug in Claude Code, Codex, Antigravity, OpenCode, Cursor, or Grok with the credentials you already have. We orchestrate them, you keep your plan.",
+      "CoveCode doesn't resell tokens. Plug in Claude Code, Codex, Antigravity, OpenCode, Cursor, or Grok with the credentials you already have. We orchestrate them, you keep your plan.",
     googleSignIn: "Google sign-in",
     harnessPoints: [
       "No keys resold. No quota caps.",
@@ -46,7 +74,7 @@ export const en = {
       "More harnesses shipping weekly.",
     ],
     gitVisualLabel:
-      "Illustration of the Cove Code Git workflow: review a diff, commit and push changes, and open a pull request.",
+      "Illustration of the CoveCode Git workflow: review a diff, commit and push changes, and open a pull request.",
     prReady: "Ready",
     prCommits: "3 commits",
     viewDiff: "View diff",
@@ -54,7 +82,7 @@ export const en = {
     commitPush: "Commit & push",
     gitTitle: "One button to commit, push, and make a PR.",
     gitBody:
-      "Every agent thread writes to its own branch. When it's good, one button opens the PR on GitHub with a generated title, body and changelog. No terminal dance required.",
+      "Every agent thread writes to its own branch. When it's good, one button opens the PR on GitHub with a generated title, body, and changelog. No terminal dance required.",
     gitPoints: [
       "Auto-generated PR titles & bodies",
       "Inline diff review before you push",
@@ -68,32 +96,30 @@ export const en = {
       { lead: "Ship your own build.", rest: "Self-host it or distribute it as your own." },
     ],
     stars: "{stars} stars",
+    openMetaFork: "Unofficial fork of T3 Code",
     forkOnGithub: "Fork on GitHub",
     browseSource: "Browse source",
     ctaTitle: "Your agents deserve better than a terminal.",
     ctaSub:
-      "Cove Code is free, open source and fast. Install it, plug in the harness you already pay for, and let your agents get to work.",
+      "CoveCode is free, open source, and self-hostable. Install it, plug in the harness you already pay for, and let your agents get to work.",
     otherPlatforms: "Other platforms",
   },
   download: {
-    title: "Download Cove Code for macOS, Windows, and Linux | Cove Code",
+    title: "Download CoveCode for macOS, Windows, and Linux | CoveCode",
     description:
-      "Download Cove Code for macOS, Windows, or Linux, or install the CLI from the terminal.",
+      "Download CoveCode for macOS, Windows, or Linux, install the CLI from the terminal, or run self-hosted Docker containers.",
     breadcrumb: "Download",
-    heading: "Download Cove Code",
-    channelLabel: "Release channel",
-    stable: "Stable",
-    nightly: "Nightly",
+    heading: "Download CoveCode",
     intelNote: "On an Intel Mac? {link}.",
     intelLink: "Download the x64 build",
     armNote: "On ARM? Download the arm64 {deb} or {appimage}.",
     mobile: "Mobile",
-    iphoneIpad: "iPhone & iPad",
     terminal: "Terminal",
-    tryOnce: "Or try it once without installing:",
+    selfHost: "Self-hosted containers",
+    selfHostNote:
+      "Run the standalone web client or your own control panel with Docker ({web} and {cp}).",
     allBuilds: "All builds are on the {link}",
     releasesPage: "GitHub releases page",
-    builtAgo: "Built {age}",
     releasesFallback: "Releases",
   },
 };
