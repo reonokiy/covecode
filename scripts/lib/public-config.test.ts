@@ -19,14 +19,14 @@ describe("loadRepoEnv", () => {
     const repoRoot = makeTemporaryDirectory();
     NodeFS.writeFileSync(
       NodePath.join(repoRoot, ".env"),
-      "T3CODE_CLERK_PUBLISHABLE_KEY=pk_root\nT3CODE_CLERK_JWT_TEMPLATE=template_root\nT3CODE_CLERK_CLI_OAUTH_CLIENT_ID=oauth_root\nT3CODE_RELAY_URL=https://root.example.test\n",
+      "T3CODE_CLERK_PUBLISHABLE_KEY=pk_root\nT3CODE_CLERK_JWT_TEMPLATE=template_root\nT3CODE_CLERK_CLI_OAUTH_CLIENT_ID=oauth_root\nCOVECODE_RELAY_URL=https://root.example.test\n",
     );
     NodeFS.writeFileSync(
       NodePath.join(repoRoot, ".env.local"),
-      "T3CODE_CLERK_PUBLISHABLE_KEY=pk_local\nT3CODE_CLERK_JWT_TEMPLATE=template_local\nT3CODE_CLERK_CLI_OAUTH_CLIENT_ID=oauth_local\nT3CODE_RELAY_URL=https://local.example.test\n",
+      "T3CODE_CLERK_PUBLISHABLE_KEY=pk_local\nT3CODE_CLERK_JWT_TEMPLATE=template_local\nT3CODE_CLERK_CLI_OAUTH_CLIENT_ID=oauth_local\nCOVECODE_RELAY_URL=https://local.example.test\n",
     );
 
-    expect(loadRepoEnv({ baseEnv: {}, repoRoot }).T3CODE_RELAY_URL).toBe(
+    expect(loadRepoEnv({ baseEnv: {}, repoRoot }).COVECODE_RELAY_URL).toBe(
       "https://local.example.test",
     );
     expect(
@@ -35,7 +35,7 @@ describe("loadRepoEnv", () => {
           T3CODE_CLERK_PUBLISHABLE_KEY: "pk_ci",
           T3CODE_CLERK_JWT_TEMPLATE: "template_ci",
           T3CODE_CLERK_CLI_OAUTH_CLIENT_ID: "oauth_ci",
-          T3CODE_RELAY_URL: "https://ci.example.test",
+          COVECODE_RELAY_URL: "https://ci.example.test",
         },
         repoRoot,
       }),
@@ -47,8 +47,22 @@ describe("loadRepoEnv", () => {
       T3CODE_CLERK_JWT_TEMPLATE: "template_ci",
       VITE_CLERK_JWT_TEMPLATE: "template_ci",
       EXPO_PUBLIC_CLERK_JWT_TEMPLATE: "template_ci",
+      COVECODE_RELAY_URL: "https://ci.example.test",
+      VITE_COVECODE_RELAY_URL: "https://ci.example.test",
       T3CODE_RELAY_URL: "https://ci.example.test",
       VITE_T3CODE_RELAY_URL: "https://ci.example.test",
+    });
+
+    expect(
+      loadRepoEnv({
+        baseEnv: { T3CODE_RELAY_URL: "https://legacy.example.test" },
+        repoRoot,
+      }),
+    ).toMatchObject({
+      COVECODE_RELAY_URL: "https://legacy.example.test",
+      VITE_COVECODE_RELAY_URL: "https://legacy.example.test",
+      T3CODE_RELAY_URL: "https://legacy.example.test",
+      VITE_T3CODE_RELAY_URL: "https://legacy.example.test",
     });
   });
 });

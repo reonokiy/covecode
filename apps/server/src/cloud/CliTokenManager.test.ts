@@ -217,7 +217,7 @@ it.effect(
 
       yield* Effect.gen(function* () {
         const manager = yield* CliTokenManager.CloudCliTokenManager;
-        const refresh = yield* manager.getExisting.pipe(Effect.forkChild);
+        const refresh = yield* manager.getExisting().pipe(Effect.forkChild);
         assert.isTrue(
           yield* Effect.raceFirst(
             Deferred.await(requestStarted).pipe(Effect.as(true)),
@@ -225,9 +225,9 @@ it.effect(
           ),
           "refresh failed before reaching the endpoint",
         );
-        const waiter = yield* manager.getExisting.pipe(
-          Effect.forkChild({ startImmediately: true }),
-        );
+        const waiter = yield* manager
+          .getExisting()
+          .pipe(Effect.forkChild({ startImmediately: true }));
         yield* Fiber.interrupt(waiter);
         assert.equal(reads, 1, "queued caller must not read credentials during refresh");
         const interruption = yield* Fiber.interrupt(refresh).pipe(
@@ -239,9 +239,9 @@ it.effect(
           Fiber.await(refresh).pipe(Effect.as(false)),
         );
         assert.isTrue(reachedPersist, "shutdown discarded the rotated credential");
-        const reader = yield* manager.getExisting.pipe(
-          Effect.forkChild({ startImmediately: true }),
-        );
+        const reader = yield* manager
+          .getExisting()
+          .pipe(Effect.forkChild({ startImmediately: true }));
         assert.equal(reads, 1, "credential lock must cover persistence");
         yield* Deferred.succeed(releasePersist, undefined);
         yield* Fiber.join(interruption);
@@ -266,7 +266,7 @@ it.effect.each([
   ({ status, code, requiresLogin, diagnostic }) =>
     Effect.gen(function* () {
       const manager = yield* CliTokenManager.CloudCliTokenManager;
-      const error = yield* manager.getExisting.pipe(Effect.flip);
+      const error = yield* manager.getExisting().pipe(Effect.flip);
       assert.instanceOf(error, CliTokenManager.CloudCliCredentialRefreshError);
       assert.equal(error.requiresLogin, requiresLogin);
       assert.equal(error.message.includes("t3 connect login"), requiresLogin);
@@ -389,6 +389,161 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
         assert.instanceOf(result, CliTokenManager.CloudCliAuthorizationDeniedError);
         assert.lengthOf(tokenRequests(server.requests), 1);
       }),
+    );
+
+    it.effect(
+      "discovers OIDC from an explicit control plane URL and stamps relayUrl on the token",
+      () =>
+        Effect.gen(function* () {
+          const requests: Array<string> = [];
+          const httpClient = HttpClient.make((request) => {
+            requests.push(request.url);
+            if (request.url === "https://cp.example.test/.well-known/cove-control-plane") {
+              return Effect.succeed(
+                HttpClientResponse.fromWeb(
+                  request,
+                  Response.json({
+                    controlPlaneUrl: "https://cp.example.test",
+                    oidc: {
+                      issuer: "https://idp.example.test",
+                      clientId: "oidc_client_test",
+                      audience: null,
+                      scopes: ["openid", "email", "offline_access"],
+                    },
+                    libp2p: { enabled: true, peerId: null, relayMultiaddrs: [] },
+                  }),
+                ),
+              );
+            }
+            if (isOidcDiscoveryUrl(request.url)) {
+              return Effect.succeed(
+                HttpClientResponse.fromWeb(request, Response.json(OIDC_DISCOVERY_DOC)),
+              );
+            }
+            const reply = request.url.endsWith("/oauth/device_authorization")
+              ? { status: 200, body: DEVICE_AUTHORIZATION_BODY }
+              : tokenGranted;
+            return Effect.succeed(
+              HttpClientResponse.fromWeb(
+                request,
+                new Response(reply.body, {
+                  status: reply.status,
+                  headers: { "content-type": "application/json" },
+                }),
+              ),
+            );
+          });
+
+          const fiber = yield* CliTokenManager.deviceAuthorizationLogin(() => Effect.void, {
+            relayUrl: "https://cp.example.test/",
+          }).pipe(
+            Effect.provideService(HttpClient.HttpClient, httpClient),
+            Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} }))),
+            Effect.forkChild,
+          );
+          yield* TestClock.adjust(Duration.seconds(5));
+          const { token } = yield* Fiber.join(fiber);
+
+          assert.equal(token.relayUrl, "https://cp.example.test");
+          assert.include(requests, "https://cp.example.test/.well-known/cove-control-plane");
+        }),
+    );
+  },
+);
+
+it.effect(
+  "refreshes an expired token using its persisted relayUrl and isolates credentials per control plane",
+  () => {
+    const requests: Array<string> = [];
+    let stored = new TextEncoder().encode(
+      JSON.stringify({
+        accessToken: "expired",
+        refreshToken: "refresh-token-1",
+        expiresAtEpochMs: 0,
+        relayUrl: "https://cp1.example.test",
+      }),
+    );
+    const secrets = Layer.mock(ServerSecretStore.ServerSecretStore)({
+      get: (name) =>
+        Effect.succeed(name === "cloud-cli-oauth-token" ? Option.some(stored) : Option.none()),
+      set: (_name, value) =>
+        Effect.sync(() => {
+          stored = new Uint8Array(value);
+        }),
+    });
+    const http = Layer.succeed(
+      HttpClient.HttpClient,
+      HttpClient.make((request) => {
+        requests.push(request.url);
+        if (request.url === "https://cp1.example.test/.well-known/cove-control-plane") {
+          return Effect.succeed(
+            HttpClientResponse.fromWeb(
+              request,
+              Response.json({
+                controlPlaneUrl: "https://cp1.example.test",
+                oidc: {
+                  issuer: "https://idp.example.test",
+                  clientId: "oidc_client_test",
+                  audience: null,
+                  scopes: ["openid", "email", "offline_access"],
+                },
+                libp2p: { enabled: true, peerId: null, relayMultiaddrs: [] },
+              }),
+            ),
+          );
+        }
+        if (isOidcDiscoveryUrl(request.url)) {
+          return Effect.succeed(
+            HttpClientResponse.fromWeb(request, Response.json(OIDC_DISCOVERY_DOC)),
+          );
+        }
+        return Effect.succeed(
+          HttpClientResponse.fromWeb(
+            request,
+            Response.json({
+              access_token: "fresh-access",
+              refresh_token: "fresh-refresh",
+              id_token: idTokenWithEmail,
+              expires_in: 3600,
+              token_type: "bearer",
+            }),
+          ),
+        );
+      }),
+    );
+
+    return Effect.gen(function* () {
+      const manager = yield* CliTokenManager.CloudCliTokenManager;
+      assert.isTrue(
+        Option.isNone(yield* manager.getExisting({ relayUrl: "https://cp2.example.test" })),
+      );
+      assert.deepEqual(requests, []);
+
+      const refreshed = Option.getOrThrow(
+        yield* manager.getExisting({ relayUrl: "https://cp1.example.test/" }),
+      );
+      assert.equal(refreshed.accessToken, "fresh-access");
+      assert.equal(refreshed.relayUrl, "https://cp1.example.test");
+      assert.include(requests, "https://cp1.example.test/.well-known/cove-control-plane");
+
+      const storedUrl = yield* CliTokenManager.readStoredCliRelayUrl();
+      assert.deepEqual(storedUrl, Option.some("https://cp1.example.test"));
+    }).pipe(
+      Effect.provide(
+        CliTokenManager.layer.pipe(
+          Layer.provideMerge(
+            Layer.mergeAll(secrets, ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} }))),
+          ),
+          Layer.provide(
+            Layer.mergeAll(
+              http,
+              Layer.mock(ExternalLauncher.ExternalLauncher)({}),
+              NodeServices.layer,
+              NodeCrypto.layer,
+            ),
+          ),
+        ),
+      ),
     );
   },
 );

@@ -40,9 +40,9 @@ T3CODE_HOST=127.0.0.1
 
 ## Platform support
 
-- **Linux**: Requires systemd user services with lingering enabled so Cove Code starts at boot and survives logout. The unit is `covecode.service`.
+- **Linux**: Requires systemd user services with lingering enabled so Cove Code starts at boot and survives logout. The unit is `cove.service`.
 - **macOS**: Starts at login, stops at logout. Keep the Mac logged in and awake for unattended access. If agents can't read Desktop/Documents/Downloads, grant Full Disk Access to the `cove` path in `~/Library/LaunchAgents/net.nokiy.cove.service.plist`.
-- **Windows**: Runs windowless via Task Scheduler (`covecode-<domain>-<user>`) while signed in and auto-restarts on exit. Lock the screen instead of signing out for unattended access.
+- **Windows**: Runs windowless via Task Scheduler (`cove-<domain>-<user>`) while signed in and auto-restarts on exit. Lock the screen instead of signing out for unattended access.
 
 > Note: Signing out of Cove Connect does not stop or uninstall the background service.
 
@@ -65,7 +65,7 @@ Run `cove service status` on the host to see the log path and health checks:
 | `linger-disabled`                      | Run `sudo loginctl enable-linger "$(id -un)"` (or `ssh -t your-server '...'`), then retry setup as your normal user. Never run Cove Code as root. |
 | `linger-unavailable`                   | Check `loginctl show-user "$(id -un)" --property=Linger` and verify `systemd-logind`.                                                             |
 | `user-manager-unavailable`             | Run `systemctl --user status` in a login session to verify systemd user support.                                                                  |
-| `service-disabled` / `service-stopped` | Check the log and `systemctl --user status covecode.service`, then run `cove service install`.                                                    |
+| `service-disabled` / `service-stopped` | Check the log and `systemctl --user status cove.service`, then run `cove service install`.                                                        |
 | `restart-pending`                      | Run `cove service restart` to switch to the newly installed version.                                                                              |
 
 For Cove Connect issues, see [Cove Connect troubleshooting](./t3-connect-troubleshooting.md).

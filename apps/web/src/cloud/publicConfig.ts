@@ -46,6 +46,9 @@ export function resolveCloudPublicConfig(): CloudPublicConfig {
   return {
     relayUrl:
       selectedOrigin ??
+      normalizeSecureRelayUrl(
+        (import.meta.env.VITE_COVECODE_RELAY_URL as string | undefined) ?? "",
+      ) ??
       normalizeSecureRelayUrl((import.meta.env.VITE_T3CODE_RELAY_URL as string | undefined) ?? ""),
     relayTracing: {
       tracesUrl: normalizeSecureUrl(

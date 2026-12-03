@@ -20,6 +20,7 @@ import {
   CLOUD_ENDPOINT_RUNTIME_CONFIG,
   CLOUD_LINKED_USER_ID,
   RELAY_ENVIRONMENT_CREDENTIAL_SECRET,
+  RELAY_URL_SECRET,
 } from "../cloud/config.ts";
 import {
   makePersistedServerRuntimeState,
@@ -38,7 +39,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
         const fs = yield* FileSystem.FileSystem;
         const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-connect-hint-test-" });
 
-        yield* Command.runWith(makeCli({ cloudEnabled: true }), { version: "0.0.0" })([
+        yield* Command.runWith(makeCli(), { version: "0.0.0" })([
           "connect",
           subcommand,
           "--base-dir",
@@ -132,7 +133,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
               );
         }
 
-        yield* Command.runWith(makeCli({ cloudEnabled: true }), { version: "0.0.0" })([
+        yield* Command.runWith(makeCli(), { version: "0.0.0" })([
           "connect",
           options?.command ?? "unlink",
           "--base-dir",
@@ -247,6 +248,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
             refreshToken: "refresh",
             expiresAtEpochMs: 4_102_444_800_000,
             identity: "user@example.com",
+            relayUrl: "https://relay.example.test",
           }),
         );
         const state = yield* makePersistedServerRuntimeState({
@@ -258,7 +260,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
           state: { ...state, pid: process.pid },
         });
 
-        yield* Command.runWith(makeCli({ cloudEnabled: true }), { version: "0.0.0" })([
+        yield* Command.runWith(makeCli(), { version: "0.0.0" })([
           "connect",
           "link",
           "--headless",
@@ -277,6 +279,98 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
         Effect.provideService(HostProcess.Environment, {}),
         Effect.provide(Layer.fresh(TestConsole.layer)),
       ),
+    );
+  },
+);
+
+it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))(
+  "cove connect unlink control-plane scoping",
+  (it) => {
+    it.effect(
+      "revokes using RELAY_URL_SECRET + matching token.relayUrl without env vars and ignores mismatched tokens",
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-connect-unlink-cp-" });
+          yield* fs.makeDirectory(`${baseDir}/userdata/secrets`, { recursive: true });
+
+          const requests: Array<{
+            readonly url: string;
+            readonly method: string;
+            readonly authorization: string | undefined;
+          }> = [];
+          const server = yield* Effect.acquireRelease(
+            Effect.callback<NodeHttp.Server>((resume) => {
+              const listening = NodeHttp.createServer((request, response) => {
+                requests.push({
+                  url: request.url ?? "",
+                  method: request.method ?? "",
+                  authorization: request.headers.authorization,
+                });
+                response.writeHead(200, { "content-type": "application/json" });
+                response.end(JSON.stringify({ ok: true }));
+              });
+              listening.listen(0, "127.0.0.1", () => resume(Effect.succeed(listening)));
+            }),
+            (listening) => Effect.sync(() => listening.close()),
+          );
+          const address = server.address();
+          if (address === null || typeof address === "string") {
+            return yield* Effect.die(new Error("Expected a TCP address"));
+          }
+          const cp1Url = `http://127.0.0.1:${address.port}`;
+
+          yield* fs.writeFileString(`${baseDir}/userdata/secrets/${RELAY_URL_SECRET}.bin`, cp1Url);
+          yield* fs.writeFileString(
+            `${baseDir}/userdata/secrets/cloud-cli-oauth-token.bin`,
+            JSON.stringify({
+              accessToken: "cp2-token",
+              refreshToken: "refresh",
+              expiresAtEpochMs: 4_102_444_800_000,
+              relayUrl: "https://cp2.example.test",
+            }),
+          );
+
+          yield* Command.runWith(makeCli(), { version: "0.0.0" })([
+            "connect",
+            "unlink",
+            "--base-dir",
+            baseDir,
+          ]).pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} }))));
+
+          assert.deepEqual(requests, []);
+
+          yield* fs.writeFileString(`${baseDir}/userdata/secrets/${RELAY_URL_SECRET}.bin`, cp1Url);
+          yield* fs.writeFileString(
+            `${baseDir}/userdata/secrets/cloud-cli-oauth-token.bin`,
+            JSON.stringify({
+              accessToken: "cp1-token",
+              refreshToken: "refresh",
+              expiresAtEpochMs: 4_102_444_800_000,
+              relayUrl: cp1Url,
+            }),
+          );
+
+          yield* Command.runWith(makeCli(), { version: "0.0.0" })([
+            "connect",
+            "unlink",
+            "--base-dir",
+            baseDir,
+          ]).pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} }))));
+
+          assert.equal(requests.length, 1);
+          assert.equal(requests[0]?.method, "DELETE");
+          assert.isTrue(requests[0]?.url.startsWith("/v1/client/environment-links/"));
+          assert.equal(requests[0]?.authorization, "Bearer cp1-token");
+          assert.include(
+            (yield* TestConsole.logLines).join("\n"),
+            "Revoked the relay-side environment record.",
+          );
+        }).pipe(
+          Effect.scoped,
+          Effect.provideService(HostProcess.Environment, {}),
+          Effect.provide(Layer.fresh(TestConsole.layer)),
+        ),
     );
   },
 );

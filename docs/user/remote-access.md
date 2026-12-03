@@ -14,7 +14,7 @@ For a command-line host, run:
 cove up
 ```
 
-It asks how your other devices reach the machine: Cove Connect, the local network, or both. Choose Cove Connect and follow the sign-in instructions. It then runs Cove Code as a [background service](./background-service.md). `cove connect` is the same as `cove up --connect`. Run `cove up` again to change your choice, and `cove status` to see it.
+It asks how your other devices reach the machine: Cove Connect, the local network, or both. Choose Cove Connect, enter your control panel address when prompted (or pass `--control-plane <url>`), and follow the sign-in instructions. It then runs Cove Code as a [background service](./background-service.md). `cove connect` is the same as `cove up --connect`. Run `cove up` again to change your choice, and `cove status` to see it.
 
 Instead of the background service, you can keep the desktop app running with its local environment enabled. Closing the desktop app's last window stops its local server. Saving your sign-in alone does not start a server or make the machine reachable.
 

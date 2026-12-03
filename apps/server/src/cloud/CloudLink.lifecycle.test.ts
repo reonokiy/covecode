@@ -150,6 +150,7 @@ describe("releaseManagedTunnelOnShutdown", () => {
     readonly getExisting?: CliTokenManager.CloudCliTokenManager["Service"]["getExisting"];
     readonly latestReachability?: ConnectReachability.ConnectReachability["Service"]["latest"];
     readonly connector?: ManagedEndpointRuntime.ConnectorFacts;
+    readonly env?: Readonly<Record<string, string>>;
   }
 
   const writeLauncherState = (update: ServiceUpdateRecord) =>
@@ -236,8 +237,8 @@ describe("releaseManagedTunnelOnShutdown", () => {
         Effect.provideService(
           CliTokenManager.CloudCliTokenManager,
           CliTokenManager.CloudCliTokenManager.of({
-            get: unusedSecretStoreOperation(),
-            getExisting: harness.getExisting ?? Effect.succeedSome(cliToken),
+            get: () => unusedSecretStoreOperation(),
+            getExisting: harness.getExisting ?? (() => Effect.succeedSome(cliToken)),
             hasCredential: unusedSecretStoreOperation(),
             store: () => unusedSecretStoreOperation(),
             clear: unusedSecretStoreOperation(),
@@ -264,7 +265,9 @@ describe("releaseManagedTunnelOnShutdown", () => {
             Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
           ),
           ConfigProvider.layer(
-            ConfigProvider.fromEnv({ env: { T3CODE_RELAY_URL: "https://relay.example.test" } }),
+            ConfigProvider.fromEnv({
+              env: harness.env ?? { T3CODE_RELAY_URL: "https://relay.example.test" },
+            }),
           ),
         ]),
         Effect.scoped,
@@ -1301,4 +1304,116 @@ describe("releaseManagedTunnelOnShutdown", () => {
       }),
     );
   });
+
+  it.effect(
+    "reconciles a desired CLI link using the token's persisted relayUrl when env is unset",
+    () => {
+      const { store, values } = makeMemorySecretStore([[CLOUD_CLI_DESIRED_LINK_SECRET, "managed"]]);
+      const applyConfigCalls: Array<unknown> = [];
+      const requests: Array<HttpClientRequest.HttpClientRequest> = [];
+      const cpUrl = "https://cp.example.test";
+      const cloudMintPublicKey =
+        "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAMY09Vo5CzEA6aEkhB/0h27t4Qs71SHS1fTSI4K0KvZQ=\n-----END PUBLIC KEY-----\n";
+
+      return Effect.gen(function* () {
+        const link = yield* CloudLink.CloudLink;
+        const mode = yield* link.reconcileDesiredLinkIfStillDesired("http://127.0.0.1:3773");
+
+        expect(mode).toBe("managed");
+        expect(requests.map((request) => request.url)).toEqual([
+          `${cpUrl}/v1/client/environment-link-challenges`,
+          `${cpUrl}/v1/client/environment-links`,
+        ]);
+        expect(new TextDecoder().decode(values.get(RELAY_URL_SECRET))).toBe(cpUrl);
+      }).pipe(
+        provideReleaseHarness({
+          store,
+          applyConfigCalls,
+          requests,
+          env: {},
+          getExisting: () => Effect.succeedSome({ ...cliToken, relayUrl: cpUrl }),
+          respond: () =>
+            Response.json({
+              challenge: "challenge-1",
+              expiresAt: "2099-01-01T00:00:00.000Z",
+              ok: true,
+              cloudUserId: "user-123",
+              environmentId: "env_123",
+              endpoint: {
+                httpBaseUrl: "http://127.0.0.1:3773",
+                wsBaseUrl: "ws://127.0.0.1:3773",
+                providerKind: "libp2p_tunnel",
+              },
+              endpointRuntime: {
+                providerKind: "libp2p_tunnel",
+                connectorToken: "token",
+                tunnelId: "tunnel-1",
+              },
+              relayIssuer: cpUrl,
+              environmentCredential: "env-cred",
+              cloudMintPublicKey,
+            }),
+        }),
+      );
+    },
+  );
+
+  it.effect(
+    "releases a tunnel without env vars only when the CLI token matches RELAY_URL_SECRET",
+    () => {
+      const cpUrl = "https://cp.example.test";
+      const { store, values } = makeMemorySecretStore([
+        [CLOUD_ENDPOINT_RUNTIME_CONFIG, "runtime-config"],
+        [CLOUD_ENDPOINT_CONFIRMED_ORIGIN, "confirmed-origin"],
+        [RELAY_URL_SECRET, cpUrl],
+        [CLOUD_CLI_DESIRED_LINK_SECRET, "managed"],
+      ]);
+      const applyConfigCalls: Array<unknown> = [];
+      const requests: Array<HttpClientRequest.HttpClientRequest> = [];
+
+      return Effect.gen(function* () {
+        const link = yield* CloudLink.CloudLink;
+
+        const mismatched = yield* link.releaseManagedTunnelOnShutdown();
+        expect(mismatched).toBe(false);
+        expect(requests).toEqual([]);
+        expect(values.has(CLOUD_ENDPOINT_RUNTIME_CONFIG)).toBe(true);
+      }).pipe(
+        provideReleaseHarness({
+          store,
+          applyConfigCalls,
+          requests,
+          env: {},
+          getExisting: () =>
+            Effect.succeedSome({ ...cliToken, relayUrl: "https://other.example.test" }),
+        }),
+        Effect.andThen(() => {
+          const { store: matchingStore, values: matchingValues } = makeMemorySecretStore([
+            [CLOUD_ENDPOINT_RUNTIME_CONFIG, "runtime-config"],
+            [CLOUD_ENDPOINT_CONFIRMED_ORIGIN, "confirmed-origin"],
+            [RELAY_URL_SECRET, cpUrl],
+            [CLOUD_CLI_DESIRED_LINK_SECRET, "managed"],
+          ]);
+          const matchingRequests: Array<HttpClientRequest.HttpClientRequest> = [];
+          return Effect.gen(function* () {
+            const link = yield* CloudLink.CloudLink;
+            const released = yield* link.releaseManagedTunnelOnShutdown();
+            expect(released).toBe(true);
+            expect(matchingRequests.map((r) => r.url)).toEqual([
+              `${cpUrl}/v1/client/environment-links/env_123/tunnel`,
+            ]);
+            expect(matchingValues.has(CLOUD_ENDPOINT_RUNTIME_CONFIG)).toBe(false);
+          }).pipe(
+            provideReleaseHarness({
+              store: matchingStore,
+              applyConfigCalls: [],
+              requests: matchingRequests,
+              env: {},
+              getExisting: () => Effect.succeedSome({ ...cliToken, relayUrl: cpUrl }),
+            }),
+          );
+        }),
+      );
+    },
+  );
 });
