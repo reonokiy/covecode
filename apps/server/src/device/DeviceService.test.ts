@@ -104,61 +104,80 @@ it.effect.each([400, 500])(
     }),
 );
 
-it.effect("lists adb-attached physical devices when the hub cannot run avdmanager", () =>
-  Effect.gen(function* () {
-    // expo-device-hub returns no Android devices at all once `avdmanager list avd` fails.
-    const operations = makeDeviceHubOperations({
-      hostId: LOCAL_DEVICE_HOST_ID,
-      origin: "http://device.test",
-      http: HttpClient.make((request) =>
-        Effect.succeed(
-          HttpClientResponse.fromWeb(
-            request,
-            Response.json({
-              simulators: [],
-              emulators: [],
-              errors: [
-                {
-                  id: "avd",
-                  message: "[android-utils] Failed to run `avdmanager list avd`:",
-                  error:
-                    "Error: Command failed: avdmanager list avd\nThe operation couldn’t be completed. Unable to locate a Java Runtime.",
-                },
-              ],
-            }),
+// regression: #30629 hosts with only Platform-Tools listed no connected phones
+it.effect.each([
+  { emulatorTooling: true, adbFails: false },
+  { emulatorTooling: false, adbFails: false },
+  { emulatorTooling: false, adbFails: true },
+])(
+  "lists adb-attached physical devices when the hub cannot run avdmanager (emulator tooling: $emulatorTooling, adb fails: $adbFails)",
+  ({ emulatorTooling, adbFails }) =>
+    Effect.gen(function* () {
+      // expo-device-hub returns no Android devices at all once `avdmanager list avd` fails.
+      const commands: Array<string> = [];
+      const operations = makeDeviceHubOperations({
+        hostId: LOCAL_DEVICE_HOST_ID,
+        origin: "http://device.test",
+        http: HttpClient.make((request) =>
+          Effect.succeed(
+            HttpClientResponse.fromWeb(
+              request,
+              Response.json({
+                simulators: [],
+                emulators: [],
+                errors: [
+                  {
+                    id: "avd",
+                    message: "[android-utils] Failed to run `avdmanager list avd`:",
+                    error:
+                      "Error: Command failed: avdmanager list avd\nThe operation couldn’t be completed. Unable to locate a Java Runtime.",
+                  },
+                ],
+              }),
+            ),
           ),
         ),
-      ),
-      run: (command, args) =>
-        Effect.succeed(
-          command === "adb" && args.includes("devices")
-            ? {
-                code: 0,
-                stdout:
-                  "List of devices attached\nR52T10ABCDE            device usb:1-1 product:gts9wifi model:SM_X710 device:gts9wifi transport_id:1\n\n",
-                stderr: "",
-              }
-            : command === "adb" && args.includes("getprop")
+        run: (command, args) =>
+          Effect.sync(() => {
+            commands.push(command);
+            return command === "adb" && args.includes("devices")
               ? {
-                  code: 0,
+                  code: adbFails ? 1 : 0,
                   stdout:
-                    "[ro.product.manufacturer]: [samsung]\n[ro.product.model]: [SM-X710]\n[ro.build.version.release]: [15]\n",
+                    "List of devices attached\nR52T10ABCDE            device usb:1-1 product:gts9wifi model:SM_X710 device:gts9wifi transport_id:1\n\n",
                   stderr: "",
                 }
-              : { code: 0, stdout: "", stderr: "" },
-        ),
-      platformAvailable: (platform) => Effect.succeed(platform === "android"),
-    });
-    const listed = yield* operations.list;
-    expect(listed.devices).toContainEqual(
-      expect.objectContaining({
-        id: "R52T10ABCDE",
-        platform: "android",
-        booted: true,
-        physical: true,
-      }),
-    );
-  }),
+              : command === "adb" && args.includes("getprop")
+                ? {
+                    code: 0,
+                    stdout:
+                      "[ro.product.manufacturer]: [samsung]\n[ro.product.model]: [SM-X710]\n[ro.build.version.release]: [15]\n",
+                    stderr: "",
+                  }
+                : { code: 0, stdout: "", stderr: "" };
+          }),
+        platformAvailable: (platform) => Effect.succeed(platform === "android"),
+        avdsAvailable: Effect.succeed(emulatorTooling),
+      });
+      const listed = yield* operations.list;
+      expect(commands.includes("emulator")).toBe(emulatorTooling);
+      if (adbFails) {
+        expect(listed.devices).toEqual([]);
+        expect(listed.androidDiscoveryIncomplete).toBe(true);
+        expect(listed.detail).toBe("Could not list Android devices (adb devices -l).");
+        return;
+      }
+      expect(listed.devices).toContainEqual(
+        expect.objectContaining({
+          id: "R52T10ABCDE",
+          platform: "android",
+          booted: true,
+          physical: true,
+        }),
+      );
+      // Without emulator tooling, the failed avdmanager probe is noise.
+      if (!emulatorTooling) expect(listed.detail).toBeUndefined();
+    }),
 );
 
 const fixture = Effect.fn("fixture")(function* (
@@ -525,14 +544,14 @@ describe("device setup consent", () => {
       exitCode: 1,
       stderr: "private diagnostics",
       expected:
-        "Connected over SSH, but this host runs Windows, and SSH device hosts currently need macOS or Linux. To use this machine's devices, run T3 Code on it and connect to that environment.",
+        "Connected over SSH, but this host runs Windows, and SSH device hosts currently need macOS or Linux. To use this machine's devices, run Cove Code on it and connect to that environment.",
     },
     {
       name: "a Windows host returning 9009",
       exitCode: 9009,
       stderr: "private diagnostics",
       expected:
-        "Connected over SSH, but this host runs Windows, and SSH device hosts currently need macOS or Linux. To use this machine's devices, run T3 Code on it and connect to that environment.",
+        "Connected over SSH, but this host runs Windows, and SSH device hosts currently need macOS or Linux. To use this machine's devices, run Cove Code on it and connect to that environment.",
     },
     {
       name: "missing Node on a Windows host with a POSIX shell",
@@ -774,7 +793,7 @@ it.effect.each([
     exitCode: 255,
     stderr: "Host key verification failed.\r\n",
     reason:
-      "SSH encountered an untrusted host key while connecting to probe.test from the machine running this T3 Code server. Connect once with ssh from there to identify the host and verify its key before accepting it.",
+      "SSH encountered an untrusted host key while connecting to probe.test from the machine running this Cove Code server. Connect once with ssh from there to identify the host and verify its key before accepting it.",
   },
   {
     name: "unrecognized SSH failure",
@@ -2013,7 +2032,7 @@ it.effect.each(["exit", "missing"] as const)(
       expect(error.message).toBe(
         failure === "exit"
           ? "Device update device tool failed: The device command failed (exit code 243)."
-          : "Device update device tool failed: Device support needs npm, which is not on the T3 server's PATH. Install npm (it comes with Node.js from nodejs.org), restart T3 Code, then retry.",
+          : "Device update device tool failed: Device support needs npm, which is not on the T3 server's PATH. Install npm (it comes with Node.js from nodejs.org), restart Cove Code, then retry.",
       );
     }).pipe(
       Effect.provide(

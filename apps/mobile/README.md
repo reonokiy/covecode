@@ -1,7 +1,9 @@
-# T3 Code Mobile
+# Cove Code Mobile
 
 > [!NOTE]
-> To install the released app from the App Store or Google Play, see [Mobile app](../../docs/user/install.md#mobile-app). This guide covers building it from source.
+> This fork has no App Store or Google Play listing; build the app from source. The [Mobile app](../../docs/user/install.md#mobile-app) section of the install guide covers the result, and this guide covers the build.
+
+Building the native client locally requires Cargo and rustup. The build adds the Rust target for the selected iOS architecture or Android ABI and compiles the environment transport with Xcode or the Android NDK.
 
 ## Quickstart
 
@@ -10,13 +12,13 @@
 
 This app has three variants:
 
-- `development`: Expo dev client, installable side-by-side as `T3 Code Dev`
-- `preview`: persistent internal preview build, installable side-by-side as `T3 Code Preview`
-- `production`: store/release build as `T3 Code`
+- `development`: Expo dev client, installable side-by-side as `Cove Code Dev`
+- `preview`: persistent internal preview build, installable side-by-side as `Cove Code Preview`
+- `production`: store/release build as `Cove Code`
 
 Run commands from `apps/mobile`.
 
-T3 Connect is optional and disabled in a fresh clone. Public configuration belongs in the
+Cove Connect is optional and disabled in a fresh clone. Public configuration belongs in the
 repository-root `.env` or `.env.local`, not an `apps/mobile/.env` file. See
 [`../../.env.example`](../../.env.example).
 

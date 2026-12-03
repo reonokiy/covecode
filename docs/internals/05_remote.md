@@ -1,8 +1,16 @@
 # Remote architecture
 
 Each connection joins a client to one environment over HTTP and WebSocket. Direct access, Tailscale,
-SSH, and T3 Connect change how the client reaches the server; they do not introduce a different
-execution model.
+SSH, and libp2p carry requests to the same HTTP routes and WebSocket upgrade handlers; they do not
+introduce a different execution model.
+
+For a paired libp2p environment the connection layer owns the pinned peer, discovery, and the choice
+between a direct stream and a relay circuit. HTTP clients use the prepared base URL for requests and
+WebSocket upgrades, and the transport maps its authority to `cove.invalid` when sending requests and
+signing DPoP proofs. A desktop or web peer URL is valid only in the document that opened it. The peer
+ID anchors the session: address updates change subsequent dials, while open HTTP streams and
+WebSockets keep their connection. The RPC WebSocket logs whether it opened a direct or a relayed
+path.
 
 ## Identity is independent of the route
 
@@ -16,6 +24,9 @@ execution model.
   to loopback when a shareable endpoint is unavailable (loopback names the client's own machine).
   Verify a direct or learned route answers as the expected environment before sending credentials,
   and never let a token paired over HTTPS downgrade to plain HTTP.
+- **A peer ID outranks discovery.** A control-plane address is discovery information, not permission
+  to substitute another peer. The first managed connection compares the environment's peer ID with
+  `cove connect peer-id` on the host, and LAN pairing carries that ID in its pairing link.
 - Pull request routing trust covers the saved route set: adding or changing a route revokes trust;
   reordering does not.
 
@@ -35,7 +46,10 @@ side lists and revokes it in Sharing & access like any other session, and owns i
   scheduled tasks, or further links, and skips project setup scripts and worktree layout commands
   (in a project that declares a layout, a worktree launch or handoff for such a thread fails;
   restoring a missing folder brings back plain checkouts). Full-access links are not fenced because
-  their agents already run as the receiving OS user.
+  their agents already run as the receiving OS user. Being unfenced only answers who asked: a
+  layout command still runs only with a person's approval of its text, and for an agent only from
+  a thread in Full access, both checked in
+  [`TaskFolders`](../../apps/server/src/workspace/TaskFolders.ts) at every run.
 - **Namespace idempotency keys.** All callers on the linking side share one session on the receiving
   side, so idempotency keys must be hashed with the caller's namespace before forwarding.
 - **Clients read linked threads as standard thread streams.**

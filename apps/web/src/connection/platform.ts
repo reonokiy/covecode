@@ -41,9 +41,11 @@ import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
+import { fetchEnvironment } from "@t3tools/client-runtime/environment";
 import { FetchHttpClient } from "effect/http";
 
 import { APP_VERSION } from "../branding";
+import { relayTelemetryEnabled } from "../cloud/publicConfig";
 import { readDesktopPrimaryBearerToken } from "../environments/primary/desktopAuth";
 import * as PrimaryEnvironmentHttpLayer from "../environments/primary/httpLayer";
 import {
@@ -62,6 +64,7 @@ import {
   type DesktopSecondaryBootstrapsRead,
 } from "./desktopLocal";
 import * as ConnectionStorage from "./storage";
+import { browserThreadTriageOutboxStore } from "./threadTriageOutboxStore";
 import { clientPresentationMetadata } from "./clientMetadata";
 import { m } from "../i18n/messages";
 
@@ -275,7 +278,7 @@ export const provisionDesktopSshEnvironment = Effect.fn(
         reason: "configuration",
         detail: m(
           msg(
-            "{label} runs T3 Code {serverVersion}, but this desktop is {appVersion}, and that server could not accept its pairing. Restart the T3 server on {label} so it runs {appVersion}, then retry.",
+            "{label} runs Cove Code {serverVersion}, but this desktop is {appVersion}, and that server could not accept its pairing. Restart the T3 server on {label} so it runs {appVersion}, then retry.",
             {
               label: descriptor.label,
               serverVersion: descriptor.serverVersion,
@@ -350,17 +353,20 @@ export const prepareDesktopSshEnvironment = Effect.fn("web.connectionPlatform.ss
 
 const ANALYTICS_DEVICE_ID_KEY = "t3code:analytics-device-id";
 
-// Lives as long as this browser profile's site data. Storage can be blocked, which only drops the id.
+// Lives as long as this browser profile's site data. Only created when telemetry is opted in.
 const analyticsDevice = {
-  id: Effect.sync(
-    Option.liftThrowable(() => {
+  id: Effect.sync(() => {
+    if (relayTelemetryEnabled() !== true) {
+      return Option.none<string>();
+    }
+    return Option.liftThrowable(() => {
       const existing = window.localStorage.getItem(ANALYTICS_DEVICE_ID_KEY);
       if (existing) return existing;
       const created = randomUUID();
       window.localStorage.setItem(ANALYTICS_DEVICE_ID_KEY, created);
       return created;
-    }),
-  ),
+    })();
+  }),
 };
 
 const layerCapabilities = Layer.effectContext(
@@ -377,7 +383,7 @@ const layerCapabilities = Layer.effectContext(
         if (session === null) {
           return yield* new ConnectionBlockedError({
             reason: "authentication",
-            detail: m(msg("Sign in to T3 Connect to connect this environment.")),
+            detail: m(msg("Sign in to Cove Connect to connect this environment.")),
           });
         }
         const token = yield* session.readClerkToken().pipe(
@@ -392,7 +398,7 @@ const layerCapabilities = Layer.effectContext(
         if (token === null) {
           return yield* new ConnectionBlockedError({
             reason: "authentication",
-            detail: m(msg("The T3 Connect session is unavailable.")),
+            detail: m(msg("The Cove Connect session is unavailable.")),
           });
         }
         return token;
@@ -825,7 +831,13 @@ const layerPlatformConnectionSource = Layer.effect(
 
       yield* Ref.set(cacheRef, next);
       return registrations as ReadonlyArray<PlatformConnectionRegistration>;
-    }).pipe(Effect.provide(FetchHttpClient.layer));
+    }).pipe(
+      Effect.provide(
+        FetchHttpClient.layer.pipe(
+          Layer.provide(Layer.succeed(FetchHttpClient.Fetch, fetchEnvironment)),
+        ),
+      ),
+    );
 
     return PlatformConnectionSource.PlatformConnectionSource.of({
       registrations: Stream.tick(PLATFORM_POLL_INTERVAL).pipe(
@@ -841,7 +853,11 @@ const layerEnvironmentOwnedDataCleanup = Layer.succeed(
     clear: Effect.fn("Persistence.EnvironmentOwnedDataCleanup.clear")(function (environmentId) {
       return Effect.sync(() => {
         clearComposerDraftsEnvironment(environmentId);
-      });
+      }).pipe(
+        Effect.andThen(
+          Effect.ignore(browserThreadTriageOutboxStore.clearEnvironment(environmentId)),
+        ),
+      );
     }),
   }),
 );

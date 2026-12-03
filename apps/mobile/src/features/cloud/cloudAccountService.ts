@@ -1,4 +1,3 @@
-import type { getClerkInstance } from "@clerk/expo";
 import {
   createCloudAccountService,
   ManagedRelay,
@@ -23,11 +22,11 @@ import {
   setAgentAwarenessRelayTokenProvider,
   unregisterAgentAwarenessDeviceForCurrentUser,
 } from "../agent-awareness/remoteRegistration";
+import { cloudDraftOwner } from "./publicConfig";
 import { removeCloudEnvironments } from "./cloud-drafts";
 import { clearConnectOnboardingRequest, requestConnectOnboarding } from "./connectOnboarding";
-import { resolveRelayClerkTokenOptions } from "./publicConfig";
 
-type ClerkInstance = ReturnType<typeof getClerkInstance>;
+import type { OidcSession } from "@t3tools/client-runtime/relay";
 
 export function deactivateCloudRelayAccount(): void {
   setAgentAwarenessRelayTokenProvider(null);
@@ -45,13 +44,12 @@ export function activateCloudRelayAccount(
   });
 }
 
-function clerkTokenReader(clerk: ClerkInstance): () => Promise<string | null> {
-  return async () =>
-    clerk.session ? await clerk.session.getToken(resolveRelayClerkTokenOptions()) : null;
+function oidcTokenReader(session: OidcSession): () => Promise<string | null> {
+  return session.getToken;
 }
 
 const cleanUpCloudAccount = async (
-  clerk: ClerkInstance,
+  source: OidcSession,
   accountId: string | null,
   wasActive: boolean,
 ) => {
@@ -70,7 +68,7 @@ const cleanUpCloudAccount = async (
       ? [
           settleAsyncResult(() =>
             runtime.runPromiseExit(
-              unregisterAgentAwarenessDeviceForCurrentUser(clerkTokenReader(clerk)),
+              unregisterAgentAwarenessDeviceForCurrentUser(oidcTokenReader(source)),
             ),
           ),
         ]
@@ -81,7 +79,7 @@ const cleanUpCloudAccount = async (
   }
 };
 
-export const cloudAccountService = createCloudAccountService<ClerkInstance>({
+export const cloudAccountService = createCloudAccountService<OidcSession>({
   deactivate: deactivateCloudRelayAccount,
   // Detaching is not a sign-out: the user is usually still signed in, so keep
   // lock-screen activities and the persisted registration for the next attach.
@@ -91,17 +89,19 @@ export const cloudAccountService = createCloudAccountService<ClerkInstance>({
   },
   // A not-yet-presented onboarding request belongs to the account that left.
   onSignOutTransition: clearConnectOnboardingRequest,
-  cleanUp: ({ source, accountId, wasActive }) => cleanUpCloudAccount(source, accountId, wasActive),
+  cleanUp: ({ source, accountId, wasActive }) =>
+    cleanUpCloudAccount(source, accountId === null ? null : cloudDraftOwner(accountId), wasActive),
   prepare: async ({ source, accountId, isCurrent }) => {
     const storedAccount = await getComposerCloudAccountId();
-    if (storedAccount !== null && storedAccount !== accountId) {
+    const owner = cloudDraftOwner(accountId);
+    if (storedAccount !== null && storedAccount !== owner) {
       await cleanUpCloudAccount(source, storedAccount, false);
     }
     if (!isCurrent()) return;
-    await restoreCloudComposerDrafts(accountId);
+    await restoreCloudComposerDrafts(owner);
   },
   activate: ({ source, accountId, isAccountTransition }) => {
-    activateCloudRelayAccount(accountId, clerkTokenReader(source));
+    activateCloudRelayAccount(accountId, oidcTokenReader(source));
     // Issued after cleanup so the sheet never lists the previous account's environments.
     if (isAccountTransition) requestConnectOnboarding(accountId);
   },

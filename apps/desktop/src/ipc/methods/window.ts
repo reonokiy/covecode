@@ -2,6 +2,7 @@ import {
   ContextMenuItemSchema,
   ContextMenuSource,
   DesktopAppBrandingSchema,
+  DatabaseMigrationProgress,
   DesktopEnvironmentBootstrapSchema,
   DesktopMediaReadSchema,
   DesktopThemeSchema,
@@ -24,6 +25,8 @@ import * as Path from "effect/Path";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as Ref from "effect/Ref";
+import * as DesktopState from "../../app/DesktopState.ts";
 
 import * as DesktopBackendConfiguration from "../../backend/DesktopBackendConfiguration.ts";
 import * as DesktopBackendManager from "../../backend/DesktopBackendManager.ts";
@@ -73,6 +76,16 @@ function toWebSocketBaseUrl(httpBaseUrl: URL): string {
   return url.href;
 }
 
+export const getDatabaseMigrationProgress = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.GET_DATABASE_MIGRATION_PROGRESS_CHANNEL,
+  payload: Schema.Void,
+  result: Schema.NullOr(DatabaseMigrationProgress),
+  handler: Effect.fn("desktop.ipc.window.getDatabaseMigrationProgress")(function* () {
+    const state = yield* DesktopState.DesktopState;
+    return yield* Ref.get(state.databaseMigrationProgress);
+  }),
+});
+
 export const getAppBranding = DesktopIpc.makeSyncIpcMethod({
   channel: IpcChannels.GET_APP_BRANDING_CHANNEL,
   result: Schema.NullOr(DesktopAppBrandingSchema),
@@ -83,9 +96,10 @@ export const getAppBranding = DesktopIpc.makeSyncIpcMethod({
 });
 
 /**
- * Relay traces leave the machine, so a policy with `telemetry: false`, or one that cannot be read,
- * stops them. Read once here: a sync IPC handler cannot wait on the filesystem. Until the login
- * shell's environment (which may opt out) is known, answer null so the renderer asks again.
+ * Relay traces leave the machine, so they stay off by default and a policy with `telemetry: false`,
+ * or one that cannot be read, stops them. Read once here: a sync IPC handler cannot wait on the
+ * filesystem. Until the login shell's environment (which may opt in) is known, answer null so the
+ * renderer keeps export off and asks again once discovery settles.
  */
 export const installRelayTelemetryEnabled = Effect.fn("desktop.ipc.window.installRelayTelemetry")(
   function* () {
@@ -102,9 +116,16 @@ export const installRelayTelemetryEnabled = Effect.fn("desktop.ipc.window.instal
         result: Schema.NullOr(Schema.Boolean),
         handler: () =>
           shellEnvironment.discoveryFinished.pipe(
-            Effect.map((known) =>
-              !policyAllows || !isRelayTracingEnabled(env) ? false : known ? true : null,
-            ),
+            Effect.map((known) => {
+              if (!policyAllows) return false;
+              if (isRelayTracingEnabled(env)) return true;
+              if (known) return false;
+              // Login shell discovery only populates T3CODE_TELEMETRY_ENABLED when unset.
+              return env.T3CODE_TELEMETRY_ENABLED === undefined &&
+                isRelayTracingEnabled({ ...env, T3CODE_TELEMETRY_ENABLED: "true" })
+                ? null
+                : false;
+            }),
           ),
       }),
     );

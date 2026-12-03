@@ -98,7 +98,7 @@ describe("t3 theme", () => {
   it.effect("sets the theme of a dev server running in the default home", () =>
     Effect.gen(function* () {
       const home = makeBaseDir();
-      const devStateDir = NodePath.join(home, ".t3", "dev");
+      const devStateDir = NodePath.join(home, ".cove", "dev");
       NodeFS.mkdirSync(devStateDir, { recursive: true });
       NodeFS.writeFileSync(
         NodePath.join(devStateDir, "server-runtime.json"),
@@ -119,7 +119,7 @@ describe("t3 theme", () => {
       );
 
       assert.equal(
-        NodeFS.existsSync(NodePath.join(home, ".t3", "userdata", "settings.json")),
+        NodeFS.existsSync(NodePath.join(home, ".cove", "userdata", "settings.json")),
         false,
       );
       if (result._tag === "Success") {
@@ -129,22 +129,33 @@ describe("t3 theme", () => {
     }),
   );
 
-  it.effect("publishes a theme file under its filename and sets it", () =>
-    Effect.gen(function* () {
-      const baseDir = makeBaseDir();
-      const themeFile = NodePath.join(baseDir, "nightfall.json");
-      NodeFS.writeFileSync(themeFile, NIGHTFALL_THEME_JSON);
+  it.effect.each([
+    { extension: "json", relativePath: null },
+    { extension: "JSON", relativePath: "nightfall.JSON" },
+  ])(
+    "publishes a .$extension theme file under its filename and sets it",
+    ({ extension, relativePath }) =>
+      Effect.gen(function* () {
+        const baseDir = makeBaseDir();
+        const themeFile = NodePath.join(baseDir, `nightfall.${extension}`);
+        NodeFS.writeFileSync(themeFile, NIGHTFALL_THEME_JSON);
 
-      yield* runCli(["theme", "set", themeFile, "--base-dir", baseDir]);
+        yield* runCliIn(baseDir, [
+          "theme",
+          "set",
+          relativePath ?? themeFile,
+          "--base-dir",
+          baseDir,
+        ]);
 
-      const published = NodePath.join(baseDir, "userdata", "themes", "nightfall.json");
-      assert.equal(NodeFS.existsSync(published), true);
-      assert.equal(readSettings(baseDir).defaultTheme, "nightfall");
-      const residue = NodeFS.readdirSync(NodePath.dirname(published)).filter(
-        (entry) => !entry.endsWith(".json"),
-      );
-      assert.deepEqual(residue, []);
-    }),
+        const published = NodePath.join(baseDir, "userdata", "themes", "nightfall.json");
+        assert.equal(NodeFS.readFileSync(published, "utf8"), NIGHTFALL_THEME_JSON);
+        assert.equal(readSettings(baseDir).defaultTheme, "nightfall");
+        const residue = NodeFS.readdirSync(NodePath.dirname(published)).filter(
+          (entry) => !entry.endsWith(".json"),
+        );
+        assert.deepEqual(residue, []);
+      }),
   );
 
   it.effect("publishes the file named with a leading space, not its trimmed sibling", () =>

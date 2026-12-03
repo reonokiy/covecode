@@ -152,7 +152,12 @@ export async function openFileInPreview<AssetError, PreviewError>(input: {
   if (assetResult._tag === "Failure") {
     return AsyncResult.failure(assetResult.cause);
   }
-  const assetUrl = resolveAssetUrl(input.httpBaseUrl, assetResult.value.relativeUrl);
+  const { relativeUrl } = assetResult.value;
+  const assetUrl = resolveAssetUrl(
+    input.httpBaseUrl,
+    relativeUrl,
+    previewRuntimeFor(hostRef.environmentId) === "server" ? "environment" : "client",
+  );
   if (assetUrl === null) {
     return AsyncResult.failure(
       Cause.die(new Error("The environment returned an invalid asset URL.")),

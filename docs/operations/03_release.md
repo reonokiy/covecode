@@ -1,38 +1,36 @@
 # Release Runbook
 
-Unified release workflow: `.github/workflows/release.yml`. Beta is a product label, not a release channel—channels remain `stable` and `nightly` (plus `preview` for maintainer test builds).
+Unified release workflow: `.github/workflows/cove-release.yml`. Beta is a product label, not a release channel—channels remain `stable` and `nightly`. The inherited upstream `release.yml` only runs on `pingdotgg/t3code`; do not wire Cove releases back into it.
 
 ## Channels and triggers
 
-- **Stable (`channel=stable` on `main`, or pushing a `vX.Y.Z` tag):** Manual dispatch promotes the **latest published nightly commit** (not `main` HEAD) using its base version unless overridden. Pushing a `vX.Y.Z` tag ships that exact commit. Finalization commits version bumps to `main` using `RELEASE_APP_ID` / `RELEASE_APP_PRIVATE_KEY`.
-- **Nightly (scheduled every 30 min when new commits exist and >=6 h elapsed, or manual `channel=nightly` on `main`):** Publishes a GitHub prerelease, `nightly` desktop updater channel, `nightly` npm dist-tag, hosted `nightly` web alias, and marketing site. Does not bump versions on `main`.
-  - Pause/resume automatic nightlies: `gh variable set PAUSE_NIGHTLY -b true -R pingdotgg/t3code` / `gh variable delete PAUSE_NIGHTLY -R pingdotgg/t3code`.
-- **Preview (`channel=preview`, any branch—default dispatch channel):** Exercises build, signing, notarization, and smoke tests into a **draft** GitHub release and skips npm, web, AUR, and announcements. **Never publish a preview draft or push a test tag**—there is no dry-run tag path (any non-nightly `v*` tag publishes stable), and published preview tags hide nightlies from the update feed. Rebase onto `main` before dispatching `preview`.
-- **PR macOS previews:** Applying the `preview:mac` label triggers a two-workflow split (`desktop-macos-preview.yml` builds the untrusted JS bundle; `desktop-macos-preview-publish.yml` checks author trust against `main`'s `.github/VOUCHED.td`, packages/signs using `main`, and publishes to rolling `desktop-preview`). One-shot per commit; label is removed automatically.
+- **Stable (`vX.Y.Z` tag):** Builds that exact commit, signs and launch-checks every desktop target, publishes the `latest` updater manifests, and publishes the `control-panel` and `web` container images for that version.
+- **Nightly (`vX.Y.Z-nightly.YYYYMMDD.N` tag):** The same jobs on the `nightly` updater channel, published as a GitHub prerelease that is never marked latest.
+- The workflow rejects any other tag, and any commit that is not an ancestor of `covecode`. There is no dispatch input and no preview channel: validate a branch with normal CI, and release only by tagging. Do not push a tag to test the workflow.
+- **PR macOS previews:** Applying the `preview:mac` label builds the PR's JS bundle with no secrets, then packages and signs it from `main` and publishes to the rolling `desktop-preview` prerelease. One-shot per commit; the label is removed automatically.
 
 ## Critical release invariants
 
-- **Server self-update ordering:** Connected servers update to the exact client version by downloading the GitHub Release CLI archive (or `npx t3@<version>`). Keep the release graph order strictly: `release` (CLI archives + `SHA256SUMS` + desktop installers) → `publish_cli` (`t3` npm launcher) → `deploy_web` (hosted channel alias). Never publish clients before the archives and npm launcher exist.
-- **Standalone CLI archives & Node pin:** `engines.node` in root `package.json` must stay exact (Node SEA builds reject mismatches). There is no macOS x64 CLI archive (SEA is unsupported there; x64 desktop uses Electron).
+- **Self-update ordering:** Connected servers and the desktop updater download the GitHub Release CLI archive (`cove-<version>-<platform>-<arch>.tar.gz`, `.zip` on Windows) for the exact client version. The publish job uploads every asset to a draft and flips it public only after `SHA256SUMS`, the installers, and the merged update manifests are attached; never publish the draft by hand in between.
+- **Standalone CLI archives and Node pin:** `engines.node` in root `package.json` must stay exact (Node SEA builds reject mismatches). There is no macOS x64 CLI archive: SEA is unsupported there, and the x64 desktop app is Electron.
 - **Smoke fixture:** `scripts/fixtures/desktop-launch` is intentionally an old SQLite snapshot to verify forward migrations on packaged builds—never regenerate it on schema changes.
-- **Hosted web & marketing:** Vercel Git auto-deployments stay disabled (`apps/{web,marketing}/vercel.ts`). Releases build with `--skip-domain` and alias `app.t3.codes` / `latest.app.t3.codes` (stable) or `nightly.app.t3.codes` + marketing (nightly) only after publication.
+- **macOS signing is optional.** With the Developer ID secrets present the packager signs and notarizes; with none configured it writes an ad hoc signature instead. Every native macOS target installs the packaged app against the seeded database and opens a thread before the release publishes.
+- **Images ship with the version.** The workflow builds `ghcr.io/reonokiy/cove-cp` and `ghcr.io/reonokiy/cove-web` from the tagged commit before the GitHub Release, so a version's images exist when the release appears.
+- **Hosted web and marketing:** Vercel Git auto-deployments stay disabled (`apps/{web,marketing}/vercel.ts`). When the hosted channels are deployed for a release, alias `app.t3.codes`/`latest.app.t3.codes` (stable) or `nightly.app.t3.codes` plus marketing (nightly) only after the GitHub Release publishes.
 
 ## Update feed
 
-Nightly installs check `releases.atom` (the 10 newest git tags), then the `update-feed` release's `nightly.json` pointer, then the GitHub API as fallback. **Never delete the `update-feed` release.**
+Desktop installs read `releases.atom` from `reonokiy/covecode` (the 10 newest tags), then `releases/download/update-feed/nightly.json` when one exists, then the GitHub API. The Cove workflow does not write that pointer release, so nightly discovery depends on the atom feed: keep unrelated tags out of the repository, because ten newer tags hide every nightly from installs that read only the feed.
 
-- If `Check the update feed` fails because stray/preview tags pushed the newest nightly out of `releases.atom`, delete the unneeded tags (`git push origin :refs/tags/<tag>`—converting a release to draft keeps its tag).
-- **To pull a bad nightly:** delete its release and tag, run `gh release delete-asset update-feed nightly.json` (so installs fall back until the next tick rewrites it), and move npm's `nightly` dist-tag back with `npm dist-tag add t3@<last-good> nightly`.
+To pull a bad nightly, delete its release and tag; installs fall back to the atom feed. If an `update-feed` pointer names the pulled build, also run `gh release delete-asset update-feed nightly.json`.
 
-## T3 Connect relay deployment
+## cove-cp deployment
 
-`.github/workflows/deploy-relay.yml` deploys Alchemy stage `prod` on every push to `main`. See [infra/relay/README.md](../../infra/relay/README.md#deployment-ci) for required variables/secrets. Keep `.env.example` in sync with `production` public identifiers so preview builds work off non-`main` branches. After editing a secret/variable, manually run **Deploy T3 Connect relay** (with `force` unchecked).
+The release workflow publishes the control-plane image; it does not deploy it. Follow the [control-plane deployment guide](../../infra/cp/README.md#docker-compose-deployment) and deploy that version with your own database, OIDC provider, and persistent libp2p peer keys.
 
-Labeling a same-repo PR `relay:preview` deploys stage `pr-<number>` (cleaned up on unlabel/close).
+Set `T3CODE_RELAY_URL` to the same public control-plane origin across client release channels. Clients can also select a self-hosted control plane at runtime. Clerk variables remain optional for separate account integrations and are not required by the control plane.
 
-### Managed tunnel cleanup rollout
-
-`RELAY_TUNNEL_CLEANUP_MODE` and `RELAY_LEGACY_TUNNEL_CLEANUP_MODE` accept `off` (default), `dry-run`, or `enabled` and take effect on the next relay deploy (without `force`). Monitor `relay.managed_endpoint_reaper.sweep` spans in Axiom. To stop cleanup during an incident, set the mode to `off` and redeploy the relay.
+Relay-client tracing is optional. Set `T3CODE_RELAY_CLIENT_OTLP_TRACES_URL` and `T3CODE_RELAY_CLIENT_OTLP_TRACES_DATASET` as variables, and `T3CODE_RELAY_CLIENT_OTLP_TRACES_TOKEN` as a secret. Builds no longer read Cloudflare or Alchemy state; the old tunnel preview deployment and cleanup workflows are gone.
 
 ## Mobile releases
 
@@ -45,15 +43,11 @@ Windows packages the bundled server and its unpacked native modules in `resource
 
 ## One-time credentials setup
 
-### npm OIDC trusted publishing
-
-Configure `t3` on npm with GitHub Actions Trusted Publishing for `.github/workflows/release.yml` (the workflow publishes only the `t3` launcher tarball via `npm publish --provenance`). Set the publisher's environment to `production`, which `publish_cli` declares.
-
 ### Apple signing and notarization (macOS)
 
-- **Secrets:** `CSC_LINK` (base64 `.p12`), `CSC_KEY_PASSWORD`, `APPLE_API_KEY` (raw `.p8`), `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`, `MACOS_PROVISIONING_PROFILE` (base64 profile for `com.t3tools.t3code` with Associated Domains).
-- **Variables:** `APPLE_TEAM_ID`, optional `CLERK_PASSKEY_RP_DOMAINS`.
-- The packager only enables passkey entitlements (`keychain-access-groups`, `com.apple.developer.web-browser.public-key-credential`) present in the provisioning profile; regenerate and re-upload `MACOS_PROVISIONING_PROFILE` after Apple approves managed capabilities. Complete Clerk AASA setup per [Connect setup](./02_connect-setup.md#desktop-passkeys).
+- **Secrets:** `CSC_LINK` (base64 `.p12`), `CSC_KEY_PASSWORD`, `APPLE_API_KEY` (raw `.p8`), `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`, `MACOS_PROVISIONING_PROFILE` (base64 profile for `net.nokiy.cove` with Associated Domains).
+- **Variables:** `APPLE_TEAM_ID` and, for passkeys in the desktop app's built-in browser, an optional comma-separated list of RP domains in `T3CODE_PASSKEY_RP_DOMAINS`.
+- The packager only enables passkey entitlements (`keychain-access-groups`, `com.apple.developer.web-browser.public-key-credential`) present in the provisioning profile; regenerate and re-upload `MACOS_PROVISIONING_PROFILE` after Apple approves managed capabilities. RP domains belong to the OIDC provider; see [Connect setup](./02_connect-setup.md#desktop-passkeys).
 
 ### Azure Trusted Signing (Windows)
 
@@ -61,7 +55,7 @@ Set secrets `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_
 
 ## Ongoing stable release checklist
 
-1. Verify the latest nightly (desktop launch, `npm view t3@<version> version`, remote server update + DB migration smoke test).
-2. Dispatch **Release** on `main` with `channel=stable` (leave `version` blank unless overriding the nightly's base version).
-3. Confirm `Resolve release commit` matches the verified nightly, then verify `release` → `publish_cli` → `deploy_web` all succeed.
-4. Smoke-test the published artifacts.
+1. Verify the latest nightly: install it, launch every desktop target, and check the nightly updater channel for regressions.
+2. Push the `vX.Y.Z` tag for the commit you verified.
+3. Confirm the run reports `stable` and that `bundle` → `desktop` → `control_panel`/`web` → `publish` all succeed.
+4. Smoke-test the published artifacts, including a server update from the previous version that applies migrations and reconnects.

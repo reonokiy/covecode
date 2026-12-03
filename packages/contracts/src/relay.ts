@@ -152,17 +152,20 @@ export const RelayAgentActivityAggregateState = Schema.Struct({
 });
 export type RelayAgentActivityAggregateState = typeof RelayAgentActivityAggregateState.Type;
 
-export const RelayManagedEndpointProviderKind = Schema.Literals([
-  "manual",
-  "cloudflare_tunnel",
-  "t3_relay",
-]);
+export const RelayTunnelTransportMode = Schema.Literals(["p2p", "relay"]);
+export type RelayTunnelTransportMode = typeof RelayTunnelTransportMode.Type;
+
+export const RelayManagedEndpointProviderKind = Schema.Literals(["manual", "libp2p_tunnel"]);
 export type RelayManagedEndpointProviderKind = typeof RelayManagedEndpointProviderKind.Type;
 
 export const RelayManagedEndpoint = Schema.Struct({
   httpBaseUrl: TrimmedNonEmptyString,
   wsBaseUrl: TrimmedNonEmptyString,
   providerKind: RelayManagedEndpointProviderKind,
+  libp2pPeerId: Schema.optional(TrimmedNonEmptyString),
+  libp2pDirectMultiaddrs: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
+  libp2pRelayMultiaddrs: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
+  transportMode: Schema.optional(RelayTunnelTransportMode),
 });
 export type RelayManagedEndpoint = typeof RelayManagedEndpoint.Type;
 
@@ -176,10 +179,14 @@ export const RelayManagedEndpointOrigin = Schema.Struct({
 export type RelayManagedEndpointOrigin = typeof RelayManagedEndpointOrigin.Type;
 
 export const RelayManagedEndpointRuntimeConfig = Schema.Struct({
-  providerKind: RelayManagedEndpointProviderKind,
+  providerKind: Schema.Literal("libp2p_tunnel"),
   connectorToken: TrimmedNonEmptyString,
   tunnelId: Schema.optional(TrimmedNonEmptyString),
   tunnelName: Schema.optional(TrimmedNonEmptyString),
+  endpointKey: Schema.optional(TrimmedNonEmptyString),
+  publicHttpBaseUrl: Schema.optional(TrimmedNonEmptyString),
+  relayMultiaddrs: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
+  transportMode: Schema.optional(RelayTunnelTransportMode),
 });
 export type RelayManagedEndpointRuntimeConfig = typeof RelayManagedEndpointRuntimeConfig.Type;
 
@@ -381,9 +388,8 @@ export type RelayEnvironmentEndpointUnavailableReason =
 
 /**
  * Which part of the path from the relay to the environment failed. `tunnel_down`
- * means Cloudflare has no live connector for the tunnel; `origin_unreachable`
- * means the tunnel answered but T3 Code behind it did not. Optional on the wire
- * so old relays and old clients keep working.
+ * means no encrypted tunnel route is available; `origin_unreachable` means the
+ * tunnel answered but Cove Code behind it did not.
  */
 export const RelayEnvironmentEndpointFailure = Schema.Literals([
   "tunnel_down",
@@ -655,6 +661,7 @@ export class RelayClientPrincipal extends Context.Service<
   {
     readonly userId: string;
     readonly token: string;
+    readonly email?: string | undefined;
     readonly proofKeyThumbprint?: string;
     readonly dpopScopes?: ReadonlyArray<RelayDpopAccessTokenScope>;
   }
@@ -671,7 +678,7 @@ export class RelayEnvironmentPrincipal extends Context.Service<
 const RelayClientBearerAuthorization = HttpApiSecurity.http({ scheme: "bearer" }).pipe(
   HttpApiSecurity.annotate(
     OpenApi.Description,
-    "Clerk session or OAuth bearer token for the signed-in T3 Connect user.",
+    "Clerk session or OAuth bearer token for the signed-in Cove Connect user.",
   ),
 );
 
@@ -821,6 +828,28 @@ export const RelayProtectedResourceMetadata = Schema.Struct({
   dpop_bound_access_tokens_required: Schema.Boolean,
   dpop_signing_alg_values_supported: Schema.Array(Schema.Literal("ES256")),
 });
+
+export const RelayControlPlaneOidcConfig = Schema.Struct({
+  issuer: TrimmedNonEmptyString,
+  clientId: TrimmedNonEmptyString,
+  audience: Schema.NullOr(TrimmedNonEmptyString),
+  scopes: Schema.Array(TrimmedNonEmptyString),
+});
+export type RelayControlPlaneOidcConfig = typeof RelayControlPlaneOidcConfig.Type;
+
+export const RelayControlPlaneLibp2pConfig = Schema.Struct({
+  enabled: Schema.Boolean,
+  peerId: Schema.NullOr(TrimmedNonEmptyString),
+  relayMultiaddrs: Schema.Array(TrimmedNonEmptyString),
+});
+export type RelayControlPlaneLibp2pConfig = typeof RelayControlPlaneLibp2pConfig.Type;
+
+export const RelayControlPlanePublicConfig = Schema.Struct({
+  controlPlaneUrl: TrimmedNonEmptyString,
+  oidc: Schema.NullOr(RelayControlPlaneOidcConfig),
+  libp2p: RelayControlPlaneLibp2pConfig,
+});
+export type RelayControlPlanePublicConfig = typeof RelayControlPlanePublicConfig.Type;
 
 export const RelayEnvironmentUnlinkParams = Schema.Struct({
   environmentId: EnvironmentId,
@@ -1021,6 +1050,9 @@ const RelayMetadataGroup = HttpApiGroup.make("metadata")
     HttpApiEndpoint.get("protectedResource", "/.well-known/oauth-protected-resource", {
       success: RelayProtectedResourceMetadata,
     }).annotate(OpenApi.Summary, "Read OAuth protected-resource metadata"),
+    HttpApiEndpoint.get("controlPlaneConfig", "/.well-known/cove-control-plane", {
+      success: RelayControlPlanePublicConfig,
+    }).annotate(OpenApi.Summary, "Read self-hosted control plane OIDC and libp2p configuration"),
   )
   .annotate(OpenApi.Description, "OAuth and DPoP discovery metadata.");
 
@@ -1134,7 +1166,7 @@ const RelayClientGroup = HttpApiGroup.make("client")
       .annotate(OpenApi.Summary, "Release an environment's managed tunnel")
       .annotate(
         OpenApi.Description,
-        "Deletes the provisioned Cloudflare tunnel while keeping the environment link and its hostname reservation, so a later link re-provisions the tunnel under the same URL. Environments call this when they shut down; Cloudflare bills per provisioned tunnel, so idle tunnels should not outlive their environment.",
+        "Releases the managed libp2p endpoint while keeping the environment link and allocation, so a later link can register the endpoint again. Environments call this when they shut down.",
       ),
     HttpApiEndpoint.get("getT3ChatLink", "/v1/client/t3chat-link", {
       headers: RelayBearerRequestHeaders,
@@ -1334,7 +1366,7 @@ export const RelayApi = HttpApi.make("RelayApi")
     RelayHooksGroup,
     RelayMobileTelemetryGroup,
   )
-  .annotate(OpenApi.Title, "T3 Code Relay API")
+  .annotate(OpenApi.Title, "Cove Code Relay API")
   .annotate(OpenApi.Version, "1.0.0")
   .annotate(
     OpenApi.Description,

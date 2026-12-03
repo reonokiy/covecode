@@ -12,9 +12,9 @@ import * as Scope from "effect/Scope";
 
 import * as Electron from "electron";
 
-export const DESKTOP_HOST = "app";
-const DESKTOP_PRODUCTION_SCHEME = "t3code";
-const DESKTOP_DEVELOPMENT_SCHEME = "t3code-dev";
+const DESKTOP_HOST = "app";
+const DESKTOP_PRODUCTION_SCHEME = "covecode";
+const DESKTOP_DEVELOPMENT_SCHEME = "covecode-dev";
 
 export function getDesktopScheme(isDevelopment: boolean): string {
   return isDevelopment ? DESKTOP_DEVELOPMENT_SCHEME : DESKTOP_PRODUCTION_SCHEME;
@@ -116,6 +116,7 @@ function registerDesktopSchemePrivilegesSync(): void {
         standard: true,
         secure: true,
         supportFetchAPI: true,
+        allowServiceWorkers: true,
         corsEnabled: true,
         stream: true,
         // Custom schemes must opt into V8 caching; dev URLs serve changing code.
@@ -128,6 +129,7 @@ function registerDesktopSchemePrivilegesSync(): void {
         standard: true,
         secure: true,
         supportFetchAPI: true,
+        allowServiceWorkers: true,
         corsEnabled: true,
         stream: true,
       },

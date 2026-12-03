@@ -131,7 +131,19 @@ describe("third-party license generation", () => {
 
   it("collects production packages and custom asset notices", async () => {
     const fixture = await createFixture();
+    const internalManifest = NodePath.join(
+      fixture.root,
+      "node_modules/@covecode/internal/package.json",
+    );
+    await writeJson(fixture.appManifest, { dependencies: { "@covecode/internal": "workspace:*" } });
+    await writeJson(internalManifest, {
+      name: "@covecode/internal",
+      version: "1.0.0",
+      dependencies: { "demo-dependency": "1.2.3" },
+    });
     const manifest = await generateThirdPartyLicenseManifest({
+      bundleName: "web",
+      bundledModuleIds: [internalManifest],
       configFile: fixture.configFile,
       packageManifests: [{ bundle: "web", path: fixture.appManifest }],
     });
@@ -176,7 +188,7 @@ describe("third-party license generation", () => {
             {
               licenseId: "MIT",
               copyrights: ["Copyright (c) 2026 Example Author"],
-              preamble: ["Adapted for T3 Code."],
+              preamble: ["Adapted for Cove Code."],
             },
           ],
           bundles: ["assets", "web"],
@@ -191,7 +203,7 @@ describe("third-party license generation", () => {
     });
 
     expect(manifest.entries.find((entry) => entry.name === "generated-asset")?.noticeText).toBe(
-      "Adapted for T3 Code.\n\nMIT License\n\nCopyright (c) 2026 Example Author\n\nPermission text",
+      "Adapted for Cove Code.\n\nMIT License\n\nCopyright (c) 2026 Example Author\n\nPermission text",
     );
   });
 

@@ -35,12 +35,15 @@ if (!TELEMETRY_CHANNELS.includes(telemetryChannel)) {
 }
 
 // tsdown SEA needs one chunk (sourcemaps count) and Node >=25.7, so package separately.
-// "bundle" emits the embedded CLI. "1" builds dist-exe/t3 from the bootstrap.
+// "bundle" emits the embedded CLI. "1" builds dist-exe/cove from the bootstrap.
 // TEMPORARY one-time Node fix. Remove when fixed: https://github.com/nodejs/node/issues/67048
 // "bootstrap" stops at bin.mjs for scripts/cli.ts to inject (linux-arm64).
 const packMode = process.env.T3CODE_PACK_EXE;
 const packBootstrap = packMode === "1" || packMode === "bootstrap";
 const packExecutable = packBootstrap || packMode === "bundle";
+const seaWebRtcModule = (id: string) =>
+  packExecutable && (id === "node-datachannel/polyfill" || id === "node-datachannel");
+const seaWebRtcBridge = NodePath.join(import.meta.dirname, "scripts/sea-webrtc.mjs");
 const cliAssetDir = process.env.T3CODE_CLI_ASSET_DIR ?? "";
 if (packExecutable && !cliAssetDir) throw new Error("Build the executable with build:exe.");
 // TEMPORARY one-time Node fix. Remove when fixed: https://github.com/nodejs/node/issues/67048
@@ -124,7 +127,7 @@ export default mergeConfig(
       ...(packMode === "1"
         ? {
             exe: {
-              fileName: "t3",
+              fileName: "cove",
               outDir: "dist-exe",
               ...(packExecutableTargets ? { targets: packExecutableTargets } : {}),
               // Node SEA useCodeCache breaks import(), which the server needs.
@@ -138,12 +141,21 @@ export default mergeConfig(
           }
         : {}),
       // jsonc-parser's UMD main requires its own files at runtime, which the bundle cannot follow.
-      alias: { "jsonc-parser": "jsonc-parser/lib/esm/main.js" },
+      alias: {
+        "jsonc-parser": "jsonc-parser/lib/esm/main.js",
+        ...(packExecutable
+          ? {
+              "node-datachannel/polyfill": seaWebRtcBridge,
+              "node-datachannel": seaWebRtcBridge,
+            }
+          : {}),
+      },
       deps: {
         // alwaysBundle=false has no opinion; neverBundle must retain transitive native acceleration.
-        alwaysBundle: shouldBundleCliDependency,
+        alwaysBundle: (id: string) => seaWebRtcModule(id) || shouldBundleCliDependency(id),
         neverBundle: (id: string) =>
-          (packBootstrap && id === "./binMain.ts") || isExternalCliDependency(id),
+          (packBootstrap && id === "./binMain.ts") ||
+          (!seaWebRtcModule(id) && isExternalCliDependency(id)),
         onlyBundle: false,
       },
       banner: {
@@ -153,12 +165,12 @@ export default mergeConfig(
         __T3CODE_BUILD_CHANNEL__: JSON.stringify(cliBuildChannel),
         __T3CODE_TELEMETRY_CHANNEL__: JSON.stringify(telemetryChannel),
         __T3CODE_BUILD_RELAY_URL__: JSON.stringify(repoEnv.T3CODE_RELAY_URL?.trim() ?? ""),
-        __T3CODE_BUILD_CLERK_PUBLISHABLE_KEY__: JSON.stringify(
-          repoEnv.T3CODE_CLERK_PUBLISHABLE_KEY?.trim() ?? "",
+        __T3CODE_BUILD_OIDC_ISSUER__: JSON.stringify(repoEnv.T3CODE_OIDC_ISSUER?.trim() ?? ""),
+        __T3CODE_BUILD_OIDC_CLIENT_ID__: JSON.stringify(
+          repoEnv.T3CODE_OIDC_CLIENT_ID?.trim() ?? "",
         ),
-        __T3CODE_BUILD_CLERK_CLI_OAUTH_CLIENT_ID__: JSON.stringify(
-          repoEnv.T3CODE_CLERK_CLI_OAUTH_CLIENT_ID?.trim() ?? "",
-        ),
+        __T3CODE_BUILD_OIDC_AUDIENCE__: JSON.stringify(repoEnv.T3CODE_OIDC_AUDIENCE?.trim() ?? ""),
+        __T3CODE_BUILD_OIDC_SCOPES__: JSON.stringify(repoEnv.T3CODE_OIDC_SCOPES?.trim() ?? ""),
         __T3CODE_BUILD_RELAY_CLIENT_OTLP_TRACES_URL__: JSON.stringify(
           repoEnv.T3CODE_RELAY_CLIENT_OTLP_TRACES_URL?.trim() ?? "",
         ),

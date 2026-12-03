@@ -40,15 +40,46 @@ describe("web runtime relay telemetry policy", () => {
       exports: false,
     },
     {
-      surface: "ordinary browser ignores host opt-out",
+      surface: "browser before its server has answered",
       desktopBridge: undefined,
+      exports: false,
+    },
+    {
+      surface: "browser whose server opted out",
+      desktopBridge: undefined,
+      server: false,
+      webTelemetryEnv: "true",
+      exports: false,
+    },
+    {
+      surface: "browser whose server allows it",
+      desktopBridge: undefined,
+      server: true,
+      webTelemetryEnv: "true",
       exports: true,
     },
-  ])("applies $surface before the first relay span", async ({ desktopBridge, exports }) => {
+    {
+      // Cove never sends telemetry its own build did not opt into.
+      surface: "browser whose server allows it before the build opted in",
+      desktopBridge: undefined,
+      server: true,
+      exports: false,
+    },
+    {
+      surface: "ordinary browser explicitly opted in",
+      desktopBridge: undefined,
+      webTelemetryEnv: "true",
+      exports: true,
+    },
+  ])("applies $surface before the first relay span", async (surface) => {
+    const { desktopBridge, exports } = surface;
     vi.resetModules();
     vi.stubEnv("T3CODE_TELEMETRY_ENABLED", "false");
     vi.stubEnv("T3CODE_OTEL_SDK_DISABLED", "true");
     vi.stubEnv("OTEL_SDK_DISABLED", "true");
+    if ("webTelemetryEnv" in surface) {
+      vi.stubEnv("VITE_T3CODE_TELEMETRY_ENABLED", surface.webTelemetryEnv);
+    }
     vi.stubEnv("VITE_RELAY_OTLP_TRACES_URL", "https://telemetry.example.test/v1/traces");
     vi.stubEnv("VITE_RELAY_OTLP_TRACES_DATASET", "relay-test");
     vi.stubEnv("VITE_RELAY_OTLP_TRACES_TOKEN", "test-token");
@@ -58,6 +89,9 @@ describe("web runtime relay telemetry policy", () => {
     // Re-import after setting runtime policy: static initialization creates the exporter layer.
     const { runtime: freshRuntime } = await import("./runtime");
     const { setDelegate } = await import("../observability/clientTracer");
+    if ("server" in surface) {
+      (await import("../cloud/publicConfig")).setServerRelayTelemetry(surface.server);
+    }
     const userSpans: Array<string> = [];
 
     try {

@@ -1,69 +1,123 @@
-# T3 Connect
+# Cove Connect
 
-T3 Connect uses Clerk for cloud identity. The relay manages environment links, bootstrap
-credentials, and managed tunnel allocations. Regular HTTP and WebSocket traffic goes directly from
-clients to the environment's tunnel hostname—the relay Worker is not in the data path.
+Cove Connect uses a self-hosted Node.js control plane with PostgreSQL and standard
+OIDC identity. The control plane brokers authorization and discovers libp2p
+addresses; it is not a plaintext application proxy. Deployment requirements
+live in the [Connect setup runbook](../operations/02_connect-setup.md).
 
-The one forwarded exception is automation webhooks
-([`HookForwarder.ts`](../../infra/relay/src/hooks/HookForwarder.ts)), which give senders a stable
-URL while leaving token/signature verification to the environment and keeping bodies/tokens out of
-traces. Opt-in offline holding stores raw webhook requests in a per-link Durable Object
-([`HookInboxObject.ts`](../../infra/relay/src/hooks/HookInboxObject.ts)) rather than Queues or
-Postgres because held requests need per-link ordering, retry timing, and larger payload limits.
+## Identity and transport are separate trust boundaries
 
-Deployment and Clerk configuration live in the [Connect setup runbook](../operations/02_connect-setup.md).
+An authenticated account still needs an active environment link. The control
+plane asks the environment to mint a one-time bootstrap credential bound to
+the client's DPoP key. The client exchanges it inside its verified encrypted
+connection for an [environment session](./04_environment-auth.md). The control
+plane never receives that session token. Possessing the bootstrap credential
+alone does not permit redeeming it without the client's private key.
 
-## The relay is a trusted broker
+The environment accepts bounded, replay-guarded control-plane proofs for its
+own identity, linked account, and requested operation. Signed responses bind
+the result to the request nonce; mint responses also bind the credential to
+the client proof key. These checks meet in the
+[environment link service](../../apps/server/src/cloud/CloudLink.ts) and
+[environment connector](../../infra/cp/src/environments/EnvironmentConnector.ts).
+Health and mint requests must not follow redirects, and endpoint discovery
+must not permit arbitrary control-plane egress.
 
-- **DPoP-bound bootstrap minting.** For a linked user, the relay asks the environment to mint a
-  one-time bootstrap credential bound to the client's DPoP key. The client redeems it directly with
-  the environment for an [environment session](./04_environment-auth.md). The relay never sees session
-  tokens, and a bootstrap credential is useless without the client's proof key.
-- **Mutual authentication.** The environment accepts only bounded, replay-guarded relay proofs for
-  its own identity, linked user, and operation; the relay verifies signed environment responses
-  bound to the request nonce and client proof key so nothing behind the tunnel can impersonate the
-  environment ([`CloudLink.ts`](../../apps/server/src/cloud/CloudLink.ts),
-  [`EnvironmentConnector.ts`](../../infra/relay/src/environments/EnvironmentConnector.ts)).
-- **Explicit trust assumption & device approval.** DPoP protects an honest exchange, not a
-  compromised relay signing key. Enabling `requireConnectDeviceApproval` shifts trust from the relay
-  to approved DPoP key thumbprints: untrusted keys mint credentials that cannot be spent until
-  someone with `access:write` approves the key, and revoking a key revokes all of its sessions and
-  pending credentials. Approving admits a device already signed in to the owner's cloud account
-  and returns no credential to the approver, so `access:write` alone is enough, as it is for
-  turning the setting off.
-- **Anti-hijack and anti-SSRF rules.** Managed tunnels expose only the server's own loopback HTTP
-  origin (ignoring caller-supplied origins). The relay refuses to relink an active environment ID
-  under a different key until unlinked, resolves endpoints only from its own managed allocations,
-  and never follows redirects on health or mint requests.
+A link belongs to one environment key. The control plane refuses to relink an
+active environment ID under a different key until the environment is unlinked,
+because an account bearer alone must not take over that environment's link and
+trusted device keys.
 
-## Link, allocation, and tunnel lifetimes
+The control plane holds the signing authority for mint requests. DPoP protects
+an honest exchange from credential reuse; it does not make a compromised
+signing key harmless. With `requireConnectDeviceApproval` enabled, a newly
+minted credential for an untrusted device key cannot be spent until someone
+with `access:write` approves the key on the environment. Revoking the key
+revokes its sessions and unspent credentials. See the
+[environment auth service](../../apps/server/src/auth/EnvironmentAuth.ts).
 
-- CLI authorization, desired exposure, and a running connector have separate lifetimes: linking can
-  record intent while stopped, and logout revokes cloud credentials without uninstalling the
-  background service.
-- Normal CLI shutdown releases its paid tunnel while keeping the hostname reservation and allocation
-  record (so the environment shows offline rather than unauthorized). Client-installed links and
-  update handoffs retain the tunnel across shutdown so updates do not pay DNS/routing propagation
-  delay.
-- Every allocation mutation bumps its `generation`. Unlink commits authorization revocation before
-  external teardown, and release/reclamation lock on the claimed generation so delayed cleanup never
-  deletes a tunnel reused by a concurrent restart or relink
-  ([`ManagedEndpointProvider.ts`](../../infra/relay/src/environments/ManagedEndpointProvider.ts)).
-- Idle tunnel reclamation deletes only tunnels whose host has registered recovery (and never
-  unallocated orphans) so hosts that cannot self-heal are left alone.
+Separately, clients pin the environment's libp2p peer ID. On first managed
+connection, the user compares it with `cove connect peer-id` on the host. LAN
+pairing carries the peer ID in its pairing link. A control-plane address is
+discovery information, not permission to substitute another peer. Connections
+try direct transport, with Circuit Relay v2 carrying the encrypted stream
+when needed. The relay can observe routing metadata but cannot read that
+application stream.
 
-## T3 Chat plan cap link
+The public `/t/<endpointKey>/` address exposes tunnel reachability metadata,
+not application HTTP or WebSocket forwarding. Control requests and automation
+hook routes reach connected environments in-process via `makeInternalTunnelFetch`
+over the unified tunnel protocol (`/cove/tunnel/1.0.0`). Do not restore a public plaintext proxy to work
+around browser transport restrictions; these boundaries are enforced in
+[Libp2pTunnelRegistry](../../infra/cp/src/environments/Libp2pTunnelRegistry.ts)
+and the [server](../../infra/cp/src/server.ts).
 
-T3 Chat uses WorkOS rather than Clerk, so accounts link by user consent via a shared secret. T3 Chat
-owns the link and plan state; the relay stores no copy and queries T3 Chat only when an account hits
-its default cap for a new environment, failing closed to the default cap without disrupting existing
-slots.
+## A link outlives its transport
 
-## OAuth traps
+CLI authorization, desired exposure, managed allocation, and a running
+connector have different lifetimes. Linking can record intent while the
+environment is stopped; startup reconciles it. CLI logout removes the stored
+cloud credential and disables exposure without uninstalling the background
+service.
 
-- Interactive clients use Clerk session-template JWTs; the headless CLI uses a public PKCE OAuth
-  client with no secret. The relay must accept both.
-- Loopback CLI login starts on the hosted `/connect` page so sign-in finishes before Clerk's
-  authorize endpoint (going straight to authorize drops parameters across sign-in redirects).
-- SSH and headless sessions use Clerk's OAuth device authorization grant directly against Clerk's
-  token endpoint, which must stay enabled on the CLI OAuth application.
+Managed allocations are PostgreSQL state, not externally provisioned
+Cloudflare tunnels or DNS resources. Cleanup claims an allocation generation
+so delayed work cannot release an allocation reused by a concurrent restart
+or relink. Keep authorization revocation and allocation lifecycle ordering
+in the [managed endpoint service](../../infra/cp/src/environments/ManagedEndpointProvider.ts).
+
+Relay reservations and streams are bounded and renewable. A dropped stream
+or expired reservation is not an unlinked environment. Hosts register before
+requesting reservations and reconnect through the
+[environment tunnel](../../packages/libp2p-tunnel/src/environmentTunnel.ts).
+Failed control-message reads must abort their stream before retries leave
+more live streams behind.
+
+Replicas share durable links and allocations, but each relay has its own
+persistent peer key and stable address. A load-balanced HTTP origin does not
+make libp2p peers interchangeable. The
+[replica directory](../../infra/cp/src/environments/ReplicaDirectory.ts) tracks
+live routes; clients reconnect streams through surviving peers after a loss.
+See the deployment guide for replica key and address requirements.
+
+## Browser resources need a secure app origin
+
+Web clients use a Service Worker to route environment resources through the
+encrypted connection. The web app must run on HTTPS or localhost in a browser
+with Service Worker support. An ordinary HTTP LAN app origin cannot supply
+that capability, even if the libp2p connection itself is encrypted. Refuse the
+connection with actionable guidance rather than retrying or falling back to
+plaintext credential exchange. Desktop's privileged scheme supports Service
+Workers; mobile uses its native transport.
+
+## Webhooks are a deliberate plaintext exception
+
+Third-party senders post to the control plane's HTTPS hook URL. The control
+plane can read those bodies and forwards them to the environment, which owns
+hook token and signature verification. Bodies and hook tokens must stay out
+of traces. See the [forwarder](../../infra/cp/src/hooks/HookForwarder.ts).
+
+Offline holding is opt-in per linked environment. Held requests, including
+the token in their path, live in PostgreSQL, scoped by the managed endpoint
+key. Workers retry delivery for up to 24 hours, preserving delivery IDs
+across worker restarts. The environment deduplicates
+`x-t3-relay-delivery-id`, because a request may have reached it before a
+timeout. Unlinking or turning holding off clears the relevant inboxes; failed
+clears can leave requests until expiry. Ordering, admission caps, and retry
+claims belong to the [inbox](../../infra/cp/src/hooks/HookInbox.ts) and
+[held-hook service](../../infra/cp/src/hooks/HeldHooks.ts), not a process-local
+queue or a Cloudflare Durable Object.
+
+## OAuth follows the selected control plane
+
+Clients discover OIDC configuration from
+`/.well-known/cove-control-plane`. Sessions and credentials are scoped to that
+control plane; switching deployments must not reuse another deployment's
+authorization.
+
+The CLI is a public OAuth client using authorization code with PKCE and a
+loopback callback, or device authorization for headless use. It stores no
+client secret. Device login requires the selected provider to advertise and
+enable its device authorization endpoint; a web redirect cannot replace that
+grant on a remote machine. Discovery and token lifecycle belong to the
+[CLI token manager](../../apps/server/src/cloud/CliTokenManager.ts).

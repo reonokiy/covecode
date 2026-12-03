@@ -1,5 +1,4 @@
-/* Clerk injects its component styles into the clerk layer (clerkAppearance.cssLayerName). */
-@layer theme, base, clerk, components, utilities;
+@layer theme, base, components, utilities;
 @import "tailwindcss";
 
 @custom-variant dark (&:is(.dark, .dark *));
@@ -704,7 +703,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     background-color: color-mix(in oklab, var(--primary) 45%, transparent);
   }
   :root {
-    /* Keep the original T3 Code artwork palettes as the defaults. Built-in
+    /* Keep the original Cove Code artwork palettes as the defaults. Built-in
        themes override them with their own pigments in the components layer. */
     --stage-art-top: oklch(0.782169 0.123386 240.226);
     --stage-art-mid: oklch(0.616111 0.195824 259.735);
@@ -1743,7 +1742,8 @@ body {
   padding: 0;
 }
 
-[data-preview-url-input] {
+[data-preview-url-input],
+[data-script-command-input] {
   font-variant-ligatures: none;
 }
 
@@ -2281,9 +2281,10 @@ code {
 
 /* Paragraphs and code blocks arrive in chunks while a response streams. Fade
    each new block in so the chunk does not pop. @starting-style only applies
-   when an element is first inserted, and the rule is gated on data-streaming,
-   so opening a finished thread never replays the fade. Opacity only, one
-   shot, no layout change. */
+   when an element is first inserted, and ChatMarkdown leaves data-streaming off
+   a reply it already showed until new text arrives, so remounting it (thread
+   switch, virtualized scroll) never replays the fade. Opacity only, one shot,
+   no layout change. */
 @media (prefers-reduced-motion: no-preference) {
   .chat-markdown[data-streaming] > *,
   .chat-markdown[data-streaming] .chat-markdown-shiki,
@@ -2417,14 +2418,22 @@ code {
   color: var(--code-foreground);
 }
 
-/* Pierre's find panel is a sibling of the diff containers, so it misses their theme tokens.
-   The top inset clears the 32px sticky file header and its line counts. */
+/* Pierre's find panel is a sibling of the diff containers, so it misses their theme tokens. */
 .diff-render-surface > [data-search-panel] {
   --diffs-search-panel-bg: var(--popover);
   --diffs-search-panel-fg: var(--popover-foreground);
   --diffs-search-panel-modified: var(--primary);
   --diffs-header-font-fallback: var(--font-sans);
+}
+
+/* The top inset clears the 32px sticky file header and its line counts. */
+.diff-render-surface:not(.file-preview-virtualizer) > [data-search-panel] {
   --diffs-search-panel-inset-top: 40px;
+}
+
+/* A headerless file preview stays on the code surface, as the editable file view does. */
+.diff-render-surface.file-preview-virtualizer {
+  --code-background: inherit;
 }
 
 /* Pierre's file renderer owns its own surface tokens. Keep the root of a file

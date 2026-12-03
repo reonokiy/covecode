@@ -5,8 +5,8 @@ import "@fontsource-variable/inter";
 import "./index.css";
 
 import { trackKeyboardLayout } from "./keyboardLayout";
-import { hasCloudPublicConfig } from "./cloud/publicConfig";
-import { isElectron } from "./env";
+import { ManagedRelayAuthProvider } from "./cloud/managedAuth";
+import { startCloudAuth } from "./cloud/oidcAuth";
 import { startAppServices } from "./appInit";
 import { AppRoot } from "./AppRoot";
 import { whenLocaleReady } from "./i18n/runtime";
@@ -15,39 +15,23 @@ import { chunkLoadState } from "./lib/chunkReloadGuard";
 const stopTrackingKeyboardLayout = trackKeyboardLayout();
 import.meta.hot?.dispose(stopTrackingKeyboardLayout);
 
-const router = startAppServices();
-
-const clerkPublishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
-
-const app = <AppRoot router={router} />;
-
-// Split by runtime to keep Clerk out of local startup and clerk-js out of browser builds.
-const managedAuthShellModule =
-  clerkPublishableKey && hasCloudPublicConfig()
-    ? isElectron
-      ? import("./components/clerk/ElectronManagedAuthShell")
-      : import("./components/clerk/BrowserManagedAuthShell")
-    : null;
-
-export const startup = Promise.all([
-  managedAuthShellModule?.then((module) => module.default) ?? null,
+export const startup = (async () => {
+  const query = new URLSearchParams(window.location.search);
+  // Restore the pre-login route before the router reads its initial location.
+  if (query.has("state") && (query.has("code") || query.has("error"))) await startCloudAuth();
+  const router = startAppServices();
   // Chained so settings have usually hydrated; English resolves without a chunk load.
-  router.load().then(whenLocaleReady),
-])
-  .then(([ManagedAuthShell]) => {
-    // Route chunk failures resolve router.load() and surface later through the error boundary.
-    if (chunkLoadState.reloadScheduled) return;
-    ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-      <React.StrictMode>
-        {ManagedAuthShell && clerkPublishableKey ? (
-          <ManagedAuthShell publishableKey={clerkPublishableKey}>{app}</ManagedAuthShell>
-        ) : (
-          app
-        )}
-      </React.StrictMode>,
-    );
-  })
-  .catch((error: unknown) => {
-    if (chunkLoadState.reloadScheduled) return;
-    throw error;
-  });
+  await router.load().then(whenLocaleReady);
+  // Route chunk failures resolve router.load() and surface later through the error boundary.
+  if (chunkLoadState.reloadScheduled) return;
+  ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+    <React.StrictMode>
+      <ManagedRelayAuthProvider>
+        <AppRoot router={router} />
+      </ManagedRelayAuthProvider>
+    </React.StrictMode>,
+  );
+})().catch((error: unknown) => {
+  if (chunkLoadState.reloadScheduled) return;
+  throw error;
+});

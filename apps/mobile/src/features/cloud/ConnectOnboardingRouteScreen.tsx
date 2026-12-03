@@ -3,7 +3,7 @@ import { AppBar } from "../../components/ui/AppBar";
 import { Button } from "../../components/ui/Button";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 
-import { useAuth } from "@clerk/expo";
+import { useMobileCloudAuth } from "./useMobileCloudAuth";
 import { useNavigation } from "@react-navigation/native";
 import { useState } from "react";
 import { View } from "react-native";
@@ -16,10 +16,14 @@ import { useRemoteConnections } from "../../state/use-remote-environment-registr
 import { CloudEnvironmentRows } from "../connection/CloudEnvironmentRows";
 import { splitEnvironmentSections } from "../connection/environmentSections";
 import { useConnectionController } from "../connection/useConnectionController";
+import {
+  ConnectionTracesSwitch,
+  connectionTracesAvailable,
+} from "../observability/ConnectionTracesSwitch";
 import { optOutOfConnectOnboarding } from "./connectOnboardingOptOut";
 import { hasCloudPublicConfig } from "./publicConfig";
 
-// Only reachable with cloud config: onboarding is requested after a T3 Connect
+// Only reachable with cloud config: onboarding is requested after a Cove Connect
 // sign-in, and appLinking drops the deep link otherwise.
 export function ConnectOnboardingRouteScreen() {
   return hasCloudPublicConfig() ? <ConfiguredConnectOnboardingRouteScreen /> : null;
@@ -29,7 +33,7 @@ function ConfiguredConnectOnboardingRouteScreen() {
   const gt = useGT();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
-  const { isSignedIn, userId } = useAuth({ treatPendingAsSignedOut: false });
+  const { isSignedIn, userId } = useMobileCloudAuth();
   const { connectedEnvironments, onSetEnvironmentEnabled, onRemoveEnvironmentPress } =
     useRemoteConnections();
   const { refreshRelayEnvironments } = useConnectionController();
@@ -62,7 +66,7 @@ function ConfiguredConnectOnboardingRouteScreen() {
   return (
     <View collapsable={false} className="flex-1 bg-sheet">
       <AppBar
-        title={gt("Set up {product}", { product: "T3 Connect" })}
+        title={gt("Set up {product}", { product: "Cove Connect" })}
         onClose={handleClose}
         refresh={{
           accessibilityLabel: gt("Refresh environments"),
@@ -94,10 +98,23 @@ function ConfiguredConnectOnboardingRouteScreen() {
         ) : (
           <View collapsable={false} className="rounded-[24px] bg-grouped-card p-5">
             <Text className="text-sm leading-normal text-foreground-muted">
-              {gt("Sign in to your T3 account to set up {product}.", { product: "T3 Connect" })}
+              {gt("Sign in to your Cove account to set up {product}.", { product: "Cove Connect" })}
             </Text>
           </View>
         )}
+
+        {isSignedIn && connectionTracesAvailable ? (
+          <View collapsable={false} className="gap-2">
+            <View collapsable={false} className="overflow-hidden rounded-[24px] bg-grouped-card">
+              <ConnectionTracesSwitch />
+            </View>
+            <Text className="px-2 text-sm leading-normal text-foreground-muted">
+              {gt(
+                "Helps the Cove Code team fix connection problems. Traces hold timings, error types, an ID for this app session, and the app version, never your threads, prompts, or code. You can change this in Settings > About Cove Code > Diagnostics.",
+              )}
+            </Text>
+          </View>
+        ) : null}
 
         {userId ? (
           <Button label={gt("Don't show this again")} tone="text" onPress={handleDontShowAgain} />

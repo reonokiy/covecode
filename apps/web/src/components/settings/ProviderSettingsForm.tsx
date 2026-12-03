@@ -105,6 +105,7 @@ function fieldAcceptsString(
 const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string> = new Map([
   ["Binary path", msg("Binary path")],
   ["CODEX_HOME path", msg("CODEX_HOME path")],
+  ["TRAE_HOME path", msg("TRAE_HOME path")],
   ["Shadow home path", msg("Shadow home path")],
   ["Launch arguments", msg("Launch arguments")],
   ["CLAUDE_CONFIG_DIR path", msg("CLAUDE_CONFIG_DIR path")],
@@ -129,6 +130,15 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string> = new Map([
     msg("Path to the Codex binary used by this instance."),
   ],
   ["Custom Codex home and config directory.", msg("Custom Codex home and config directory.")],
+  [
+    "Path to the TRAE binary used by this instance.",
+    msg("Path to the TRAE binary used by this instance."),
+  ],
+  ["Custom TRAE home and config directory.", msg("Custom TRAE home and config directory.")],
+  [
+    "Additional CLI arguments passed to traecli app-server on session start.",
+    msg("Additional CLI arguments passed to traecli app-server on session start."),
+  ],
   [
     "Account-specific Codex home. Keeps auth.json separate while sharing state from CODEX_HOME.",
     msg(
@@ -162,8 +172,10 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string> = new Map([
     ),
   ],
   [
-    "Google accounts use your subscription; API keys and Agent Platform bill usage.",
-    msg("Google accounts use your subscription; API keys and Agent Platform bill usage."),
+    "Google account and Gemini Enterprise use your existing plan. Gemini API key and Agent Platform charge per use to your key or Google Cloud project.",
+    msg(
+      "Google account and Gemini Enterprise use your existing plan. Gemini API key and Agent Platform charge per use to your key or Google Cloud project.",
+    ),
   ],
   [
     "Gemini or Vertex AI express key. Stored separately on the host.",
@@ -209,8 +221,8 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string> = new Map([
   ],
   ["Path to the OpenCode binary.", msg("Path to the OpenCode binary.")],
   [
-    "Leave blank to let T3 Code spawn the server when needed.",
-    msg("Leave blank to let T3 Code spawn the server when needed."),
+    "Leave blank to let Cove Code spawn the server when needed.",
+    msg("Leave blank to let Cove Code spawn the server when needed."),
   ],
   ["Stored separately on the host.", msg("Stored separately on the host.")],
   ["Path to the Pi coding agent binary.", msg("Path to the Pi coding agent binary.")],
@@ -259,6 +271,25 @@ function packageFieldText(text: string, resolve: MessageResolver): string {
   return entry === undefined ? text : resolve(entry);
 }
 
+/** An unset select shows, and acts as, its first option. */
+function readSelectValue(
+  config: unknown,
+  key: string,
+  options: ReadonlyArray<ProviderSettingsFormOption> | undefined,
+): string {
+  return readProviderConfigString(config, key) || (options?.[0]?.value ?? "");
+}
+
+function hasConfiguredValue(config: unknown, key: string): boolean {
+  if (config === null || typeof config !== "object") return false;
+  const value = (config as Record<string, unknown>)[key];
+  return value !== undefined && value !== "";
+}
+
+/**
+ * Without a `value`, lists every field. With one, a `visibleWhen` field is hidden only while empty:
+ * a leftover value still reaches the server, so it stays visible and clearable.
+ */
 export function deriveProviderSettingsFields(
   definition: SettingsFormDefinition,
   value?: unknown,
@@ -285,6 +316,23 @@ export function deriveProviderSettingsFields(
       const fieldSchema = definition.settingsSchema.fields[key]!;
       const formAnnotation = readProviderSettingsFormAnnotation(fieldSchema);
       if (formAnnotation.hidden) return [];
+      const visibleWhen = formAnnotation.visibleWhen;
+      const controller =
+        visibleWhen === undefined ? undefined : definition.settingsSchema.fields[visibleWhen.field];
+      if (
+        visibleWhen !== undefined &&
+        value !== undefined &&
+        !hasConfiguredValue(value, key) &&
+        !visibleWhen.values.includes(
+          readSelectValue(
+            value,
+            visibleWhen.field,
+            controller && readProviderSettingsFormAnnotation(controller).options,
+          ),
+        )
+      ) {
+        return [];
+      }
       if (isLocalAcp && key !== "source" && key !== "commandPath") return [];
 
       const annotatedTitle = readFieldAnnotationString(fieldSchema, "title");
@@ -592,7 +640,7 @@ function ProviderSettingsSelect({
 }) {
   const options = field.options ?? [];
   const fallback = options[0]?.value ?? "";
-  const current = readProviderConfigString(value, field.key) || fallback;
+  const current = readSelectValue(value, field.key, options);
   const label = options.find((option) => option.value === current)?.label ?? current;
   return (
     <Select
@@ -901,7 +949,7 @@ export function ProviderSettingsForm({
   environmentId,
 }: ProviderSettingsFormProps) {
   const resolve = useMessages();
-  const fields = deriveProviderSettingsFields(definition, value, resolve);
+  const fields = deriveProviderSettingsFields(definition, value ?? {}, resolve);
   const isLocalAcp =
     definition.driverKind === "acpRegistry" &&
     readProviderConfigString(value, "source") === "local";

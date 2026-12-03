@@ -22,5 +22,17 @@ module.exports = {
       filePath: "../../native/apple-speech/AppleSpeechEngine.swift",
       reasons: ["appleSpeech"],
     },
+    ...[
+      "Cargo.toml",
+      "Cargo.lock",
+      "src/lib.rs",
+      "src/bridge.rs",
+      "src/proxy.rs",
+      "src/streams.rs",
+    ].map((name) => ({
+      type: "file",
+      filePath: "../../native/cove-p2p/" + name,
+      reasons: ["Cove native tunnel"],
+    })),
   ],
 };

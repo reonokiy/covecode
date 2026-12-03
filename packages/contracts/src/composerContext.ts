@@ -182,9 +182,9 @@ export type PreviewAnnotationContextRecord = typeof PreviewAnnotationContextReco
 export const ReviewCommentContextRecord = Schema.Struct({
   ...recordBase,
   kind: Schema.Literal("review-comment"),
-  sectionId: TrimmedNonEmptyString.check(Schema.isMaxLength(255)),
+  sectionId: Schema.NonEmptyString.check(Schema.isMaxLength(255)),
   sectionTitle: ShortString,
-  filePath: TrimmedNonEmptyString.check(Schema.isMaxLength(2_048)),
+  filePath: Schema.NonEmptyString.check(Schema.isMaxLength(2_048)),
   startIndex: NonNegativeInt,
   endIndex: NonNegativeInt,
   rangeLabel: ShortString,
@@ -198,7 +198,7 @@ export type ReviewCommentContextRecord = typeof ReviewCommentContextRecord.Type;
 export const MentionContextRecord = Schema.Struct({
   ...recordBase,
   kind: Schema.Literal("mention"),
-  path: TrimmedNonEmptyString.check(Schema.isMaxLength(2_048)),
+  path: Schema.NonEmptyString.check(Schema.isMaxLength(2_048)),
 });
 export type MentionContextRecord = typeof MentionContextRecord.Type;
 
@@ -219,7 +219,7 @@ export const ThreadContextRecord = Schema.Struct({
 export type ThreadContextRecord = typeof ThreadContextRecord.Type;
 
 /**
- * One of the user's machines (a T3 Code environment), mentioned so the agent
+ * One of the user's machines (a Cove Code environment), mentioned so the agent
  * links it or works there. Only identity travels: the agent links it by id,
  * and the user's client supplies its addresses.
  */

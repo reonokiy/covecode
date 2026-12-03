@@ -1,4 +1,9 @@
 // @effect-diagnostics globalTimers:off globalFetch:off - This browser and WebView transport runs without an Effect runtime.
+import {
+  fetchEnvironment,
+  openEnvironmentSocket,
+  resolveBrowserDownloadUrl,
+} from "../environment/transport.ts";
 import { type DeviceHubAccess, withDeviceHubQuery } from "../device/hubAccess.ts";
 import {
   PREVIEW_STREAM_HOST_SETUP_CLOSE_CODE,
@@ -98,7 +103,8 @@ export type PreviewStreamInput =
   | { readonly type: "history"; readonly delta: -1 | 1 }
   | { readonly type: "reload"; readonly ignoreCache?: boolean }
   | { readonly type: "stopLoading" }
-  | { readonly type: "probe"; readonly x: number; readonly y: number };
+  | { readonly type: "probe"; readonly x: number; readonly y: number }
+  | { readonly type: "selectMenu"; readonly id: string; readonly index: number };
 
 export interface PreviewStreamDownload {
   readonly fileName: string;
@@ -134,7 +140,7 @@ export async function uploadPreviewStreamFiles(
 ): Promise<void> {
   const body = new FormData();
   for (const file of files) body.append("file", file, file.name ?? "file");
-  const response = await fetch(chooser.uploadUrl, {
+  const response = await fetchEnvironment(chooser.uploadUrl, {
     method: "POST",
     body,
     credentials: chooser.credentials ? "include" : "omit",
@@ -146,13 +152,36 @@ export const previewStreamDownloadUrl = (
   target: Pick<PreviewStreamTarget, "access" | "threadId" | "tabId">,
   id: string,
 ): string =>
-  withDeviceHubQuery(
-    `${target.access.httpBase}/download?${new URLSearchParams({
-      threadId: target.threadId,
-      tabId: target.tabId,
-      id,
-    }).toString()}`,
-    target.access,
+  resolveBrowserDownloadUrl(
+    withDeviceHubQuery(
+      `${target.access.httpBase}/download?${new URLSearchParams({
+        threadId: target.threadId,
+        tabId: target.tabId,
+        id,
+      }).toString()}`,
+      target.access,
+    ),
+  );
+
+/** A native select the controller pressed; answer with a `selectMenu` input. Box in page CSS px. */
+export interface PreviewStreamSelectMenu {
+  readonly id: string;
+  readonly options: ReadonlyArray<{ readonly label: string; readonly disabled: boolean }>;
+  readonly selectedIndex: number;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+const isSelectMenuOptions = (value: unknown): value is PreviewStreamSelectMenu["options"] =>
+  Array.isArray(value) &&
+  value.every(
+    (option) =>
+      typeof option === "object" &&
+      option !== null &&
+      typeof option.label === "string" &&
+      typeof option.disabled === "boolean",
   );
 
 export interface PreviewStreamProbe {
@@ -200,6 +229,8 @@ export interface PreviewStreamEvents {
   readonly onDownload?: (download: PreviewStreamDownload) => void;
   readonly onPopup?: (tabId: string) => void;
   readonly onFileChooser?: (chooser: PreviewStreamFileChooser | null) => void;
+  /** `null` when the page withdraws the menu or the connection that offered it ends. */
+  readonly onSelectMenu?: (menu: PreviewStreamSelectMenu | null) => void;
   readonly onConnectedChange: (connected: boolean) => void;
   /** The upgrade was refused; refresh access and start a new client. */
   readonly onUnauthorized: () => void;
@@ -231,6 +262,7 @@ export function createPreviewStreamClient(
   let failures = 0;
   let control: PreviewStreamControl | null = null;
   let fileChooser: string | null = null;
+  let selectMenu: string | null = null;
 
   // The server re-offers a picker still open, under a new id, when this viewer reattaches.
   const withdrawFileChooser = () => {
@@ -238,10 +270,16 @@ export function createPreviewStreamClient(
     fileChooser = null;
     events.onFileChooser?.(null);
   };
+  // A menu's answer only reaches the server session that offered it.
+  const withdrawSelectMenu = () => {
+    if (selectMenu === null) return;
+    selectMenu = null;
+    events.onSelectMenu?.(null);
+  };
 
   const connect = () => {
     if (stopped) return;
-    const ws = new WebSocket(url);
+    const ws = openEnvironmentSocket(url);
     ws.binaryType = "arraybuffer";
     socket = ws;
     let opened = false;
@@ -286,6 +324,8 @@ export function createPreviewStreamClient(
         phase,
         sequence,
         tabId,
+        options,
+        selectedIndex,
       } = message as Record<string, unknown>;
       if (
         type === "fileChooser" &&
@@ -300,6 +340,20 @@ export function createPreviewStreamClient(
           uploadUrl: previewStreamUploadUrl(target, id),
           credentials: target.access.credentials,
         });
+      } else if (
+        type === "selectMenu" &&
+        typeof id === "string" &&
+        isSelectMenuOptions(options) &&
+        typeof selectedIndex === "number" &&
+        typeof x === "number" &&
+        typeof y === "number" &&
+        typeof width === "number" &&
+        typeof height === "number"
+      ) {
+        selectMenu = id;
+        events.onSelectMenu?.({ id, options, selectedIndex, x, y, width, height });
+      } else if (type === "selectMenuClosed" && typeof id === "string") {
+        if (selectMenu === id) withdrawSelectMenu();
       } else if (type === "fileChooserClosed" && typeof id === "string") {
         if (fileChooser !== id) return;
         fileChooser = null;
@@ -362,6 +416,7 @@ export function createPreviewStreamClient(
       socket = null;
       control = null;
       withdrawFileChooser();
+      withdrawSelectMenu();
       if (opened) events.onConnectedChange(false);
       if (stopped) return;
       if (event.code === 4404) {
@@ -402,6 +457,7 @@ export function createPreviewStreamClient(
       socket = null;
       control = null;
       withdrawFileChooser();
+      withdrawSelectMenu();
       ws?.close();
     },
   };

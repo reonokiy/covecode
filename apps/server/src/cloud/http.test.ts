@@ -48,7 +48,7 @@ const proofRequest: RelayLinkProofRequest = {
   challenge: "test-challenge",
   relayIssuer: "https://relay.example.test",
   endpoint: {
-    providerKind: "cloudflare_tunnel",
+    providerKind: "libp2p_tunnel",
     httpBaseUrl: "https://environment.example.test",
     wsBaseUrl: "wss://environment.example.test",
   },
@@ -310,7 +310,7 @@ describe("link proof over a non-loopback transport", () => {
     Effect.gen(function* () {
       const { post } = yield* linkProofClient;
       const payload = { proof: "x".repeat(ServerHttp.API_MAX_BODY_BYTES) };
-      for (const path of ["/api/t3-connect/health", "/api/t3-connect/mint-credential"]) {
+      for (const path of ["/api/cove-connect/health", "/api/cove-connect/mint-credential"]) {
         expect((yield* post(path, payload)).status, path).toBe(413);
       }
     }),

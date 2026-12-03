@@ -1,4 +1,5 @@
-import { useAuth } from "@clerk/react";
+import { useCloudAuth } from "../cloud/oidcAuth";
+import { useCloudAuthPrompt } from "../cloud/useCloudAuthPrompt";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import { T } from "gt-react";
@@ -11,8 +12,6 @@ import { isElectron } from "../env";
 import { isLocalEnvironmentDisabled } from "../localEnvironment";
 import { useRelayEnvironmentDiscovery } from "../state/environments";
 import { InstallT3Commands } from "./InstallT3Commands";
-import { retryClerkLoad, useClerkLoadFailed } from "./clerk/clerkLoadFailure";
-import { useT3ConnectAuthPrompt } from "./clerk/useT3ConnectAuthPrompt";
 import { CloudEnvironmentConnectRows } from "./cloud/CloudEnvironmentConnectList";
 import { Button } from "./ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "./ui/empty";
@@ -22,6 +21,7 @@ import { WorkspacePageHeader } from "./WorkspacePageHeader";
 /** Home screen for the hosted app before any computer is added. */
 export function HostedEmptyState() {
   const cloudEnabled = hasCloudPublicConfig();
+  const { openAuthPrompt } = useCloudAuthPrompt();
   const localEnvironmentOff = isLocalEnvironmentDisabled();
 
   return (
@@ -46,7 +46,7 @@ export function HostedEmptyState() {
               ) : cloudEnabled ? (
                 <T>Your agents run on your computer.</T>
               ) : (
-                <T>Your agents run on your computer. Start T3 Code there first.</T>
+                <T>Your agents run on your computer. Start Cove Code there first.</T>
               )}
             </EmptyDescription>
           </EmptyHeader>
@@ -56,9 +56,16 @@ export function HostedEmptyState() {
                 <T>Open Environments</T>
               </Button>
             ) : (
-              <ol className="w-full space-y-4 text-left">
-                {cloudEnabled ? <T3ConnectSteps /> : <PairingSteps />}
-              </ol>
+              <>
+                <ol className="w-full space-y-4 text-left">
+                  {cloudEnabled ? <CoveConnectSteps /> : <PairingSteps />}
+                </ol>
+                {!cloudEnabled && (
+                  <Button variant="outline" onClick={openAuthPrompt}>
+                    <T>Sign in</T>
+                  </Button>
+                )}
+              </>
             )}
           </EmptyContent>
         </Empty>
@@ -67,10 +74,9 @@ export function HostedEmptyState() {
   );
 }
 
-function T3ConnectSteps() {
-  const { isLoaded, isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
-  const loadFailed = useClerkLoadFailed();
-  const { openAuthPrompt } = useT3ConnectAuthPrompt();
+function CoveConnectSteps() {
+  const { isLoaded, isSignedIn, loadFailed, retry: retryCloudAuth } = useCloudAuth();
+  const { openAuthPrompt } = useCloudAuthPrompt();
   // Adding the first computer unmounts this screen. Wait for all health checks
   // so every compatible registration is queued before that happens.
   const [autoAddedComputers] = useState(() => new Set<EnvironmentId>());
@@ -82,7 +88,7 @@ function T3ConnectSteps() {
     <>
       <SetupStep number={1}>
         {loadFailed ? (
-          <Button size="sm" onClick={retryClerkLoad}>
+          <Button size="sm" onClick={retryCloudAuth}>
             <T>Retry sign-in</T>
           </Button>
         ) : isSignedIn ? (
@@ -97,7 +103,7 @@ function T3ConnectSteps() {
         )}
       </SetupStep>
       <SetupStep number={2}>
-        <RunOnComputer command="t3 connect" />
+        <RunOnComputer command="cove connect" />
         {isSignedIn ? (
           <div className="mt-4 space-y-1.5">
             <CloudEnvironmentConnectRows
@@ -132,7 +138,7 @@ function PairingSteps() {
   return (
     <>
       <SetupStep number={1}>
-        <RunOnComputer command="t3 pair" />
+        <RunOnComputer command="cove pair" />
       </SetupStep>
       <SetupStep number={2}>
         <Button render={<Link to="/settings/connections" />} size="sm">

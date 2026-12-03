@@ -1,3 +1,5 @@
+import { previewPdfAssetUrl as resolvePreviewPdf } from "@t3tools/shared/preview";
+import { resolveTunnelResource, tunnelResourceUrl } from "../environment/tunnelUrl.ts";
 import {
   type AssetCreateUrlInput,
   type AssetCreateUrlResult,
@@ -57,9 +59,26 @@ function parseAssetCollectionKey(
   }
 }
 
-export function resolveAssetUrl(httpBaseUrl: string, relativeUrl: string): string | null {
+export const previewPdfAssetUrl = (source: string, base: string | null) =>
+  resolvePreviewPdf(source, base, resolveTunnelResource);
+
+export function resolveAssetUrl(
+  httpBaseUrl: string,
+  relativeUrl: string,
+  consumer: "client" | "environment" = "client",
+): string | null {
+  // A remote browser opens the signed path on the environment that minted it.
+  if (
+    consumer === "environment" &&
+    relativeUrl.startsWith("/api/assets/") &&
+    tunnelResourceUrl(httpBaseUrl)
+  )
+    return relativeUrl;
   try {
-    return new URL(relativeUrl, httpBaseUrl).toString();
+    return (
+      resolveTunnelResource(httpBaseUrl, relativeUrl) ??
+      new URL(relativeUrl, httpBaseUrl).toString()
+    );
   } catch {
     return null;
   }
@@ -285,7 +304,10 @@ export function createAssetEnvironmentAtoms<R, E>(
     const asset = yield* registry
       .run(local.environmentId, mint(local.environmentId, input))
       .pipe(Effect.catchCause((cause) => Effect.failCause(Cause.map(cause, () => error))));
-    return { ...asset, relativeUrl: new URL(asset.relativeUrl, local.httpBaseUrl).href };
+    return {
+      ...asset,
+      relativeUrl: resolveAssetUrl(local.httpBaseUrl, asset.relativeUrl) ?? asset.relativeUrl,
+    };
   });
   const createUrl = createEnvironmentQueryAtomFamily(runtime, {
     label: "environment-data:assets:create-url",

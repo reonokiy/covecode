@@ -98,6 +98,12 @@ vi.mock("expo-constants", () => ({
   },
 }));
 
+vi.mock("../cloud/publicConfig", () => ({
+  resolveCloudPublicConfig: () => ({
+    relay: { url: Constants.expoConfig?.extra?.relay?.url ?? null },
+  }),
+}));
+
 vi.mock("expo-widgets", () => ({
   addPushToStartTokenListener: vi.fn(() => ({ remove: vi.fn() })),
 }));
@@ -239,6 +245,7 @@ const layerPersistenceTest = Layer.merge(
         try: () => loadOrCreateAgentAwarenessDeviceId(),
         catch: storageFailure,
       }),
+      loadOrCreateAnalyticsDeviceId: Effect.succeed("analytics-device-1"),
       loadAgentAwarenessDeviceId: Effect.tryPromise({
         try: () => loadAgentAwarenessDeviceId(),
         catch: storageFailure,
@@ -1026,7 +1033,7 @@ describe("makeRelayDeviceRegistrationRequest", () => {
     });
 
     const aggregate: RelayAgentActivityAggregateState = {
-      title: "T3 Code",
+      title: "Cove Code",
       subtitle: "Agent work in progress",
       activeCount: 1,
       updatedAt: "2026-10-18T10:00:00.000Z",

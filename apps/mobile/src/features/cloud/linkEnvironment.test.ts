@@ -35,6 +35,10 @@ vi.mock("expo-constants", () => ({
   },
 }));
 
+vi.mock("./publicConfig", () => ({
+  resolveCloudPublicConfig: () => ({ relay: { url: "https://relay.example.test" } }),
+}));
+
 vi.mock("expo-device", () => ({
   deviceType: 1,
   DeviceType: {
@@ -90,6 +94,7 @@ function layerCloudClient() {
       MobileStorage.MobileStorage,
       MobileStorage.MobileStorage.of({
         loadOrCreateAgentAwarenessDeviceId: Effect.succeed("device-1"),
+        loadOrCreateAnalyticsDeviceId: Effect.succeed("analytics-device-1"),
         loadAgentAwarenessDeviceId: Effect.succeed("device-1"),
         loadAgentAwarenessRegistrationRecord: Effect.succeed(null),
         saveAgentAwarenessRegistrationRecord: () => Effect.void,
@@ -272,7 +277,7 @@ describe("mobile cloud link environment client", () => {
             ...validLinkResponse(),
             endpoint: {
               ...validLinkResponse().endpoint,
-              providerKind: "cloudflare_tunnel",
+              providerKind: "libp2p_tunnel",
             },
           }),
         );

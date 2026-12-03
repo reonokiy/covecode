@@ -85,6 +85,65 @@ it.layer(NodeServices.layer)("discoverClaudeSkills", (it) => {
     }),
   );
 
+  it.effect("loads only the skills a non-strict marketplace entry declares", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const tempDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-claude-skills-" });
+      const configDir = path.join(tempDir, "claude-home");
+      const marketplace = path.join(tempDir, "marketplace");
+      const marketplaceJson = JSON.stringify({
+        name: "shared-root",
+        plugins: [
+          { name: "collection-a", source: "./", strict: false, skills: ["./skills/skill-one"] },
+          { name: "collection-b", source: "./", strict: false, skills: ["./skills/skill-two"] },
+        ],
+      });
+      // `claude plugin install` copies the whole repository into each plugin's cache folder.
+      const installs = ["collection-a", "collection-b"].map((name) =>
+        path.join(configDir, "plugins", "cache", "shared-root", name, "abc123"),
+      );
+      for (const root of [marketplace, ...installs]) {
+        yield* writeSkill(path.join(root, "skills"), "skill-one", "# One");
+        yield* writeSkill(path.join(root, "skills"), "skill-two", "# Two");
+        yield* fs.makeDirectory(path.join(root, ".claude-plugin"), { recursive: true });
+        yield* fs.writeFileString(
+          path.join(root, ".claude-plugin", "marketplace.json"),
+          marketplaceJson,
+        );
+      }
+      yield* fs.writeFileString(
+        path.join(configDir, "plugins", "known_marketplaces.json"),
+        JSON.stringify({
+          "shared-root": {
+            source: { source: "directory", path: marketplace },
+            installLocation: marketplace,
+          },
+        }),
+      );
+      yield* fs.writeFileString(
+        path.join(configDir, "plugins", "installed_plugins.json"),
+        JSON.stringify({
+          version: 2,
+          plugins: {
+            "collection-a@shared-root": [{ scope: "user", installPath: installs[0] }],
+            "collection-b@shared-root": [{ scope: "user", installPath: installs[1] }],
+          },
+        }),
+      );
+      yield* fs.writeFileString(
+        path.join(configDir, "settings.json"),
+        '{"enabledPlugins":{"collection-a@shared-root":true,"collection-b@shared-root":true}}',
+      );
+
+      const skills = yield* discoverClaudeSkills({ homePath: configDir });
+      assert.deepEqual(
+        skills.map((skill) => skill.name),
+        ["collection-a:skill-one", "collection-b:skill-two"],
+      );
+    }),
+  );
+
   it.effect("merges plugin enablement and selects installs in native registry order", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -486,7 +545,7 @@ it.layer(NodeServices.layer)("discoverClaudeSkills", (it) => {
         ["pstack-copy", "pstack", "copied"],
         ["tools", "tools", "synced-tool"],
         ["a_b", undefined, "renamed"],
-        ["PSTACK", "PSTACK", "shouted"],
+        ["PSTACK~g1", "PSTACK", "shouted"],
       ] as const) {
         yield* writeSkill(path.join(bucket, directory, "skills"), skill, "# Synced");
         if (prefix === undefined) continue;
@@ -500,7 +559,14 @@ it.layer(NodeServices.layer)("discoverClaudeSkills", (it) => {
         path.join(bucket, "manifest.json"),
         JSON.stringify({
           plugins: ["pstack", "pstack-copy", "tools", "a:b. ", "PSTACK", "no-id"].map(
-            (name, index) => (name === "no-id" ? { name } : { pluginId: `plugin_0${index}`, name }),
+            (name, index) =>
+              name === "no-id"
+                ? { name }
+                : {
+                    pluginId: `plugin_0${index}`,
+                    name,
+                    ...(name === "PSTACK" ? { generation: 1 } : {}),
+                  },
           ),
         }),
       );

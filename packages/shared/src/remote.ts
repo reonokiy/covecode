@@ -1,3 +1,4 @@
+import type { LanPeer } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 
 import { parseUrl } from "./url.ts";
@@ -6,7 +7,7 @@ const PAIRING_TOKEN_PARAM = "token";
 const HOSTED_PAIRING_HOST_PARAM = "host";
 const HOSTED_PAIRING_LABEL_PARAM = "label";
 const PAIRING_APP_LINK_PARAM = "pairingUrl";
-const APP_LINK_PROTOCOL = /^t3code(?:-[a-z]+)?:$/;
+const APP_LINK_PROTOCOL = /^covecode(?:-[a-z]+)?:$/;
 const SUPPORTED_REMOTE_BACKEND_PROTOCOLS = new Set(["http:", "https:", "ws:", "wss:"]);
 
 export const readHashParams = (url: URL): URLSearchParams =>
@@ -134,6 +135,7 @@ const toWsBaseUrl = (url: URL): string => {
 };
 
 export interface ResolvedRemotePairingTarget {
+  readonly lanPeer?: LanPeer;
   readonly credential: string;
   readonly httpBaseUrl: string;
   readonly wsBaseUrl: string;
@@ -166,10 +168,22 @@ export const stripPairingTokenFromUrl = (url: URL): URL => {
   return next;
 };
 
-export const setPairingTokenOnUrl = (url: URL, credential: string): URL => {
+export const setPairingTokenOnUrl = (
+  url: URL,
+  credential: string,
+  lanPeer?: LanPeer | null,
+): URL => {
   const next = new URL(url.toString());
   next.searchParams.delete(PAIRING_TOKEN_PARAM);
-  next.hash = new URLSearchParams([[PAIRING_TOKEN_PARAM, credential]]).toString();
+  const fragment = new URLSearchParams([[PAIRING_TOKEN_PARAM, credential]]);
+  if (lanPeer) {
+    fragment.set("peer", lanPeer.peerId);
+    const matching = lanPeer.direct.filter((addr) => addr.startsWith(`/ip4/${url.hostname}/`));
+    for (const address of (matching.length ? matching : lanPeer.direct).slice(0, 4)) {
+      fragment.append("addr", address);
+    }
+  }
+  next.hash = fragment.toString();
   return next;
 };
 
@@ -189,11 +203,11 @@ export const readHostedPairingRequest = (url: URL): HostedPairingRequest | null 
   };
 };
 
-/** Wraps a pairing URL in the `t3code://pair` link that desktop opens and mobile scans. */
+/** Wraps a pairing URL in the `covecode://pair` link that desktop opens and mobile scans. */
 export const buildPairingAppLink = (pairingUrl: string): string =>
-  `t3code://pair?${new URLSearchParams([[PAIRING_APP_LINK_PARAM, pairingUrl]])}`;
+  `covecode://pair?${new URLSearchParams([[PAIRING_APP_LINK_PARAM, pairingUrl]])}`;
 
-/** Reads the pairing URL from a `t3code://pair` link on any app channel scheme. */
+/** Reads the pairing URL from a `covecode://pair` link on any app channel scheme. */
 export const readPairingAppLink = (value: string): string | null => {
   const url = parseUrl(value);
   if (!url) return null;
@@ -201,6 +215,30 @@ export const readPairingAppLink = (value: string): string | null => {
   if (url.pathname !== "" && url.pathname !== "/") return null;
   return url.searchParams.get(PAIRING_APP_LINK_PARAM)?.trim() || null;
 };
+
+const lanMultiaddr =
+  /^\/ip4\/\d{1,3}(?:\.\d{1,3}){3}\/(?:tcp\/\d{1,5}(?:\/ws)?|udp\/\d{1,5}\/webrtc-direct\/certhash\/[a-zA-Z0-9_-]+)\/p2p\/[1-9A-HJ-NP-Za-km-z]+$/u;
+
+function pairingLanPeer(url: URL): LanPeer | undefined {
+  const fragment = readHashParams(url);
+  const pins = fragment.getAll("peer");
+  const direct = fragment.getAll("addr");
+  if (pins.length === 0 && direct.length === 0) return undefined;
+  const peerId = pins[0];
+  if (
+    pins.length !== 1 ||
+    !peerId ||
+    !/^12D3KooW[1-9A-HJ-NP-Za-km-z]{44}$/u.test(peerId) ||
+    direct.length > 16 ||
+    direct.some(
+      (address) =>
+        address.length > 256 || !lanMultiaddr.test(address) || !address.endsWith("/p2p/" + peerId),
+    )
+  ) {
+    throw new RemotePairingUrlInvalidError({});
+  }
+  return { peerId, direct };
+}
 
 export const resolveRemotePairingTarget = (input: {
   readonly pairingUrl?: string;
@@ -220,6 +258,8 @@ export const resolveRemotePairingTarget = (input: {
         protocol: url.protocol,
       });
     }
+    const lanPeer = pairingLanPeer(url);
+    const pin = lanPeer ? { lanPeer } : {};
     const hostedPairingRequest = readHostedPairingRequest(url);
     if (hostedPairingRequest) {
       const hostedBackendUrl = normalizeRemoteBaseUrl(
@@ -227,6 +267,7 @@ export const resolveRemotePairingTarget = (input: {
         "hosted-pairing-host",
       );
       return {
+        ...pin,
         credential: hostedPairingRequest.token,
         httpBaseUrl: toHttpBaseUrl(hostedBackendUrl),
         wsBaseUrl: toWsBaseUrl(hostedBackendUrl),
@@ -238,6 +279,7 @@ export const resolveRemotePairingTarget = (input: {
       throw new RemotePairingTokenMissingError({ host: url.host });
     }
     return {
+      ...pin,
       credential,
       httpBaseUrl: toHttpBaseUrl(url),
       wsBaseUrl: toWsBaseUrl(url),

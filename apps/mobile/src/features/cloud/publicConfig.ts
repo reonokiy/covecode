@@ -1,28 +1,35 @@
 import Constants from "expo-constants";
-import { relayClerkTokenOptions } from "@t3tools/shared/relayAuth";
 import { normalizeSecureRelayUrl } from "@t3tools/shared/relayUrl";
-import * as Schema from "effect/Schema";
 
-export class CloudPublicConfigMissingError extends Schema.TaggedError<CloudPublicConfigMissingError>()(
-  "CloudPublicConfigMissingError",
-  {
-    key: Schema.Literal("T3CODE_CLERK_JWT_TEMPLATE"),
-  },
-) {
-  override get message(): string {
-    return `${this.key} is not configured.`;
-  }
+const selectionKey = "cove.control-plane";
+let selectedOrigin: string | null = null;
+let loaded: Promise<void> | undefined;
+
+export function loadControlPlaneSelection(): Promise<void> {
+  loaded ??= (async () => {
+    const { whenProtectedDataAvailable } = await import("../../lib/protectedData");
+    await whenProtectedDataAvailable();
+    const storage = await import("expo-secure-store");
+    const stored = await storage.getItemAsync(selectionKey);
+    selectedOrigin = normalizeSecureRelayUrl(stored ?? "") ?? bundledControlPlane();
+  })().catch(() => {
+    // Local connections still work when startup storage is unavailable.
+    selectedOrigin = null;
+  });
+  return loaded;
+}
+
+export async function rememberControlPlane(origin: string) {
+  const storage = await import("expo-secure-store");
+  await storage.setItemAsync(selectionKey, origin);
 }
 
 export interface CloudPublicConfig {
-  readonly clerk: {
-    readonly publishableKey: string | null;
-    readonly jwtTemplate: string | null;
-  };
   readonly relay: {
     readonly url: string | null;
   };
   readonly observability: {
+    readonly telemetryEnabled: boolean;
     readonly tracesUrl: string | null;
     readonly tracesDataset: string | null;
     readonly tracesToken: string | null;
@@ -56,16 +63,18 @@ function normalizeSecureUrl(value: unknown): string | null {
   }
 }
 
-export function resolveCloudPublicConfig(extra: ExpoExtra = Constants.expoConfig?.extra) {
+function bundledControlPlane(extra: ExpoExtra = Constants.expoConfig?.extra) {
+  return normalizeSecureRelayUrl(trimNonEmpty(extra?.relay?.url) ?? "");
+}
+
+export function resolveCloudPublicConfig(overrides?: ExpoExtra) {
+  const extra = overrides ?? Constants.expoConfig?.extra;
   return {
-    clerk: {
-      publishableKey: trimNonEmpty(extra?.clerk?.publishableKey),
-      jwtTemplate: trimNonEmpty(extra?.clerk?.jwtTemplate),
-    },
     relay: {
-      url: normalizeSecureRelayUrl(trimNonEmpty(extra?.relay?.url) ?? ""),
+      url: overrides ? bundledControlPlane(overrides) : selectedOrigin,
     },
     observability: {
+      telemetryEnabled: extra?.observability?.telemetryEnabled === true,
       tracesUrl: normalizeSecureUrl(extra?.observability?.tracesUrl),
       tracesDataset: trimNonEmpty(extra?.observability?.tracesDataset),
       tracesToken: trimNonEmpty(extra?.observability?.tracesToken),
@@ -73,9 +82,17 @@ export function resolveCloudPublicConfig(extra: ExpoExtra = Constants.expoConfig
   } satisfies CloudPublicConfig;
 }
 
+// Drafts from existing installations already belong to the bundled CP.
+export function cloudDraftOwner(accountId: string) {
+  const current = resolveCloudPublicConfig().relay.url;
+  return !current || current === bundledControlPlane()
+    ? accountId
+    : JSON.stringify([current, accountId]);
+}
+
 export function hasCloudPublicConfig(): boolean {
   const config = resolveCloudPublicConfig();
-  return Boolean(config.clerk.publishableKey && config.clerk.jwtTemplate && config.relay.url);
+  return config.relay.url !== null;
 }
 
 type Configured<T> = {
@@ -90,16 +107,9 @@ export function hasTracingPublicConfig(
   config: CloudPublicConfig = resolveCloudPublicConfig(),
 ): config is TracingPublicConfig {
   return Boolean(
+    config.observability.telemetryEnabled &&
     config.observability.tracesUrl &&
     config.observability.tracesDataset &&
     config.observability.tracesToken,
   );
-}
-
-export function resolveRelayClerkTokenOptions() {
-  const { jwtTemplate } = resolveCloudPublicConfig().clerk;
-  if (!jwtTemplate) {
-    throw new CloudPublicConfigMissingError({ key: "T3CODE_CLERK_JWT_TEMPLATE" });
-  }
-  return relayClerkTokenOptions(jwtTemplate);
 }

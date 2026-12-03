@@ -16,6 +16,7 @@ import * as Ref from "effect/Ref";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as ManagedRelay from "../relay/managedRelay.ts";
+import { createEnvironmentTunnels } from "../relay/environmentTunnel.ts";
 import * as RpcHttp from "../rpc/http.ts";
 import * as ClientCapabilities from "../platform/capabilities.ts";
 import * as RemoteEnvironmentAuthorization from "./service.ts";
@@ -27,7 +28,7 @@ import {
   DpopConnectionCredential,
 } from "../connection/catalog.ts";
 import * as ConnectionCredentialStore from "../connection/credentialStore.ts";
-import { BearerConnectionTarget } from "../connection/model.ts";
+import { BearerConnectionTarget, ConnectionBlockedError } from "../connection/model.ts";
 import * as ConnectionProfileStore from "../connection/profileStore.ts";
 import * as ConnectionResolver from "../connection/resolver.ts";
 
@@ -35,7 +36,9 @@ const ENVIRONMENT_ID = EnvironmentId.make("environment-1");
 const ENDPOINT = {
   httpBaseUrl: "https://environment.example.test",
   wsBaseUrl: "wss://environment.example.test",
-  providerKind: "cloudflare_tunnel" as const,
+  providerKind: "libp2p_tunnel" as const,
+  libp2pPeerId: "pinned",
+  libp2pRelayMultiaddrs: ["relay"],
 };
 const DESCRIPTOR = {
   environmentId: ENVIRONMENT_ID,
@@ -106,9 +109,11 @@ const persistedToken = (
     readonly accessToken?: string;
     readonly expiresAtEpochMs?: number;
     readonly dpopThumbprint?: string;
+    readonly controlPlaneUrl?: string;
   } = {},
 ) =>
   new TokenStore.RemoteDpopAccessToken({
+    controlPlaneUrl: input.controlPlaneUrl ?? "https://relay.example.test",
     environmentId: input.environmentId ?? ENVIRONMENT_ID,
     accountId: "account-1",
     label: DESCRIPTOR.label,
@@ -124,6 +129,7 @@ const makeHarness = Effect.fn("TestRemoteAuthorization.makeHarness")(function* (
   /** Answers every descriptor read, so one that runs beside a ticket does not shift `responses`. */
   readonly descriptor?: object;
   readonly bootstrap?: RelayEnvironmentConnectResponse;
+  readonly tunnels?: ManagedRelay.ManagedRelayClient["Service"]["tunnels"];
   readonly beforeBootstrap?: Effect.Effect<void, ManagedRelay.ManagedRelayClientError>;
   readonly beforePut?: Effect.Effect<void>;
   readonly clerkToken?: ClientCapabilities.CloudSession["Service"]["clerkToken"];
@@ -186,6 +192,13 @@ const makeHarness = Effect.fn("TestRemoteAuthorization.makeHarness")(function* (
   });
   const unexpected = () => Effect.die("Unexpected relay request");
   const relay = ManagedRelay.ManagedRelayClient.of({
+    tunnels: input.tunnels ?? {
+      prepare: async (_, endpoint) => ({
+        httpBaseUrl: endpoint.httpBaseUrl,
+        wsBaseUrl: endpoint.wsBaseUrl,
+      }),
+      clear: () => {},
+    },
     relayUrl: "https://relay.example.test",
     listEnvironments: unexpected,
     listDevices: unexpected,
@@ -228,7 +241,7 @@ const makeHarness = Effect.fn("TestRemoteAuthorization.makeHarness")(function* (
           ClientCapabilities.ClientPresentation,
           ClientCapabilities.ClientPresentation.of({
             metadata: {
-              label: "T3 Code Test",
+              label: "Cove Code Test",
               deviceType: "mobile",
               os: "test",
             },
@@ -610,9 +623,107 @@ describe("RemoteEnvironmentAuthorization", () => {
     }),
   );
 
+  it.effect(
+    "opens the verified tunnel before credential exchange and rejects non-encrypted endpoints",
+    () =>
+      Effect.gen(function* () {
+        const endpoint = {
+          ...ENDPOINT,
+          providerKind: "libp2p_tunnel" as const,
+          libp2pPeerId: "pinned",
+          libp2pRelayMultiaddrs: ["relay"],
+        };
+        const route = {
+          httpBaseUrl: "https://verified.invalid/",
+          wsBaseUrl: "wss://verified.invalid/ws",
+        };
+        let addresses: readonly string[] = [];
+        const tunnels = createEnvironmentTunnels({
+          verifyPeer: async (_, peerId) => {
+            expect(peerId).toBe(endpoint.libp2pPeerId);
+          },
+          open: async ({ relays }) => {
+            expect(relays).toEqual(["relay"]);
+            return {
+              ...route,
+              close: () => {},
+              updateAddresses: (input) => {
+                addresses = input.relays;
+              },
+            };
+          },
+        });
+        const harness = yield* makeHarness({
+          initialToken: persistedToken({ expiresAtEpochMs: 0 }),
+          bootstrap: { ...BOOTSTRAP, endpoint },
+          tunnels,
+          descriptor: DESCRIPTOR,
+          responses: [
+            accessToken("private-access"),
+            websocketTicket("private-ticket"),
+            websocketTicket("cached-ticket"),
+          ],
+        });
+        yield* Effect.gen(function* () {
+          const remote = yield* RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization;
+          for (const ticket of ["private-ticket", "cached-ticket"]) {
+            if (ticket === "cached-ticket") {
+              tunnels.observeEndpoints([
+                {
+                  environmentId: ENVIRONMENT_ID,
+                  endpoint: { ...endpoint, libp2pRelayMultiaddrs: ["new-relay"] },
+                },
+              ]);
+            }
+            const connection = yield* remote.authorizeDpop({
+              expectedEnvironmentId: ENVIRONMENT_ID,
+            });
+            expect(connection.socketUrl).toContain(route.wsBaseUrl + "?wsTicket=" + ticket);
+          }
+        }).pipe(Effect.provide(harness.layer));
+        expect(addresses).toEqual(["new-relay"]);
+        expect(yield* Ref.get(harness.bootstrapCalls)).toBe(1);
+        expect(
+          harness.fetch.calls.every(([url]) => String(url).startsWith(route.httpBaseUrl)),
+        ).toBe(true);
+        expect((yield* Ref.get(harness.tokens)).get(ENVIRONMENT_ID)?.endpoint).toEqual(endpoint);
+        const unavailable = new ConnectionBlockedError({
+          reason: "unsupported",
+          hop: "device",
+          detail: "Open the app over HTTPS or use a native client.",
+        });
+        const blockedHarness = yield* makeHarness({
+          initialToken: persistedToken(),
+          responses: [],
+          bootstrap: { ...BOOTSTRAP, endpoint },
+          tunnels: {
+            prepare: () => Promise.reject(unavailable),
+            clear: () => {},
+          },
+        });
+        const blocked = yield* Effect.gen(function* () {
+          const remote = yield* RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization;
+          return yield* remote.authorizeDpop({ expectedEnvironmentId: ENVIRONMENT_ID });
+        }).pipe(Effect.provide(blockedHarness.layer), Effect.flip);
+        expect(blocked).toBe(unavailable);
+        expect(blockedHarness.fetch.calls).toHaveLength(0);
+        const manualHarness = yield* makeHarness({
+          responses: [],
+          bootstrap: { ...BOOTSTRAP, endpoint: { ...ENDPOINT, providerKind: "manual" } },
+        });
+        const manual = yield* Effect.gen(function* () {
+          const remote = yield* RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization;
+          return yield* remote.authorizeDpop({ expectedEnvironmentId: ENVIRONMENT_ID });
+        }).pipe(Effect.provide(manualHarness.layer), Effect.flip);
+        expect(manual).toMatchObject({ _tag: "ConnectionBlockedError", reason: "configuration" });
+        expect(manualHarness.fetch.calls).toHaveLength(0);
+      }),
+  );
+
   it.effect("reuses a same-account persisted environment token without contacting the relay", () =>
     Effect.gen(function* () {
       const cached = new TokenStore.RemoteDpopAccessToken({
+        controlPlaneUrl: "https://relay.example.test",
         environmentId: ENVIRONMENT_ID,
         accountId: "account-1",
         label: DESCRIPTOR.label,
@@ -646,78 +757,10 @@ describe("RemoteEnvironmentAuthorization", () => {
     }),
   );
 
-  it.effect("uses the T3 Connect token on a learned direct address without the relay", () =>
-    Effect.gen(function* () {
-      const cached = new TokenStore.RemoteDpopAccessToken({
-        environmentId: ENVIRONMENT_ID,
-        accountId: "account-1",
-        label: DESCRIPTOR.label,
-        endpoint: ENDPOINT,
-        accessToken: "cached-access-token",
-        expiresAtEpochMs: Number.MAX_SAFE_INTEGER,
-        dpopThumbprint: "thumbprint-1",
-      });
-      const harness = yield* makeHarness({
-        initialToken: cached,
-        responses: [Response.json(DESCRIPTOR), websocketTicket("lan-ticket")],
-      });
-
-      const authorized = yield* Effect.gen(function* () {
-        const remote = yield* RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization;
-        return yield* remote.authorizeDpop({
-          expectedEnvironmentId: ENVIRONMENT_ID,
-          directEndpoint: {
-            httpBaseUrl: "http://192.168.1.10:3773/",
-            wsBaseUrl: "ws://192.168.1.10:3773/",
-          },
-        });
-      }).pipe(Effect.provide(harness.layer));
-
-      expect(authorized.httpBaseUrl).toBe("http://192.168.1.10:3773/");
-      expect(authorized.socketUrl).toMatch(/^ws:\/\/192\.168\.1\.10:3773\/ws\?/);
-      expect(yield* Ref.get(harness.bootstrapCalls)).toBe(0);
-      expect(harness.fetch.calls.map(([url]) => String(url))).toEqual([
-        "http://192.168.1.10:3773/.well-known/t3/environment",
-        "http://192.168.1.10:3773/api/auth/websocket-ticket/rpc",
-      ]);
-    }),
-  );
-
-  it.effect("sends no token to a direct address that answers as another machine", () =>
-    Effect.gen(function* () {
-      const harness = yield* makeHarness({
-        initialToken: persistedToken({ accessToken: "cached-access-token" }),
-        responses: [
-          Response.json({ ...DESCRIPTOR, environmentId: EnvironmentId.make("someone-else") }),
-        ],
-      });
-
-      const error = yield* Effect.gen(function* () {
-        const remote = yield* RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization;
-        return yield* remote
-          .authorizeDpop({
-            expectedEnvironmentId: ENVIRONMENT_ID,
-            directEndpoint: {
-              httpBaseUrl: "http://192.168.1.10:3773/",
-              wsBaseUrl: "ws://192.168.1.10:3773/",
-            },
-          })
-          .pipe(Effect.flip);
-      }).pipe(Effect.provide(harness.layer));
-
-      expect(error).toMatchObject({ _tag: "ConnectionBlockedError", reason: "configuration" });
-      expect(harness.fetch.calls.map(([url]) => String(url))).toEqual([
-        "http://192.168.1.10:3773/.well-known/t3/environment",
-      ]);
-      expect((yield* Ref.get(harness.tokens)).get(ENVIRONMENT_ID)?.accessToken).toBe(
-        "cached-access-token",
-      );
-    }),
-  );
-
   it.effect("refreshes and persists an expired environment token", () =>
     Effect.gen(function* () {
       const expired = new TokenStore.RemoteDpopAccessToken({
+        controlPlaneUrl: "https://relay.example.test",
         environmentId: ENVIRONMENT_ID,
         accountId: "account-1",
         label: DESCRIPTOR.label,
@@ -824,7 +867,7 @@ describe("RemoteEnvironmentAuthorization", () => {
         for (const [, init] of exchanges) {
           expect(Object.fromEntries(tokenFields(init))).toMatchObject({
             subject_token: BOOTSTRAP.credential,
-            client_label: "T3 Code Test",
+            client_label: "Cove Code Test",
             client_device_type: "mobile",
             client_os: "test",
           });
@@ -931,6 +974,7 @@ describe("RemoteEnvironmentAuthorization", () => {
   it.effect("evicts an auth-invalid cached token and obtains a fresh bootstrap", () =>
     Effect.gen(function* () {
       const cached = new TokenStore.RemoteDpopAccessToken({
+        controlPlaneUrl: "https://relay.example.test",
         environmentId: ENVIRONMENT_ID,
         accountId: "account-1",
         label: DESCRIPTOR.label,
@@ -971,6 +1015,7 @@ describe("RemoteEnvironmentAuthorization", () => {
   it.effect("refreshes a cached endpoint after its first transient failure", () =>
     Effect.gen(function* () {
       const cached = new TokenStore.RemoteDpopAccessToken({
+        controlPlaneUrl: "https://relay.example.test",
         environmentId: ENVIRONMENT_ID,
         accountId: "account-1",
         label: DESCRIPTOR.label,
@@ -1272,6 +1317,7 @@ describe("RemoteEnvironmentAuthorization", () => {
   it.effect("renews a legacy unowned token once and reuses its account-bound replacement", () =>
     Effect.gen(function* () {
       const legacy = new TokenStore.RemoteDpopAccessToken({
+        controlPlaneUrl: "https://relay.example.test",
         environmentId: ENVIRONMENT_ID,
         label: DESCRIPTOR.label,
         endpoint: ENDPOINT,
@@ -1312,6 +1358,27 @@ describe("RemoteEnvironmentAuthorization", () => {
       }).pipe(Effect.provide(harness.layer));
       expect(yield* Ref.get(harness.bootstrapCalls)).toBe(1);
     }),
+  );
+
+  it.effect(
+    "mints a fresh environment credential after switching control panels with the same account and key",
+    () =>
+      Effect.gen(function* () {
+        const harness = yield* makeHarness({
+          initialToken: persistedToken({ controlPlaneUrl: "https://previous.test" }),
+          responses: [Response.json(DESCRIPTOR), accessToken("selected-panel-token")],
+        });
+        const auth = yield* RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization.pipe(
+          Effect.flatMap((remote) =>
+            remote.authorizeDpopHttp({ expectedEnvironmentId: ENVIRONMENT_ID }),
+          ),
+          Effect.provide(harness.layer),
+        );
+        expect(auth.httpAuthorization.accessToken).toBe("selected-panel-token");
+        expect((yield* Ref.get(harness.tokens)).get(ENVIRONMENT_ID)?.controlPlaneUrl).toBe(
+          "https://relay.example.test",
+        );
+      }),
   );
 
   it.effect("renews a cached credential bound to a different signing key", () =>

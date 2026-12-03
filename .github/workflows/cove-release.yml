@@ -1,0 +1,231 @@
+name: Release Cove Code
+
+on:
+  push:
+    tags: ["v[0-9]*.[0-9]*.[0-9]*"]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: cove-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  bundle:
+    if: github.repository == 'reonokiy/covecode'
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      channel: ${{ steps.version.outputs.channel }}
+      dependency_verification_uploaded: ${{ steps.dependency_verification.outputs.artifact-id != '' }}
+    steps:
+      # The vendored gitlinks have no .gitmodules entries for checkout's auth cleanup.
+      - name: Checkout release and branch history
+        run: |
+          git init .
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags --filter=blob:none origin "$GITHUB_SHA" refs/heads/covecode:refs/remotes/origin/covecode
+          git sparse-checkout set --no-cone '/*' '!/.repos/'
+          git checkout --detach "$GITHUB_SHA"
+      - id: version
+        name: Verify release tag and select channel
+        run: |
+          number='(0|[1-9][0-9]*)'
+          version="v${number}[.]${number}[.]${number}"
+          if [[ "$GITHUB_REF_NAME" =~ ^${version}$ ]]; then
+            channel=stable
+          elif [[ "$GITHUB_REF_NAME" =~ ^${version}-nightly[.][0-9]{8}[.]${number}$ ]]; then
+            channel=nightly
+          else
+            echo "::error::Expected vX.Y.Z or vX.Y.Z-nightly.YYYYMMDD.N"
+            exit 1
+          fi
+          git merge-base --is-ancestor HEAD origin/covecode
+          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/setup-ci-deps
+      - name: Upload dependency verification
+        id: dependency_verification
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: release-dependency-verification
+          path: ${{ runner.temp }}/pnpm-metadata/lockfile-verified.jsonl
+          if-no-files-found: ignore
+          retention-days: 1
+      - run: node scripts/update-release-package-versions.ts "${GITHUB_REF_NAME#v}"
+      - run: vp run build:desktop:bundle
+      # Upload only the expected hidden file, without opting all build outputs into hidden uploads.
+      - name: Stage web asset manifest
+        shell: bash
+        run: |
+          manifest=apps/server/dist/client/.vite/manifest.json
+          if [[ -f "$manifest" ]]; then
+            cp "$manifest" apps/server/dist/client/vite-manifest.release.json
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: js-bundle
+          path: |
+            apps/server/dist
+            apps/desktop/dist-electron
+          if-no-files-found: error
+
+  desktop:
+    needs: bundle
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {
+              label: Linux x64,
+              runner: ubuntu-24.04,
+              platform: linux,
+              target: AppImage,
+              arch: x64,
+              rust: x86_64-unknown-linux-gnu,
+              resource: linux-x64,
+            }
+          - {
+              label: Linux arm64,
+              runner: ubuntu-24.04-arm,
+              platform: linux,
+              target: AppImage,
+              arch: arm64,
+              rust: aarch64-unknown-linux-gnu,
+              resource: linux-arm64,
+            }
+          - {
+              label: macOS arm64,
+              runner: macos-26,
+              platform: mac,
+              target: dmg,
+              arch: arm64,
+              rust: aarch64-apple-darwin,
+              resource: darwin-arm64,
+            }
+          - {
+              label: macOS x64,
+              runner: macos-26-intel,
+              platform: mac,
+              target: dmg,
+              arch: x64,
+              rust: x86_64-apple-darwin,
+              resource: darwin-x64,
+            }
+          - {
+              label: Windows x64,
+              runner: ubuntu-24.04,
+              platform: win,
+              target: nsis,
+              arch: x64,
+              rust: x86_64-pc-windows-msvc,
+              resource: win32-x64,
+              verify: windows-2025,
+            }
+          - {
+              label: Windows arm64,
+              runner: ubuntu-24.04,
+              platform: win,
+              target: nsis,
+              arch: arm64,
+              rust: aarch64-pc-windows-msvc,
+              resource: win32-arm64,
+              verify: windows-11-arm,
+            }
+    uses: ./.github/workflows/release-desktop.yml
+    secrets: inherit
+    with:
+      label: ${{ matrix.label }}
+      runner: ${{ matrix.runner }}
+      platform: ${{ matrix.platform }}
+      target: ${{ matrix.target }}
+      arch: ${{ matrix.arch }}
+      rust_target: ${{ matrix.rust }}
+      resource_key: ${{ matrix.resource }}
+      verify_runner: ${{ matrix.verify || '' }}
+      cli_archive: ${{ matrix.resource != 'darwin-x64' }}
+      launch_check: ${{ matrix.platform == 'mac' }}
+      version: ${{ needs.bundle.outputs.version }}
+      ref: ${{ github.sha }}
+      release_channel: ${{ needs.bundle.outputs.channel }}
+      download_dependency_verification: ${{ needs.bundle.outputs.dependency_verification_uploaded == 'true' }}
+      relay_client_tracing: false
+      relay_url: ""
+      clerk_publishable_key: ""
+      clerk_jwt_template: ""
+      clerk_cli_oauth_client_id: ""
+
+  control_panel:
+    needs: desktop
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/deploy-cove-cp.yml
+    with:
+      publish: true
+
+  web:
+    needs: [bundle, desktop]
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/deploy-cove-web.yml
+    with:
+      version: ${{ needs.bundle.outputs.version }}
+
+  publish:
+    needs: [bundle, control_panel, web]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        run: |
+          git init .
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags --depth=1 --filter=blob:none origin "$GITHUB_SHA"
+          git sparse-checkout set --no-cone '/*' '!/.repos/'
+          git checkout --detach FETCH_HEAD
+      - uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=@t3tools/scripts...
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: desktop-*
+          path: release-assets
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: cli-*
+          path: release-assets
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: web
+          path: release-assets
+      - name: Prepare downloads
+        run: |
+          node scripts/merge-release-update-manifests.ts release-assets
+          cd release-assets
+          rm -f builder-debug.yml
+          sha256sum cove-*.tar.gz cove-*.zip > SHA256SUMS
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ needs.bundle.outputs.channel }}
+        run: |
+          flags=()
+          title="Cove Code"
+          if [[ "$CHANNEL" == nightly ]]; then
+            flags=(--prerelease --latest=false)
+            title="Cove Code Nightly"
+          fi
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "$title ${GITHUB_REF_NAME#v}" --generate-notes "${flags[@]}"
+          fi
+          [[ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" == true ]]
+          gh release upload "$GITHUB_REF_NAME" release-assets/* --clobber
+          gh release edit "$GITHUB_REF_NAME" --draft=false "${flags[@]}"

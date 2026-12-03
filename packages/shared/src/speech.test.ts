@@ -7,7 +7,17 @@ import {
   decodeSpeechPcmRequest,
   encodeSpeechPcmRequest,
   resolveSpeechVocabulary,
+  speechModelDownloadPercent,
 } from "./speech.ts";
+
+describe("speechModelDownloadPercent", () => {
+  it.each([
+    { downloaded: 995, percent: 99 },
+    { downloaded: 1_000, percent: 99 },
+  ])("reads $downloaded of 1000 bytes as $percent", ({ downloaded, percent }) => {
+    expect(speechModelDownloadPercent(downloaded, 1_000)).toBe(percent);
+  });
+});
 
 describe("speech PCM request framing", () => {
   it("round-trips options and unaligned PCM without changing audio bytes", () => {
@@ -61,9 +71,9 @@ describe("resolveSpeechVocabulary", () => {
     const resolved = resolveSpeechVocabulary({
       personal,
       project: [{ term: "effect", aliases: ["a fact"] }],
-      hints: ["  T3   Code ", "word1", "", "x".repeat(51), "t3 code"],
+      hints: ["  Cove   Code ", "word1", "", "x".repeat(51), "cove code"],
     });
-    expect(resolved.speechHints).toEqual(["T3 Code"]);
+    expect(resolved.speechHints).toEqual(["Cove Code"]);
     expect(resolved.speechCustomWords).toHaveLength(100);
     expect(resolved.speechCustomWords.slice(0, 2)).toEqual([
       { term: "effect", aliases: ["a fact"] },

@@ -1,24 +1,26 @@
-import {
-  clerkFrontendApiHostnameFromPublishableKey,
-  relayClerkTokenOptions,
-} from "@t3tools/shared/relayAuth";
 import { normalizeSecureRelayUrl } from "@t3tools/shared/relayUrl";
-import * as Schema from "effect/Schema";
 
-export class CloudPublicConfigMissingError extends Schema.TaggedError<CloudPublicConfigMissingError>()(
-  "CloudPublicConfigMissingError",
-  {
-    key: Schema.Literal("T3CODE_CLERK_JWT_TEMPLATE"),
-  },
-) {
-  override get message(): string {
-    return `${this.key} is not configured.`;
+const selectionKey = "cove.control-plane";
+
+function readSelectedOrigin() {
+  try {
+    return (
+      normalizeSecureRelayUrl(window.sessionStorage.getItem(selectionKey) ?? "") ??
+      normalizeSecureRelayUrl(window.localStorage.getItem(selectionKey) ?? "")
+    );
+  } catch {
+    return null;
   }
 }
 
+// A tab's account and runtime must keep using the same CP until the next navigation.
+const selectedOrigin = readSelectedOrigin();
+export function rememberControlPlane(origin: string) {
+  window.sessionStorage.setItem(selectionKey, origin);
+  window.localStorage.setItem(selectionKey, origin);
+}
+
 export interface CloudPublicConfig {
-  readonly clerkPublishableKey: string | null;
-  readonly clerkJwtTemplate: string | null;
   readonly relayUrl: string | null;
   readonly relayTracing: {
     readonly tracesUrl: string | null;
@@ -42,13 +44,9 @@ function normalizeSecureUrl(value: string): string | null {
 
 export function resolveCloudPublicConfig(): CloudPublicConfig {
   return {
-    clerkPublishableKey: trimNonEmpty(
-      import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined,
-    ),
-    clerkJwtTemplate: trimNonEmpty(import.meta.env.VITE_CLERK_JWT_TEMPLATE as string | undefined),
-    relayUrl: normalizeSecureRelayUrl(
-      (import.meta.env.VITE_T3CODE_RELAY_URL as string | undefined) ?? "",
-    ),
+    relayUrl:
+      selectedOrigin ??
+      normalizeSecureRelayUrl((import.meta.env.VITE_T3CODE_RELAY_URL as string | undefined) ?? ""),
     relayTracing: {
       tracesUrl: normalizeSecureUrl(
         (import.meta.env.VITE_RELAY_OTLP_TRACES_URL as string | undefined) ?? "",
@@ -61,13 +59,36 @@ export function resolveCloudPublicConfig(): CloudPublicConfig {
   };
 }
 
-let desktopRelayTelemetry: boolean | null = null;
+const TRUE_TELEMETRY_FLAGS = new Set(["true", "yes", "on", "1", "y"]);
 
-/** Whether relay spans may be exported now; the desktop host may not know yet at startup. */
+let desktopRelayTelemetry: boolean | null = null;
+let serverRelayTelemetry: boolean | null = null;
+
+export function setServerRelayTelemetry(allowed: boolean | null): void {
+  serverRelayTelemetry = allowed;
+}
+
+function isWebRelayTelemetryOptedIn(): boolean {
+  const raw = (import.meta.env.VITE_T3CODE_TELEMETRY_ENABLED as string | undefined)
+    ?.trim()
+    .toLowerCase();
+  return raw !== undefined && TRUE_TELEMETRY_FLAGS.has(raw);
+}
+
+/** Whether relay spans may be exported now; defaults off unless explicitly enabled. */
 export function relayTelemetryEnabled(): boolean | null {
-  if (typeof window === "undefined" || !window.desktopBridge) return true;
-  desktopRelayTelemetry ??= window.desktopBridge.getRelayTelemetryEnabled();
-  return desktopRelayTelemetry;
+  if (typeof window === "undefined") {
+    return isWebRelayTelemetryOptedIn();
+  }
+  if (window.desktopBridge) {
+    desktopRelayTelemetry ??= window.desktopBridge.getRelayTelemetryEnabled();
+    return desktopRelayTelemetry;
+  }
+  // Cove sends nothing unless the build opted in; a server can only opt it out of that.
+  if (serverRelayTelemetry === false) {
+    return false;
+  }
+  return isWebRelayTelemetryOptedIn();
 }
 
 export function resolveRelayTracingConfig() {
@@ -85,42 +106,7 @@ export function resolveRelayTracingConfig() {
     : null;
 }
 
+/** Cloud is available when a relay URL is configured; OIDC settings come from the control plane at runtime. */
 export function hasCloudPublicConfig(): boolean {
-  const config = resolveCloudPublicConfig();
-  if (!config.clerkPublishableKey || !config.clerkJwtTemplate || !config.relayUrl) {
-    return false;
-  }
-
-  // Electron has its own auth runtime; development keys also support private browser origins.
-  if (
-    typeof window === "undefined" ||
-    window.desktopBridge !== undefined ||
-    !config.clerkPublishableKey.startsWith("pk_live_")
-  ) {
-    return true;
-  }
-
-  try {
-    // Custom Frontend API hosts use clerk.<production domain>.
-    const domain = clerkFrontendApiHostnameFromPublishableKey(config.clerkPublishableKey).replace(
-      /^clerk\./u,
-      "",
-    );
-    const { hostname, protocol, port } = window.location;
-    return (
-      protocol === "https:" &&
-      port === "" &&
-      (hostname === domain || hostname.endsWith(`.${domain}`))
-    );
-  } catch {
-    return false;
-  }
-}
-
-export function resolveRelayClerkTokenOptions() {
-  const { clerkJwtTemplate } = resolveCloudPublicConfig();
-  if (!clerkJwtTemplate) {
-    throw new CloudPublicConfigMissingError({ key: "T3CODE_CLERK_JWT_TEMPLATE" });
-  }
-  return relayClerkTokenOptions(clerkJwtTemplate);
+  return resolveCloudPublicConfig().relayUrl !== null;
 }
