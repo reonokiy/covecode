@@ -28,7 +28,7 @@ To pull a bad nightly, delete its release and tag; installs fall back to the ato
 
 The release workflow publishes the control-plane image; it does not deploy it. Follow the [control-plane deployment guide](../../infra/cp/README.md#docker-compose-deployment) and deploy that version with your own database, OIDC provider, and persistent libp2p peer keys.
 
-Set `T3CODE_RELAY_URL` to the same public control-plane origin across client release channels. Clients can also select a self-hosted control plane at runtime. Clerk variables remain optional for separate account integrations and are not required by the control plane.
+Set `COVECODE_RELAY_URL` to the same public control-plane origin across client release channels. Clients can also select a self-hosted control plane at runtime. Clerk variables remain optional for separate account integrations and are not required by the control plane.
 
 Relay-client tracing is optional. Set `T3CODE_RELAY_CLIENT_OTLP_TRACES_URL` and `T3CODE_RELAY_CLIENT_OTLP_TRACES_DATASET` as variables, and `T3CODE_RELAY_CLIENT_OTLP_TRACES_TOKEN` as a secret. Builds no longer read Cloudflare or Alchemy state; the old tunnel preview deployment and cleanup workflows are gone.
 

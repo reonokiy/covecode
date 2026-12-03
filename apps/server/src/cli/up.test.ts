@@ -30,12 +30,6 @@ it.each([
     expected: { routes: { connect: true, lan: false }, ask: ["connect", "lan"] },
   },
   {
-    label: "a build without Cove Connect never offers it",
-    setup: { installed: false, connect: null, lan: false },
-    flags: { connect: none, lan: none },
-    expected: { routes: { connect: false, lan: false }, ask: ["lan"] },
-  },
-  {
     label: "a rerun starts from the current setup",
     setup: { installed: true, connect: false, lan: true },
     flags: { connect: none, lan: none },
@@ -61,7 +55,7 @@ const SERVICE = {
   supported: true,
   installed: true,
   current: true,
-  unitPath: "/home/me/.config/systemd/user/t3code.service",
+  unitPath: "/home/me/.config/systemd/user/cove.service",
   logPath: "/home/me/.t3/userdata/logs/boot-service.log",
 } as const;
 
@@ -290,6 +284,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
       installed: true,
       reportStatus: true,
       prints: [
+        `installed · cove@${packageJson.version}`,
         "Turn it off: `cove up --base-dir <baseDir> --no-lan`.",
         "Change access: `cove up --base-dir <baseDir>`.",
       ],

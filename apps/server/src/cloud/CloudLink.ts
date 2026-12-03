@@ -235,7 +235,7 @@ export class CloudLinkEndpointUnavailableError extends Schema.TaggedError<CloudL
 
 const INTERNAL_OPERATION_MESSAGES = {
   "relay-url-unconfigured":
-    "T3CODE_RELAY_URL must be configured as a secure absolute HTTPS origin.",
+    "COVECODE_RELAY_URL must be configured as a secure absolute HTTPS origin.",
   "generate-link-proof": "Could not generate environment link proof.",
   "persist-relay-config": "Could not persist environment relay configuration.",
   "register-endpoint-origin": "Could not register the managed endpoint origin.",
@@ -874,7 +874,7 @@ const make = Effect.gen(function* () {
         try: () => parseManagedEndpointLocalOrigin(localOrigin),
         catch: () => new CloudLinkOriginInvalidError({ origin: "local" }),
       });
-      const token = yield* cliTokenManager.getExisting.pipe(
+      const token = yield* cliTokenManager.getExisting().pipe(
         Effect.flatMap(
           Option.match({
             onNone: () => Effect.fail(new CloudLinkAuthorizationMissingError({})),
@@ -885,7 +885,7 @@ const make = Effect.gen(function* () {
       const bearerToken = CliTokenManager.relayBearerToken(token);
       const mode = yield* readCliDesiredLinkMode.pipe(withSecrets);
       const managedTunnelsEnabled = mode !== "publish_only";
-      const relayUrl = yield* requireRelayUrl;
+      const relayUrl = normalizeSecureRelayUrl(token.relayUrl ?? "") ?? (yield* requireRelayUrl);
       const challenge = yield* relayClientRequest({
         url: `${relayUrl}/v1/client/environment-link-challenges`,
         token: bearerToken,
@@ -1250,23 +1250,27 @@ const make = Effect.gen(function* () {
       yield* Effect.logInfo("Keeping the managed tunnel across the update restart");
       return false;
     }
-    const relayUrl = yield* requireRelayUrl.pipe(Effect.option);
     const installedRelayUrl = yield* secrets.get(RELAY_URL_SECRET);
-    if (
-      Option.isNone(relayUrl) ||
-      Option.isNone(installedRelayUrl) ||
-      normalizeSecureRelayUrl(bytesToString(installedRelayUrl.value)) !== relayUrl.value
-    ) {
+    const installedUrl = Option.isSome(installedRelayUrl)
+      ? normalizeSecureRelayUrl(bytesToString(installedRelayUrl.value))
+      : null;
+    if (installedUrl === null) {
       return false;
     }
-    const token = yield* cliTokenManager.getExisting;
+    const token = yield* cliTokenManager.getExisting({ relayUrl: installedUrl });
     if (Option.isNone(token)) {
+      return false;
+    }
+    const tokenRelayUrl =
+      normalizeSecureRelayUrl(token.value.relayUrl ?? "") ??
+      Option.getOrNull(yield* requireRelayUrl.pipe(Effect.option));
+    if (tokenRelayUrl === null || tokenRelayUrl !== installedUrl) {
       return false;
     }
     const environmentId = yield* environment.getEnvironmentId;
     yield* endpointRuntime.applyConfig(null);
     const response = yield* HttpClientRequest.delete(
-      `${relayUrl.value}/v1/client/environment-links/${encodeURIComponent(environmentId)}/tunnel`,
+      `${installedUrl}/v1/client/environment-links/${encodeURIComponent(environmentId)}/tunnel`,
     ).pipe(
       HttpClientRequest.bearerToken(CliTokenManager.relayBearerToken(token.value)),
       httpClient.execute,

@@ -113,14 +113,52 @@ export function resolveRelayClientTracingConfig(
     : null;
 }
 
+function readEnvWithLegacyFallback(primary: string, legacy: string) {
+  return Config.all({
+    primary: Config.String(primary).pipe(Config.option),
+    legacy: Config.String(legacy).pipe(Config.option),
+  }).pipe(
+    Config.map(({ primary: primaryValue, legacy: legacyValue }) => {
+      const primaryTrimmed = Option.getOrElse(primaryValue, () => "").trim();
+      if (primaryTrimmed.length > 0) return Option.some(primaryTrimmed);
+      const legacyTrimmed = Option.getOrElse(legacyValue, () => "").trim();
+      if (legacyTrimmed.length > 0) return Option.some(legacyTrimmed);
+      return Option.none<string>();
+    }),
+  );
+}
+
 export function makeRelayUrlConfig(fallback = buildTimeRelayUrl) {
-  const runtimeConfig = Config.NonEmptyString("T3CODE_RELAY_URL");
-  return (fallback ? runtimeConfig.pipe(Config.withDefault(fallback)) : runtimeConfig).pipe(
-    Config.mapEffect(validateRelayUrl),
+  return readEnvWithLegacyFallback("COVECODE_RELAY_URL", "T3CODE_RELAY_URL").pipe(
+    Config.mapEffect((envValue) => {
+      const candidate = Option.getOrElse(envValue, () => fallback).trim();
+      if (candidate.length === 0) {
+        return Effect.fail(
+          configError(
+            "COVECODE_RELAY_URL must be configured as a secure HTTPS or loopback HTTP origin.",
+          ),
+        );
+      }
+      return validateRelayUrl(candidate);
+    }),
   );
 }
 
 export const relayUrlConfig = makeRelayUrlConfig();
+
+export function makeOptionalRelayUrlConfig(fallback = buildTimeRelayUrl) {
+  return readEnvWithLegacyFallback("COVECODE_RELAY_URL", "T3CODE_RELAY_URL").pipe(
+    Config.mapEffect((envValue) => {
+      const candidate = Option.getOrElse(envValue, () => fallback).trim();
+      if (candidate.length === 0) {
+        return Effect.succeed(Option.none<string>());
+      }
+      return validateRelayUrl(candidate).pipe(Effect.asSome);
+    }),
+  );
+}
+
+export const optionalRelayUrlConfig = makeOptionalRelayUrlConfig();
 
 export const hostedAppUrlConfig = makePublicValueConfig(
   "T3CODE_HOSTED_APP_URL",
@@ -156,9 +194,8 @@ function makePublicValueConfig(name: string, fallback: string) {
   );
 }
 
-function makeOptionalValueConfig(name: string, fallback: string) {
-  return Config.String(name).pipe(
-    Config.option,
+function makeOptionalValueConfig(primary: string, legacy: string, fallback: string) {
+  return readEnvWithLegacyFallback(primary, legacy).pipe(
     Config.map((value) => {
       const resolved = Option.getOrElse(value, () => fallback).trim();
       return resolved.length > 0 ? resolved : undefined;
@@ -207,18 +244,22 @@ export const makeResolveCloudCliOidcConfig = Effect.fn("CloudPublicConfig.resolv
       scopes: envScopesRaw,
     } = yield* Config.all({
       issuer: makeOptionalValueConfig(
+        "COVECODE_OIDC_ISSUER",
         "T3CODE_OIDC_ISSUER",
         overrides.issuerFallback ?? buildTimeOidcIssuer,
       ),
       clientId: makeOptionalValueConfig(
+        "COVECODE_OIDC_CLIENT_ID",
         "T3CODE_OIDC_CLIENT_ID",
         overrides.clientIdFallback ?? buildTimeOidcClientId,
       ),
       audience: makeOptionalValueConfig(
+        "COVECODE_OIDC_AUDIENCE",
         "T3CODE_OIDC_AUDIENCE",
         overrides.audienceFallback ?? buildTimeOidcAudience,
       ),
       scopes: makeOptionalValueConfig(
+        "COVECODE_OIDC_SCOPES",
         "T3CODE_OIDC_SCOPES",
         overrides.scopesFallback ?? buildTimeOidcScopes,
       ),
@@ -248,7 +289,7 @@ export const makeResolveCloudCliOidcConfig = Effect.fn("CloudPublicConfig.resolv
       if (controlPlane.oidc === null) {
         return yield* Effect.fail(
           configError(
-            `Control plane ${relayUrl} does not have OIDC configured and T3CODE_OIDC_ISSUER / T3CODE_OIDC_CLIENT_ID are unset.`,
+            `Control plane ${relayUrl} does not have OIDC configured and COVECODE_OIDC_ISSUER / COVECODE_OIDC_CLIENT_ID are unset.`,
           ),
         );
       }
@@ -292,10 +333,4 @@ export const makeResolveCloudCliOidcConfig = Effect.fn("CloudPublicConfig.resolv
       scopes: scopes ?? [...DEFAULT_OIDC_SCOPES],
     } satisfies CloudCliOidcEndpoints;
   },
-);
-
-export const resolveCloudCliOidcConfig = makeResolveCloudCliOidcConfig();
-
-export const hasCloudPublicConfig = Boolean(
-  normalizeSecureRelayUrl(process.env.T3CODE_RELAY_URL ?? "") ?? buildTimeRelayUrl,
 );

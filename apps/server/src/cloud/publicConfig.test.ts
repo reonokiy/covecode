@@ -3,10 +3,12 @@ import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 
 import {
   hostedAppUrlConfig,
+  makeOptionalRelayUrlConfig,
   makeRelayUrlConfig,
   makeResolveCloudCliOidcConfig,
   resolveRelayClientTracingConfig,
@@ -28,6 +30,36 @@ it.effect("accepts a loopback HTTP runtime relay URL override", () =>
       provideEnv({ T3CODE_RELAY_URL: "http://127.0.0.1:8787/" }),
     );
     assert.equal(resolved, "http://127.0.0.1:8787");
+  }),
+);
+
+it.effect("prefers COVECODE_RELAY_URL over T3CODE_RELAY_URL", () =>
+  Effect.gen(function* () {
+    const resolved = yield* makeRelayUrlConfig("").pipe(
+      provideEnv({
+        COVECODE_RELAY_URL: "https://cove.example.test/",
+        T3CODE_RELAY_URL: "https://legacy.example.test/",
+      }),
+    );
+    assert.equal(resolved, "https://cove.example.test");
+  }),
+);
+
+it.effect("makeOptionalRelayUrlConfig returns none when unset and validates when set", () =>
+  Effect.gen(function* () {
+    const missing = yield* makeOptionalRelayUrlConfig("").pipe(provideEnv({}));
+    assert.isTrue(Option.isNone(missing));
+
+    const present = yield* makeOptionalRelayUrlConfig("").pipe(
+      provideEnv({ COVECODE_RELAY_URL: "https://cp.example.test/" }),
+    );
+    assert.deepEqual(present, Option.some("https://cp.example.test"));
+
+    const invalid = yield* makeOptionalRelayUrlConfig("").pipe(
+      provideEnv({ COVECODE_RELAY_URL: "http://cp.example.test" }),
+      Effect.flip,
+    );
+    assert.include(invalid.message, "HTTPS");
   }),
 );
 
@@ -70,10 +102,10 @@ it.effect("resolves CLI OIDC endpoints via explicit env issuer and OIDC discover
     const config = yield* makeResolveCloudCliOidcConfig().pipe(
       Effect.provideService(HttpClient.HttpClient, httpClient),
       provideEnv({
-        T3CODE_OIDC_ISSUER: "https://idp.example.test/realms/cove/",
-        T3CODE_OIDC_CLIENT_ID: "cove-cli",
-        T3CODE_OIDC_AUDIENCE: "cove-cp",
-        T3CODE_OIDC_SCOPES: "openid profile email",
+        COVECODE_OIDC_ISSUER: "https://idp.example.test/realms/cove/",
+        COVECODE_OIDC_CLIENT_ID: "cove-cli",
+        COVECODE_OIDC_AUDIENCE: "cove-cp",
+        COVECODE_OIDC_SCOPES: "openid profile email",
       }),
     );
 

@@ -5,6 +5,7 @@ import {
   formatConnectReachable,
 } from "@t3tools/contracts";
 import { RelayOkResponse } from "@t3tools/contracts/relay";
+import { normalizeSecureRelayUrl } from "@t3tools/shared/relayUrl";
 import { withRelayClientTracing } from "@t3tools/shared/relayTracing";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -21,6 +22,7 @@ import * as Path from "effect/Path";
 import * as References from "effect/References";
 import * as Schema from "effect/Schema";
 import { Command, Flag, GlobalFlag, Prompt } from "effect/cli";
+import * as CliError from "effect/cli/CliError";
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
@@ -41,7 +43,7 @@ import {
   RELAY_ENVIRONMENT_CREDENTIAL_SECRET,
   RELAY_URL_SECRET,
 } from "../cloud/config.ts";
-import { relayUrlConfig } from "../cloud/publicConfig.ts";
+import { optionalRelayUrlConfig } from "../cloud/publicConfig.ts";
 import * as RelayTracing from "../cloud/relayTracing.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
@@ -68,6 +70,118 @@ export const headlessFlag = Flag.Boolean("headless").pipe(
     "Sign in with a URL and code on any device. Automatic without a terminal or over SSH.",
   ),
   Flag.withDefault(false),
+);
+
+export const controlPlaneFlag = Flag.String("control-plane").pipe(
+  Flag.withDescription(
+    "Control panel address for Cove Connect, for example https://cp.example.com (equivalent to COVECODE_RELAY_URL).",
+  ),
+  Flag.optional,
+);
+
+export const parseControlPlaneFlag = Effect.fn("cloud.cli.parse_control_plane_flag")(function* (
+  flag: Option.Option<string>,
+) {
+  if (Option.isNone(flag)) return Option.none<string>();
+  const normalized = normalizeSecureRelayUrl(flag.value);
+  if (normalized === null) {
+    return yield* new CliError.UserError({
+      cause: "control-plane",
+      userMessage: "Control panel address must be an HTTPS origin (or HTTP on localhost).",
+    });
+  }
+  return Option.some(normalized);
+});
+
+const readSecretRelayUrl = (secrets: ServerSecretStore.ServerSecretStore["Service"]) =>
+  secrets.get(RELAY_URL_SECRET).pipe(
+    Effect.map((bytes) =>
+      Option.flatMap(bytes, (value) =>
+        Option.fromNullishOr(normalizeSecureRelayUrl(bytesToString(value))),
+      ),
+    ),
+    Effect.orElseSucceed(() => Option.none<string>()),
+  );
+
+const readConfiguredControlPlaneUrl = Effect.fn("cloud.cli.read_configured_control_plane")(
+  function* () {
+    const envRelayUrl = yield* optionalRelayUrlConfig;
+    if (Option.isSome(envRelayUrl)) {
+      return envRelayUrl;
+    }
+    const { baseDir } = yield* ServerConfig.ServerConfig;
+    const { entries } = yield* CliService.readServiceEnv(baseDir);
+    const serviceRelayUrl =
+      normalizeSecureRelayUrl(entries.COVECODE_RELAY_URL ?? "") ??
+      normalizeSecureRelayUrl(entries.T3CODE_RELAY_URL ?? "");
+    if (serviceRelayUrl !== null) {
+      return Option.some(serviceRelayUrl);
+    }
+    const storedCliRelayUrl = yield* CliTokenManager.readStoredCliRelayUrl();
+    if (Option.isSome(storedCliRelayUrl)) {
+      return storedCliRelayUrl;
+    }
+    const secrets = yield* ServerSecretStore.ServerSecretStore;
+    return yield* readSecretRelayUrl(secrets);
+  },
+);
+
+export const resolveControlPlaneUrl = Effect.fn("cloud.cli.resolve_control_plane")(
+  function* (options: {
+    readonly controlPlane: Option.Option<string>;
+    readonly interactive: boolean;
+  }) {
+    const explicit = yield* parseControlPlaneFlag(options.controlPlane);
+    if (Option.isSome(explicit)) {
+      return explicit;
+    }
+    const configured = yield* readConfiguredControlPlaneUrl();
+    if (Option.isSome(configured)) {
+      return configured;
+    }
+    if (!options.interactive) {
+      return yield* new CliError.UserError({
+        cause: "control-plane",
+        userMessage:
+          "Control panel address is required for Cove Connect. Pass --control-plane <url> or set COVECODE_RELAY_URL.",
+      });
+    }
+    const prompted = yield* Prompt.run(
+      Prompt.String({
+        message: "Control panel address (e.g. https://cp.example.com):",
+        validate: (value) => {
+          const normalized = normalizeSecureRelayUrl(value);
+          return normalized === null
+            ? Effect.fail("Enter an HTTPS address, or use HTTP on localhost.")
+            : Effect.succeed(normalized);
+        },
+      }),
+    ).pipe(Effect.catchTags({ QuitError: () => Effect.succeed(null) }));
+    return Option.fromNullishOr(prompted);
+  },
+);
+
+export const rejectControlPlaneSwitchIfLinked = Effect.fn("cloud.cli.reject_control_plane_switch")(
+  function* (targetRelayUrl: string, baseDir: Option.Option<string>) {
+    const secrets = yield* ServerSecretStore.ServerSecretStore;
+    const [linkedUserId, revoked, linkedRelayUrl] = yield* Effect.all([
+      secrets.get(CLOUD_LINKED_USER_ID),
+      secrets.get(CLOUD_LINK_REVOKED),
+      readSecretRelayUrl(secrets),
+    ]);
+    if (
+      Option.isSome(linkedUserId) &&
+      Option.isNone(revoked) &&
+      Option.isSome(linkedRelayUrl) &&
+      linkedRelayUrl.value !== targetRelayUrl
+    ) {
+      const logoutCommand = yield* resolveHostCliHint("connect logout", baseDir);
+      return yield* new CliError.UserError({
+        cause: "control-plane",
+        userMessage: `This machine is already linked to ${linkedRelayUrl.value}. Run \`${logoutCommand}\` first to switch control panels.`,
+      });
+    }
+  },
 );
 
 /**
@@ -99,20 +213,22 @@ function formatDeviceAuthorizationPrompt(
 
 const authorizeCli = Effect.fn("cloud.cli.authorize")(function* (options: {
   readonly headless: boolean;
+  readonly relayUrl: string;
 }) {
   const tokens = yield* CliTokenManager.CloudCliTokenManager;
+  const authOptions: CliTokenManager.CloudCliAuthOptions = { relayUrl: options.relayUrl };
   // Without a terminal, no key press can open a browser, so sign in with a code.
   const useOutOfBandOAuth =
     options.headless ||
     (yield* headlessSessionConfig) ||
     !(process.stdin.isTTY && process.stdout.isTTY);
   if (!useOutOfBandOAuth) {
-    const authorization = yield* tokens.get;
+    const authorization = yield* tokens.get(authOptions);
     if (authorization._tag === "Authorized") {
       return authorization.token.identity ?? null;
     }
   }
-  const existing = yield* tokens.getExisting.pipe(
+  const existing = yield* tokens.getExisting(authOptions).pipe(
     Effect.catchTags({
       CloudCliCredentialRefreshError: () =>
         Console.log("Cove Connect sign-in expired. Sign in again.").pipe(Effect.as(Option.none())),
@@ -123,6 +239,7 @@ const authorizeCli = Effect.fn("cloud.cli.authorize")(function* (options: {
   }
   const { token, identity } = yield* CliTokenManager.deviceAuthorizationLogin(
     showDeviceAuthorizationPrompt,
+    authOptions,
   ).pipe(
     Effect.mapError((cause) =>
       isCloudCliTokenManagerError(cause)
@@ -329,15 +446,26 @@ const logCloudDisconnectFailure = (
   );
 
 const unlinkRelayEnvironment = Effect.fn("cloud.cli.unlink_relay_environment")(function* () {
+  const secrets = yield* ServerSecretStore.ServerSecretStore;
+  const installedRelayUrl = yield* readSecretRelayUrl(secrets);
   const tokens = yield* CliTokenManager.CloudCliTokenManager;
-  const token = yield* tokens.getExisting;
+  const token = yield* tokens.getExisting(
+    Option.isSome(installedRelayUrl) ? { relayUrl: installedRelayUrl.value } : undefined,
+  );
   if (Option.isNone(token)) {
+    return { status: "not-authenticated" } satisfies RelayUnlinkResult;
+  }
+
+  const tokenRelayUrl =
+    normalizeSecureRelayUrl(token.value.relayUrl ?? "") ??
+    Option.getOrNull(yield* optionalRelayUrlConfig.pipe(Effect.orElseSucceed(() => Option.none())));
+  const relayUrl = Option.getOrNull(installedRelayUrl) ?? tokenRelayUrl;
+  if (relayUrl === null || (tokenRelayUrl !== null && tokenRelayUrl !== relayUrl)) {
     return { status: "not-authenticated" } satisfies RelayUnlinkResult;
   }
 
   const environment = yield* ServerEnvironment.ServerEnvironmentIdentity;
   const environmentId = yield* environment.getEnvironmentId;
-  const relayUrl = yield* relayUrlConfig;
   const httpClient = yield* HttpClient.HttpClient;
   const response = yield* HttpClientRequest.delete(
     `${relayUrl}/v1/client/environment-links/${encodeURIComponent(environmentId)}`,
@@ -479,10 +607,11 @@ const connectedAs = (identity: string | null): string => (identity ? ` as ${iden
 
 const linkEnvironmentForConnect = Effect.fn("cloud.cli.link_environment")(function* (options: {
   readonly headless: boolean;
+  readonly relayUrl: string;
   readonly publishOnly?: boolean;
 }) {
   const publishOnly = options.publishOnly ?? false;
-  const identity = yield* authorizeCli(options);
+  const identity = yield* authorizeCli({ headless: options.headless, relayUrl: options.relayUrl });
   yield* CliState.setCliDesiredCloudLink(true, publishOnly ? "publish_only" : "managed");
   if (yield* CliState.dropRevokedCloudLink) {
     yield* Console.log("Replacing the link Cove Connect revoked.");
@@ -491,13 +620,14 @@ const linkEnvironmentForConnect = Effect.fn("cloud.cli.link_environment")(functi
     const secrets = yield* ServerSecretStore.ServerSecretStore;
     yield* secrets.set(PUBLISH_AGENT_ACTIVITY_SECRET, stringToBytes("true"));
   }
-  return { identity } as const;
+  return { identity, relayUrl: options.relayUrl } as const;
 });
 export { linkEnvironmentForConnect };
 
 const connectLoginCommand = Command.make("login", {
   ...projectLocationFlags,
   headless: headlessFlag,
+  controlPlane: controlPlaneFlag,
 }).pipe(
   Command.withDescription("Authorize the Cove Connect CLI without enabling remote access."),
   Command.withHandler((flags) =>
@@ -506,7 +636,19 @@ const connectLoginCommand = Command.make("login", {
       Effect.gen(function* () {
         yield* requireConnectAllowed;
         yield* Console.log("Cove Connect\n");
-        const identity = yield* authorizeCli(flags);
+        const relayUrl = yield* resolveControlPlaneUrl({
+          controlPlane: flags.controlPlane,
+          interactive: Boolean(process.stdin.isTTY && process.stdout.isTTY),
+        });
+        if (Option.isNone(relayUrl)) {
+          yield* Console.log("Nothing changed.");
+          return;
+        }
+        yield* rejectControlPlaneSwitchIfLinked(relayUrl.value, flags.baseDir);
+        const identity = yield* authorizeCli({
+          headless: flags.headless,
+          relayUrl: relayUrl.value,
+        });
         yield* Console.log(`✓ Signed in${connectedAs(identity)}`);
       }),
     ),
@@ -516,6 +658,7 @@ const connectLoginCommand = Command.make("login", {
 const connectLinkCommand = Command.make("link", {
   ...projectLocationFlags,
   headless: headlessFlag,
+  controlPlane: controlPlaneFlag,
   publishOnly: Flag.Boolean("publish-only").pipe(
     Flag.withDescription(
       "Link to publish agent activity only, with no managed tunnel. Reach this environment out of band (e.g. Tailscale).",
@@ -530,7 +673,20 @@ const connectLinkCommand = Command.make("link", {
       Effect.gen(function* () {
         yield* requireConnectAllowed;
         yield* Console.log("Cove Connect\n");
-        const linked = yield* linkEnvironmentForConnect(flags);
+        const relayUrl = yield* resolveControlPlaneUrl({
+          controlPlane: flags.controlPlane,
+          interactive: Boolean(process.stdin.isTTY && process.stdout.isTTY),
+        });
+        if (Option.isNone(relayUrl)) {
+          yield* Console.log("Nothing changed.");
+          return;
+        }
+        yield* rejectControlPlaneSwitchIfLinked(relayUrl.value, flags.baseDir);
+        const linked = yield* linkEnvironmentForConnect({
+          headless: flags.headless,
+          publishOnly: flags.publishOnly,
+          relayUrl: relayUrl.value,
+        });
         if (linked) {
           const config = yield* ServerConfig.ServerConfig;
           const running = yield* readLiveServerRuntimeState(config.serverRuntimeStatePath);
@@ -569,6 +725,7 @@ const connectStatusCommand = Command.make("status", {
           relayCredential,
           cloudUserId,
           relayUrl,
+          storedCliRelayUrl,
           publishAgentActivity,
           revoked,
           linkMode,
@@ -580,6 +737,7 @@ const connectStatusCommand = Command.make("status", {
             secrets.get(RELAY_ENVIRONMENT_CREDENTIAL_SECRET),
             secrets.get(CLOUD_LINKED_USER_ID),
             secrets.get(RELAY_URL_SECRET),
+            CliTokenManager.readStoredCliRelayUrl(),
             secrets.get(PUBLISH_AGENT_ACTIVITY_SECRET),
             secrets.get(CLOUD_LINK_REVOKED),
             CliState.readCliDesiredLinkMode,
@@ -599,7 +757,9 @@ const connectStatusCommand = Command.make("status", {
           linked: Option.isSome(cloudUserId),
           revoked: Option.isSome(cloudUserId) && Option.isSome(revoked),
           cloudUserId: Option.isSome(cloudUserId) ? bytesToString(cloudUserId.value) : null,
-          relayUrl: Option.isSome(relayUrl) ? bytesToString(relayUrl.value) : null,
+          relayUrl: Option.isSome(relayUrl)
+            ? bytesToString(relayUrl.value)
+            : Option.getOrNull(storedCliRelayUrl),
           publishAgentActivity: isAgentActivityPublishingEnabledValue(
             Option.isSome(publishAgentActivity) ? bytesToString(publishAgentActivity.value) : null,
           ),
@@ -682,7 +842,7 @@ const connectPublishCommand = Command.make("publish", {
   ),
 );
 
-export const connectPeerIdCommand = Command.make("peer-id", { ...projectLocationFlags }).pipe(
+const connectPeerIdCommand = Command.make("peer-id", { ...projectLocationFlags }).pipe(
   Command.withDescription("Show this environment's libp2p identity for device pairing."),
   Command.withHandler(
     Effect.fn("cloud.cli.peerId")(function* (flags) {

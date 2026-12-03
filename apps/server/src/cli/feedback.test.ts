@@ -52,9 +52,7 @@ const listedPaths = (command: Command.Command.Any, path: string): ReadonlyArray<
 ];
 
 it("feedback subjects name every listed t3 command", () => {
-  expect([...T3_CLI_COMMANDS].sort()).toEqual(
-    [...listedPaths(makeCli({ cloudEnabled: true }), "cove")].sort(),
-  );
+  expect([...T3_CLI_COMMANDS].sort()).toEqual([...listedPaths(makeCli(), "cove")].sort());
 });
 
 const hidden = (tool: string) =>

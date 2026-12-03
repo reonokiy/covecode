@@ -25,9 +25,10 @@ const IOS_BUNDLE_IDENTIFIER_PATTERN = /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
 const mobileTelemetryEnabled = ["1", "true"].includes(
   repoEnv.EXPO_PUBLIC_TELEMETRY_ENABLED?.trim().toLowerCase() ?? "",
 );
+const relayUrl = repoEnv.COVECODE_RELAY_URL?.trim() || repoEnv.T3CODE_RELAY_URL?.trim() || "";
 const observeEndpointUrl =
-  mobileTelemetryEnabled && repoEnv.T3CODE_RELAY_URL?.trim()
-    ? new URL("/v1/mobile/observe", repoEnv.T3CODE_RELAY_URL.trim()).toString()
+  mobileTelemetryEnabled && relayUrl
+    ? new URL("/v1/mobile/observe", relayUrl).toString()
     : "https://observe.invalid";
 
 const fromRepoRoot = (relativePath: string) => `../../${relativePath}`;
@@ -479,7 +480,7 @@ const config: ExpoConfig = {
     appVariant: APP_VARIANT,
     iosPersonalTeamBuild: isIosPersonalTeamBuild,
     relay: {
-      url: repoEnv.T3CODE_RELAY_URL ?? null,
+      url: relayUrl || null,
     },
     observability: {
       telemetryEnabled: mobileTelemetryEnabled,

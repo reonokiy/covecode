@@ -1,4 +1,5 @@
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { normalizeSecureRelayUrl } from "@t3tools/shared/relayUrl";
 import * as Config from "effect/Config";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Console from "effect/Console";
@@ -12,8 +13,13 @@ import packageJson from "../../package.json" with { type: "json" };
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as BootService from "../cloud/bootService.ts";
 import * as CliState from "../cloud/CliState.ts";
-import { CLOUD_ENDPOINT_RUNTIME_CONFIG, CLOUD_LINK_REVOKED } from "../cloud/config.ts";
-import { hasCloudPublicConfig } from "../cloud/publicConfig.ts";
+import * as CliTokenManager from "../cloud/CliTokenManager.ts";
+import {
+  CLOUD_ENDPOINT_RUNTIME_CONFIG,
+  CLOUD_LINK_REVOKED,
+  RELAY_URL_SECRET,
+} from "../cloud/config.ts";
+import { optionalRelayUrlConfig } from "../cloud/publicConfig.ts";
 import { compareExactServiceVersions } from "../cloud/serviceProtocol.ts";
 import * as ServerConfig from "../config.ts";
 import * as ManagedLimits from "../policy/managedLimits.ts";
@@ -21,10 +27,14 @@ import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
 import {
   connectSubcommands,
+  controlPlaneFlag,
   disconnectCloud,
   headlessFlag,
   linkEnvironmentForConnect,
+  parseControlPlaneFlag,
+  rejectControlPlaneSwitchIfLinked,
   requireConnectAllowed,
+  resolveControlPlaneUrl,
   runCloudCommand,
   waitForReachability,
 } from "./connect.ts";
@@ -37,10 +47,11 @@ type Routes = Readonly<Record<Route, boolean>>;
 /** How other devices reach this machine now. */
 interface Setup {
   readonly service: BootService.BootServiceStatus;
-  /** Null in builds without Cove Connect. Off when Cove Connect revoked the link. */
-  readonly connect: boolean | null;
-  /** Cove Connect revoked the link; `t3 connect` links again. */
+  /** Off when Cove Connect is disabled or revoked. */
+  readonly connect: boolean;
+  /** Cove Connect revoked the link; `cove connect` links again. */
   readonly connectRevoked: boolean;
+  readonly relayUrl: string | null;
   readonly lan: boolean;
   /** An installed service with no T3CODE_LAN or T3CODE_HOST keeps the old default: on. */
   readonly lanFromOldDefault: boolean;
@@ -60,6 +71,16 @@ export const connectEnabled = (link: {
   // The server starts no tunnel for a CLI publish-only link, even with an old tunnel config.
   !link.revoked && (link.cliDesired ? link.cliMode === "managed" : link.managedTunnel);
 
+const readSecretRelayUrl = (secrets: ServerSecretStore.ServerSecretStore["Service"]) =>
+  secrets.get(RELAY_URL_SECRET).pipe(
+    Effect.map((bytes) =>
+      Option.flatMap(bytes, (value) =>
+        Option.fromNullishOr(normalizeSecureRelayUrl(new TextDecoder().decode(value))),
+      ),
+    ),
+    Effect.orElseSucceed(() => Option.none<string>()),
+  );
+
 const readSetup = Effect.fn("cli.up.read_setup")(function* () {
   const { baseDir } = yield* ServerConfig.ServerConfig;
   const service = yield* (yield* BootService.BootService).status;
@@ -69,22 +90,26 @@ const readSetup = Effect.fn("cli.up.read_setup")(function* () {
     .pipe(Config.option)
     .parse(ConfigProvider.fromEnv({ env: entries }));
   const secrets = yield* ServerSecretStore.ServerSecretStore;
-  const connectRevoked =
-    hasCloudPublicConfig && Option.isSome(yield* secrets.get(CLOUD_LINK_REVOKED));
-  const connect = hasCloudPublicConfig
-    ? connectEnabled({
-        cliDesired: yield* CliState.readCliDesiredCloudLink,
-        cliMode: yield* CliState.readCliDesiredLinkMode,
-        managedTunnel: Option.isSome(yield* secrets.get(CLOUD_ENDPOINT_RUNTIME_CONFIG)),
-        revoked: connectRevoked,
-      })
-    : null;
+  const connectRevoked = Option.isSome(yield* secrets.get(CLOUD_LINK_REVOKED));
+  const connect = connectEnabled({
+    cliDesired: yield* CliState.readCliDesiredCloudLink,
+    cliMode: yield* CliState.readCliDesiredLinkMode,
+    managedTunnel: Option.isSome(yield* secrets.get(CLOUD_ENDPOINT_RUNTIME_CONFIG)),
+    revoked: connectRevoked,
+  });
+  const relayUrl =
+    Option.getOrNull(yield* readSecretRelayUrl(secrets)) ??
+    Option.getOrNull(yield* CliTokenManager.readStoredCliRelayUrl()) ??
+    normalizeSecureRelayUrl(entries.COVECODE_RELAY_URL ?? "") ??
+    normalizeSecureRelayUrl(entries.T3CODE_RELAY_URL ?? "") ??
+    Option.getOrNull(yield* optionalRelayUrlConfig.pipe(Effect.orElseSucceed(() => Option.none())));
   // Another home's service doesn't read this home's service.env.
   const servesThisHome = service.installed && service.otherBaseDir === undefined;
   return {
     service,
     connect,
     connectRevoked,
+    relayUrl,
     lan: Option.getOrElse(lan, () => servesThisHome),
     lanFromOldDefault: Option.isNone(lan) && servesThisHome && entries.T3CODE_HOST === undefined,
     host: entries.T3CODE_HOST,
@@ -92,17 +117,17 @@ const readSetup = Effect.fn("cli.up.read_setup")(function* () {
 });
 
 /**
- * The routes `t3 up` starts from. With no route flag it asks about every
+ * The routes `cove up` starts from. With no route flag it asks about every
  * route, starting a machine with no service from Cove Connect. Any route flag
  * means it asks nothing and keeps the routes not named as they are.
  */
 export const planRoutes = (
-  setup: { readonly installed: boolean; readonly connect: boolean | null; readonly lan: boolean },
+  setup: { readonly installed: boolean; readonly connect: boolean; readonly lan: boolean },
   flags: { readonly connect: Option.Option<boolean>; readonly lan: Option.Option<boolean> },
 ) => {
   const ask = Option.isNone(flags.connect) && Option.isNone(flags.lan);
   const start = {
-    connect: setup.connect === true || (ask && !setup.installed && setup.connect !== null),
+    connect: setup.connect || (ask && !setup.installed),
     lan: setup.lan,
   };
   return {
@@ -110,9 +135,7 @@ export const planRoutes = (
       connect: Option.getOrElse(flags.connect, () => start.connect),
       lan: Option.getOrElse(flags.lan, () => start.lan),
     } satisfies Routes,
-    ask: ask
-      ? (["connect", "lan"] as const).filter((r) => r !== "connect" || setup.connect !== null)
-      : [],
+    ask: ask ? (["connect", "lan"] as const) : [],
   };
 };
 
@@ -121,7 +144,10 @@ const needsRestart = (before: Routes, after: Routes) =>
   after.lan !== before.lan || (after.connect && !before.connect);
 
 const CHOICES = {
-  connect: { title: "Cove Connect", description: "Creates a tunnel to control your PC." },
+  connect: {
+    title: "Cove Connect",
+    description: "Sign in to a control panel and create a tunnel to control your PC.",
+  },
   lan: { title: "Local network", description: "LAN and tailnet. Pairing code required." },
 } satisfies Record<Route, { readonly title: string; readonly description: string }>;
 
@@ -159,21 +185,19 @@ const formatSetup = (setup: Setup, hints: Hints) => {
       !service.supported
         ? "unavailable"
         : service.installed
-          ? `installed · t3@${service.installedVersion ?? packageJson.version}`
+          ? `installed · cove@${service.installedVersion ?? packageJson.version}`
           : "not installed",
     ],
-    ...(setup.connect === null
-      ? []
-      : [
-          [
-            "Cove Connect",
-            setup.connect
-              ? "on · your T3 account"
-              : setup.connectRevoked
-                ? `off · link revoked. Run \`${hints.connect}\`.`
-                : "off",
-          ] as const,
-        ]),
+    [
+      "Cove Connect",
+      setup.connect
+        ? setup.relayUrl !== null
+          ? `on · ${setup.relayUrl}`
+          : "on"
+        : setup.connectRevoked
+          ? `off · link revoked. Run \`${hints.connect}\`.`
+          : "off",
+    ],
     [
       "Local network",
       setup.host !== undefined
@@ -199,10 +223,19 @@ const formatSetup = (setup: Setup, hints: Hints) => {
   ].join("\n");
 };
 
-const formatNextSteps = (routes: Routes, serviceInstalled: boolean, hints: Hints) =>
+const formatNextSteps = (
+  routes: Routes,
+  serviceInstalled: boolean,
+  hints: Hints,
+  relayUrl: string | null,
+) =>
   [
     ...(routes.connect
-      ? ["On your other device, sign in to Cove Connect with the same account."]
+      ? [
+          relayUrl !== null
+            ? `On your other device, sign in to Cove Connect (${relayUrl}) with the same account.`
+            : "On your other device, sign in to Cove Connect with the same account.",
+        ]
       : []),
     ...(routes.lan ? [`Run \`${hints.pair}\`. Use the code on your other device.`] : []),
     ...(routes.connect || routes.lan
@@ -220,6 +253,7 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
   readonly baseDir: Option.Option<string>;
   readonly connect: Option.Option<boolean>;
   readonly lan: Option.Option<boolean>;
+  readonly controlPlane: Option.Option<string>;
   readonly yes: boolean;
   readonly headless: boolean;
 }) {
@@ -230,6 +264,7 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
     onSome: (dir) => ["--base-dir", dir],
   });
   const hints = yield* resolveHints(flags.baseDir);
+  const explicitControlPlane = yield* parseControlPlaneFlag(flags.controlPlane);
   const before = yield* readSetup();
   // Before any question or write: install would refuse only after both.
   if (before.service.otherBaseDir !== undefined) {
@@ -238,17 +273,10 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
       baseDir,
     });
   }
-  if (before.connect === null && Option.getOrElse(flags.connect, () => false)) {
-    return yield* new CliError.UserError({
-      cause: "connect",
-      userMessage: "Cove Connect is unavailable in this build.",
-    });
-  }
 
-  const current = { connect: before.connect === true, lan: before.lan };
+  const current = { connect: before.connect, lan: before.lan };
   // A publish-only link is not "on", but a rollback must put it back.
   const priorPublishOnly =
-    hasCloudPublicConfig &&
     (yield* CliState.readCliDesiredCloudLink) &&
     (yield* CliState.readCliDesiredLinkMode) === "publish_only";
   const plan = planRoutes({ ...before, installed: before.service.installed }, flags);
@@ -275,12 +303,33 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
   } else if (plan.ask.length > 0 && !flags.yes && !before.service.installed) {
     return yield* new CliError.UserError({
       cause: "routes",
-      userMessage: `No terminal. Choose access with ${
-        before.connect === null ? "--lan" : "--connect or --lan"
-      }, or use --yes for the default. See \`t3 up --help\`.`,
+      userMessage:
+        "No terminal. Choose access with --connect or --lan, or use --yes for the default. See `cove up --help`.",
     });
   }
-  if (routes.connect && !current.connect) yield* requireConnectAllowed;
+  if (
+    routes.connect &&
+    Option.isSome(explicitControlPlane) &&
+    current.connect &&
+    before.relayUrl !== null &&
+    explicitControlPlane.value !== before.relayUrl
+  ) {
+    const logoutCommand = (yield* resolveHostCliCommand("connect logout", baseDirArgs)).command;
+    return yield* new CliError.UserError({
+      cause: "control-plane",
+      userMessage: `This machine is already linked to ${before.relayUrl}. Run \`${logoutCommand}\` first to switch control panels.`,
+    });
+  }
+  let selectedRelayUrl = Option.none<string>();
+  if (routes.connect && !current.connect) {
+    yield* requireConnectAllowed;
+    selectedRelayUrl = yield* resolveControlPlaneUrl({
+      controlPlane: flags.controlPlane,
+      interactive,
+    });
+    if (Option.isNone(selectedRelayUrl)) return yield* Console.log("Nothing changed.");
+    yield* rejectControlPlaneSwitchIfLinked(selectedRelayUrl.value, flags.baseDir);
+  }
   if (routes.lan && !current.lan) {
     const policy = yield* ManagedPolicy.ManagedPolicy;
     if (!ManagedLimits.allowsRemoteClients(policy)) {
@@ -293,7 +342,7 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
       yield* disconnectCloud({ clearAuthorization: false });
     }
     if (current.lan) yield* CliService.writeServiceEnv(baseDir, { T3CODE_LAN: "false" });
-    return yield* Console.log(formatNextSteps(routes, false, hints));
+    return yield* Console.log(formatNextSteps(routes, false, hints, before.relayUrl));
   }
   const { installedVersion } = before.service;
   const newer =
@@ -325,6 +374,7 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
   if (routes.connect && !current.connect) {
     const linked = yield* linkEnvironmentForConnect({
       headless: flags.headless,
+      relayUrl: Option.getOrThrow(selectedRelayUrl),
     });
     if (linked === null) return;
     yield* Console.log(
@@ -385,7 +435,7 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
     yield* printServeCommand("Background service unavailable.");
   } else {
     if (newer) {
-      yield* Console.log(`Keeping installed service version t3@${installedVersion}.`);
+      yield* Console.log(`Keeping installed service version cove@${installedVersion}.`);
     }
     if (update && !interactive) {
       yield* Console.log("Updating Cove Code. Running agent turns will stop.");
@@ -434,7 +484,7 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
         }
         if (outcome === "skipped") {
           yield* Console.log(
-            "The installed service was not restarted. Run `t3 service status` to see why.",
+            "The installed service was not restarted. Run `cove service status` to see why.",
           );
         }
         started = outcome === "restarted";
@@ -447,9 +497,10 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
   yield* Console.log(
     // From what took effect: a failed service step can undo a choice.
     `\nThis machine\n${formatSetup(after, hints)}\n\n${formatNextSteps(
-      { connect: after.connect === true, lan: after.lan },
+      { connect: after.connect, lan: after.lan },
       after.service.installed,
       hints,
+      after.relayUrl,
     )}`,
   );
 });
@@ -457,9 +508,7 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
 export const upCommand = Command.make("up", {
   ...projectLocationFlags,
   connect: Flag.Boolean("connect").pipe(
-    Flag.withDescription(
-      "Allow access through Cove Connect with your T3 account. Turn off with --no-connect.",
-    ),
+    Flag.withDescription("Allow access through Cove Connect. Turn off with --no-connect."),
     Flag.optional,
   ),
   lan: Flag.Boolean("lan").pipe(
@@ -468,6 +517,7 @@ export const upCommand = Command.make("up", {
     ),
     Flag.optional,
   ),
+  controlPlane: controlPlaneFlag,
   yes: Flag.Boolean("yes").pipe(
     Flag.withDescription(
       "Ask nothing. Keep the access settings; a new machine gets Cove Connect. A restart stops running agent turns.",
@@ -481,21 +531,25 @@ export const upCommand = Command.make("up", {
     "Set up remote access and the Cove Code background service. Access flags skip the question, and routes not named keep their settings. Without a terminal, a needed restart runs without asking and stops running agent turns.",
   ),
   Command.withExamples([
-    { command: "t3 up", description: "Choose remote access." },
-    { command: "t3 up --connect", description: "Turn on Cove Connect. Keep other settings." },
-    { command: "t3 up --lan", description: "Allow LAN access with pairing codes." },
-    { command: "t3 up --no-lan", description: "Stop LAN access." },
-    { command: "t3 up --yes", description: "Take the defaults with no questions." },
-    { command: "t3 status --json", description: "Read the settings from a script." },
+    { command: "cove up", description: "Choose remote access." },
+    {
+      command: "cove up --connect --control-plane https://cp.example.com",
+      description: "Turn on Cove Connect with a control panel. Keep other settings.",
+    },
+    { command: "cove up --lan", description: "Allow LAN access with pairing codes." },
+    { command: "cove up --no-lan", description: "Stop LAN access." },
+    { command: "cove up --yes", description: "Take the defaults with no questions." },
+    { command: "cove status --json", description: "Read the settings from a script." },
   ]),
   Command.withHandler((flags) => runCloudCommand(flags, setUp(flags), { quietLogs: true })),
 );
 
 export const connectCommand = Command.make("connect", {
   ...projectLocationFlags,
+  controlPlane: controlPlaneFlag,
   headless: headlessFlag,
 }).pipe(
-  Command.withDescription("Set up Cove Connect for this machine. Same as `t3 up --connect`."),
+  Command.withDescription("Set up Cove Connect for this machine. Same as `cove up --connect`."),
   Command.withHandler((flags) =>
     runCloudCommand(
       flags,
@@ -506,7 +560,7 @@ export const connectCommand = Command.make("connect", {
   Command.withSubcommands(connectSubcommands),
 );
 
-/** `t3 status --json`, for scripts and agents. */
+/** `cove status --json`, for scripts and agents. */
 const setupJson = (setup: Setup) =>
   JSON.stringify(
     {
@@ -516,8 +570,11 @@ const setupJson = (setup: Setup) =>
         installedVersion: setup.service.installedVersion ?? null,
         otherBaseDir: setup.service.otherBaseDir ?? null,
       },
-      connect:
-        setup.connect === null ? null : { enabled: setup.connect, revoked: setup.connectRevoked },
+      connect: {
+        enabled: setup.connect,
+        revoked: setup.connectRevoked,
+        controlPlaneUrl: setup.relayUrl,
+      },
       lan: {
         enabled: setup.lan,
         inheritedDefault: setup.lanFromOldDefault,

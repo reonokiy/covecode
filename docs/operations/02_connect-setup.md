@@ -19,7 +19,7 @@ of client builds. Run the database migrations before serving traffic.
 
 Verify `GET /.well-known/cove-control-plane` at the public origin. Clients
 read that metadata before signing in. Give users that origin as their control
-plane address; `T3CODE_RELAY_URL` selects the default deployment for builds
+plane address; `COVECODE_RELAY_URL` selects the default deployment for builds
 and server configuration. OIDC configuration comes from the selected control
 plane, not a client-side Clerk JWT template.
 

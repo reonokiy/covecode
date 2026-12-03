@@ -27,10 +27,16 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
+import { normalizeSecureRelayUrl } from "@t3tools/shared/relayUrl";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ExternalLauncher from "../process/externalLauncher.ts";
 import { renderLoopbackAuthorizationCompleteHtml } from "./cliAuthHtml.ts";
-import { type CloudCliOidcEndpoints, resolveCloudCliOidcConfig } from "./publicConfig.ts";
+import { RELAY_URL_SECRET } from "./config.ts";
+import {
+  type CloudCliOidcEndpoints,
+  makeResolveCloudCliOidcConfig,
+  optionalRelayUrlConfig,
+} from "./publicConfig.ts";
 
 const CLOUD_CLI_OAUTH_TOKEN_SECRET = "cloud-cli-oauth-token";
 const CLOUD_CLI_OAUTH_CALLBACK_TIMEOUT = Duration.minutes(10);
@@ -123,8 +129,13 @@ const PersistedToken = Schema.Struct({
   idToken: Schema.optional(Schema.String),
   expiresAtEpochMs: Schema.Number,
   identity: Schema.optional(Schema.String),
+  relayUrl: Schema.optional(Schema.String),
 });
 export type PersistedToken = typeof PersistedToken.Type;
+
+export interface CloudCliAuthOptions {
+  readonly relayUrl?: string;
+}
 
 const JWT_COMPACT_RE = /^[^.\s]+\.[^.\s]+\.[^.\s]+$/u;
 
@@ -287,12 +298,16 @@ const isCloudCliTokenManagerError = Schema.is(CloudCliTokenManagerError);
 export class CloudCliTokenManager extends Context.Service<
   CloudCliTokenManager,
   {
-    readonly get: Effect.Effect<
+    readonly get: (
+      options?: CloudCliAuthOptions,
+    ) => Effect.Effect<
       | { readonly _tag: "Authorized"; readonly token: PersistedToken }
       | { readonly _tag: "HeadlessRequested" },
       CloudCliTokenManagerError | Terminal.QuitError
     >;
-    readonly getExisting: Effect.Effect<Option.Option<PersistedToken>, CloudCliTokenManagerError>;
+    readonly getExisting: (
+      options?: CloudCliAuthOptions,
+    ) => Effect.Effect<Option.Option<PersistedToken>, CloudCliTokenManagerError>;
     readonly hasCredential: Effect.Effect<boolean, CloudCliTokenManagerError>;
     readonly store: (token: PersistedToken) => Effect.Effect<void, CloudCliTokenManagerError>;
     readonly clear: Effect.Effect<void, CloudCliTokenManagerError>;
@@ -306,6 +321,39 @@ function stringToBytes(value: string): Uint8Array {
 function bytesToString(value: Uint8Array): string {
   return new TextDecoder().decode(value);
 }
+
+export const readStoredCliRelayUrl = Effect.fn("cloud.cli_token.read_stored_relay_url")(
+  function* () {
+    const secrets = yield* ServerSecretStore.ServerSecretStore;
+    const encoded = yield* secrets.get(CLOUD_CLI_OAUTH_TOKEN_SECRET);
+    if (Option.isNone(encoded)) return Option.none<string>();
+    const token = yield* decodePersistedToken(bytesToString(encoded.value));
+    return Option.fromNullishOr(normalizeSecureRelayUrl(token.relayUrl ?? ""));
+  },
+  Effect.orElseSucceed(() => Option.none<string>()),
+);
+
+const resolveInstalledRelayUrl = (secrets: ServerSecretStore.ServerSecretStore["Service"]) =>
+  secrets.get(RELAY_URL_SECRET).pipe(
+    Effect.map((bytes) =>
+      Option.flatMap(bytes, (value) =>
+        Option.fromNullishOr(normalizeSecureRelayUrl(bytesToString(value))),
+      ),
+    ),
+    Effect.orElseSucceed(() => Option.none<string>()),
+  );
+
+const tokenMatchesRelayUrl = (
+  token: PersistedToken,
+  targetRelayUrl: string | undefined,
+  installedRelayUrl: Option.Option<string>,
+): boolean => {
+  if (targetRelayUrl === undefined) return true;
+  if (token.relayUrl !== undefined) {
+    return normalizeSecureRelayUrl(token.relayUrl) === targetRelayUrl;
+  }
+  return Option.isNone(installedRelayUrl) || installedRelayUrl.value === targetRelayUrl;
+};
 
 const readTokenResponse = Effect.fn("cloud.cli_token.read_token_response")(function* (
   response: HttpClientResponse.HttpClientResponse,
@@ -451,8 +499,17 @@ const pollDeviceToken = Effect.fn("cloud.cli_token.poll_device_token")(function*
 });
 
 export const deviceAuthorizationLogin = Effect.fn("cloud.cli_token.device_authorization_login")(
-  function* <E, R>(showPrompt: (prompt: DeviceAuthorizationPrompt) => Effect.Effect<void, E, R>) {
-    const metadata = yield* resolveCloudCliOidcConfig;
+  function* <E, R>(
+    showPrompt: (prompt: DeviceAuthorizationPrompt) => Effect.Effect<void, E, R>,
+    options?: CloudCliAuthOptions,
+  ) {
+    const requestedRelayUrl =
+      options?.relayUrl !== undefined
+        ? (normalizeSecureRelayUrl(options.relayUrl) ?? options.relayUrl)
+        : undefined;
+    const metadata = yield* makeResolveCloudCliOidcConfig(
+      requestedRelayUrl !== undefined ? { relayUrl: requestedRelayUrl } : {},
+    );
     if (metadata.deviceAuthorizationEndpoint === undefined) {
       return yield* new CloudCliAuthorizationError({
         cause:
@@ -483,12 +540,25 @@ export const deviceAuthorizationLogin = Effect.fn("cloud.cli_token.device_author
       userCode: authorization.user_code,
       expiresIn,
     });
-    return yield* pollDeviceToken(metadata, authorization.device_code, interval).pipe(
+    const result = yield* pollDeviceToken(metadata, authorization.device_code, interval).pipe(
       Effect.timeout(expiresIn),
       Effect.catchTags({
         TimeoutError: (cause) => Effect.fail(new CloudCliAuthorizationTimeoutError({ cause })),
       }),
     );
+    const tokenRelayUrl =
+      requestedRelayUrl !== undefined
+        ? normalizeSecureRelayUrl(requestedRelayUrl)
+        : Option.getOrNull(
+            yield* optionalRelayUrlConfig.pipe(Effect.orElseSucceed(() => Option.none())),
+          );
+    return {
+      ...result,
+      token: {
+        ...result.token,
+        ...(tokenRelayUrl !== null ? { relayUrl: tokenRelayUrl } : {}),
+      } satisfies PersistedToken,
+    };
   },
 );
 
@@ -521,7 +591,10 @@ export const make = Effect.gen(function* () {
     return Option.some(yield* decodePersistedToken(bytesToString(encoded.value)));
   });
 
-  const refresh = Effect.fn("cloud.cli_token.refresh")(function* (token: PersistedToken) {
+  const refresh = Effect.fn("cloud.cli_token.refresh")(function* (
+    token: PersistedToken,
+    requestedRelayUrl?: string,
+  ) {
     if (token.refreshToken.length === 0) {
       return yield* new CloudCliCredentialRefreshError({
         status: 401,
@@ -529,7 +602,13 @@ export const make = Effect.gen(function* () {
         cause: "No refresh token stored.",
       });
     }
-    const metadata = yield* resolveCloudCliOidcConfig;
+    const effectiveRelayUrl =
+      (requestedRelayUrl !== undefined ? normalizeSecureRelayUrl(requestedRelayUrl) : null) ??
+      normalizeSecureRelayUrl(token.relayUrl ?? "") ??
+      undefined;
+    const metadata = yield* makeResolveCloudCliOidcConfig(
+      effectiveRelayUrl !== undefined ? { relayUrl: effectiveRelayUrl } : {},
+    );
     const { token: refreshed } = yield* exchangeToken(metadata, {
       grant_type: "refresh_token",
       refresh_token: token.refreshToken,
@@ -543,11 +622,22 @@ export const make = Effect.gen(function* () {
       ...(refreshed.idToken === undefined && token.idToken !== undefined
         ? { idToken: token.idToken }
         : {}),
+      ...(effectiveRelayUrl !== undefined
+        ? { relayUrl: effectiveRelayUrl }
+        : token.relayUrl !== undefined
+          ? { relayUrl: token.relayUrl }
+          : {}),
     } satisfies PersistedToken;
   });
 
-  const login = Effect.fn("cloud.cli_token.login")(function* () {
-    const metadata = yield* resolveCloudCliOidcConfig;
+  const login = Effect.fn("cloud.cli_token.login")(function* (requestedRelayUrl?: string) {
+    const normalizedRequested =
+      requestedRelayUrl !== undefined
+        ? (normalizeSecureRelayUrl(requestedRelayUrl) ?? requestedRelayUrl)
+        : undefined;
+    const metadata = yield* makeResolveCloudCliOidcConfig(
+      normalizedRequested !== undefined ? { relayUrl: normalizedRequested } : {},
+    );
     const { verifier, challenge, state } = yield* makePkceRequest;
     const callback = yield* Deferred.make<
       string,
@@ -629,12 +719,36 @@ export const make = Effect.gen(function* () {
       client_id: metadata.clientId,
       code_verifier: verifier,
     });
-    return { _tag: "Authorized", token } as const;
+    const tokenRelayUrl =
+      normalizedRequested !== undefined
+        ? normalizeSecureRelayUrl(normalizedRequested)
+        : Option.getOrNull(
+            yield* optionalRelayUrlConfig.pipe(Effect.orElseSucceed(() => Option.none())),
+          );
+    return {
+      _tag: "Authorized",
+      token: {
+        ...token,
+        ...(tokenRelayUrl !== null ? { relayUrl: tokenRelayUrl } : {}),
+      } satisfies PersistedToken,
+    } as const;
   });
 
-  const getExistingNoLock = Effect.fn("cloud.cli_token.get_existing_no_lock")(function* () {
+  const getExistingNoLock = Effect.fn("cloud.cli_token.get_existing_no_lock")(function* (
+    options?: CloudCliAuthOptions,
+  ) {
+    const targetRelayUrl =
+      options?.relayUrl !== undefined
+        ? (normalizeSecureRelayUrl(options.relayUrl) ?? options.relayUrl)
+        : undefined;
     const token = yield* read();
     if (Option.isNone(token)) return token;
+    if (
+      targetRelayUrl !== undefined &&
+      !tokenMatchesRelayUrl(token.value, targetRelayUrl, yield* resolveInstalledRelayUrl(secrets))
+    ) {
+      return Option.none<PersistedToken>();
+    }
     const now = yield* Clock.currentTimeMillis;
     if (token.value.expiresAtEpochMs - CLOUD_CLI_OAUTH_REFRESH_EARLY_MS > now) {
       return token;
@@ -642,53 +756,58 @@ export const make = Effect.gen(function* () {
     return Option.some(
       // The endpoint can rotate the refresh token before shutdown interrupts us.
       // Keep the lock through persistence; the exchange still times out internally.
-      yield* refresh(token.value).pipe(Effect.flatMap(persist), Effect.uninterruptible),
+      yield* refresh(token.value, targetRelayUrl).pipe(
+        Effect.flatMap(persist),
+        Effect.uninterruptible,
+      ),
     );
   });
 
-  const getExisting = semaphore.withPermits(1)(
-    getExistingNoLock().pipe(
-      Effect.mapError((cause) =>
-        isCloudCliCredentialRefreshError(cause)
-          ? cause
-          : new CloudCliCredentialRefreshError({
-              cause,
-              ...(HttpClientError.isHttpClientError(cause) &&
-              cause.reason._tag === "StatusCodeError"
-                ? { status: cause.reason.response.status }
-                : {}),
-            }),
+  const getExisting = (options?: CloudCliAuthOptions) =>
+    semaphore.withPermits(1)(
+      getExistingNoLock(options).pipe(
+        Effect.mapError((cause) =>
+          isCloudCliCredentialRefreshError(cause)
+            ? cause
+            : new CloudCliCredentialRefreshError({
+                cause,
+                ...(HttpClientError.isHttpClientError(cause) &&
+                cause.reason._tag === "StatusCodeError"
+                  ? { status: cause.reason.response.status }
+                  : {}),
+              }),
+        ),
+        Effect.provide(services),
       ),
-      Effect.provide(services),
-    ),
-  );
+    );
   const hasCredential = semaphore.withPermits(1)(
     read().pipe(
       Effect.map(Option.isSome),
       Effect.mapError((cause) => new CloudCliCredentialReadError({ cause })),
     ),
   );
-  const get = semaphore.withPermits(1)(
-    Effect.gen(function* () {
-      const token = yield* getExistingNoLock().pipe(
-        Effect.orElseSucceed(() => Option.none<PersistedToken>()),
-      );
-      if (Option.isSome(token)) {
-        return { _tag: "Authorized", token: token.value } as const;
-      }
-      const authorization = yield* Effect.scoped(login());
-      return authorization._tag === "Authorized"
-        ? ({ _tag: "Authorized", token: yield* persist(authorization.token) } as const)
-        : authorization;
-    }).pipe(
-      Effect.mapError((cause) =>
-        Terminal.isQuitError(cause) || isCloudCliTokenManagerError(cause)
-          ? cause
-          : new CloudCliAuthorizationError({ cause }),
+  const get = (options?: CloudCliAuthOptions) =>
+    semaphore.withPermits(1)(
+      Effect.gen(function* () {
+        const token = yield* getExistingNoLock(options).pipe(
+          Effect.orElseSucceed(() => Option.none<PersistedToken>()),
+        );
+        if (Option.isSome(token)) {
+          return { _tag: "Authorized", token: token.value } as const;
+        }
+        const authorization = yield* Effect.scoped(login(options?.relayUrl));
+        return authorization._tag === "Authorized"
+          ? ({ _tag: "Authorized", token: yield* persist(authorization.token) } as const)
+          : authorization;
+      }).pipe(
+        Effect.mapError((cause) =>
+          Terminal.isQuitError(cause) || isCloudCliTokenManagerError(cause)
+            ? cause
+            : new CloudCliAuthorizationError({ cause }),
+        ),
+        Effect.provide(services),
       ),
-      Effect.provide(services),
-    ),
-  );
+    );
   const store = Effect.fn("cloud.cli_token.store")(function* (token: PersistedToken) {
     yield* semaphore.withPermits(1)(
       persist(token).pipe(
