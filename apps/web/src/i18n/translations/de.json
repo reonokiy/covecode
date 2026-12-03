@@ -617,7 +617,6 @@
   "95415031a0ab40f5": "Das Relay konnte die Umgebung nicht verknüpfen ({reason}).",
   "cf6c0a128ca2424d": "Das Relay kann den verwalteten Endpunkt nicht bereitstellen ({reason}). Fehlgeschlagener Schritt: {stage}.",
   "b3ba3316beb56b56": "Das Relay kann den verwalteten Endpunkt nicht bereitstellen ({reason}).",
-  "1b164f9fcfd25a9d": "Das Relay hat die Verknüpfung abgelehnt: Dieses Konto hat bereits das Maximum von {maxTunnels} verwalteten Tunneln. Löse eine Umgebung oder verknüpfe ein kostenpflichtiges T3-Chat-Konto in deinen T3-Connect-Kontoeinstellungen im Web oder auf dem Desktop. Pro hebt das Standardlimit auf {pro} an, Premier auf {premier}.",
   "3fa8dd65853cde4a": "Das Relay hat die Verknüpfung abgelehnt: Dieses Konto hat bereits das Maximum von {maxTunnels} verwalteten Tunneln. Löse eine Umgebung, um einen freizugeben.",
   "5860595dfbdb353d": "Das Relay hat einen abgelaufenen Nachweis zum Veröffentlichen von Agentenaktivität abgelehnt.",
   "a9c2a00bd53a7ad6": "Das Relay hat den Nachweis zum Veröffentlichen von Agentenaktivität abgelehnt ({reason}).",
@@ -638,9 +637,6 @@
   "7147a8d6ea393093": "Zeitüberschreitung beim Abmelden des Mobilgeräts vom Relay.",
   "936e50d45c51c355": "Zeitüberschreitung bei der Registrierung der Live-Aktivität beim Relay.",
   "37aced7201e3dfd5": "Zeitüberschreitung beim Abruf des Agentenaktivitäts-Snapshots vom Relay.",
-  "97a0e5a3bfc39f01": "Zeitüberschreitung bei der Suche nach der T3-Chat-Verknüpfung über das Relay.",
-  "90942977620bfa54": "Zeitüberschreitung bei der T3-Chat-Verknüpfungsanfrage über das Relay.",
-  "89b6523bc5027dec": "Zeitüberschreitung beim Trennen von T3 Chat über das Relay.",
   "1b131f4a1e385e63": "Die Relay-URL muss ein sicherer, absoluter HTTPS-Origin sein.",
   "b78ffb07a78ccdaa": "Das DPoP-Zugriffstoken des Relays konnte nicht ausgetauscht werden.",
   "dcb4e4eac85cd701": "Das DPoP-Zugriffstoken des Relays konnte nicht ausgetauscht werden:",
@@ -666,12 +662,6 @@
   "39580b186af968a2": "Die Live-Aktivität konnte nicht beim Relay registriert werden:",
   "eca3f17b9bacc81d": "Der Agentenaktivitäts-Snapshot des Relays konnte nicht gelesen werden.",
   "b807e9d8a69b58e7": "Der Agentenaktivitäts-Snapshot des Relays konnte nicht gelesen werden:",
-  "6631ca029bacc351": "Das verknüpfte T3-Chat-Konto konnte nicht gelesen werden.",
-  "14d596018bb793a0": "Das verknüpfte T3-Chat-Konto konnte nicht gelesen werden:",
-  "36432edd4485ea02": "Die Verknüpfung mit T3 Chat konnte nicht gestartet werden.",
-  "a2ff94aae58fa7a5": "Die Verknüpfung mit T3 Chat konnte nicht gestartet werden:",
-  "cc1e2c278f47a9a3": "Das T3-Chat-Konto konnte nicht getrennt werden.",
-  "ba8abde6fed6eae8": "Das T3-Chat-Konto konnte nicht getrennt werden:",
   "60f753a10ca45e3b": "Das Relay hat unerwartete Berechtigungen für das DPoP-Zugriffstoken gewährt.",
   "db175ac741d0a3c8": "Der DPoP-Nachweis für das Relay-Token konnte nicht erstellt werden.",
   "f8a02d02a4ccb3a2": "Der DPoP-Nachweis für die Relay-Anfrage konnte nicht erstellt werden.",
@@ -679,8 +669,6 @@
   "d2d3f66c9cb4ba50": "Zeitüberschreitung beim Abrufen des Sitzungstokens für Cove Connect.",
   "aaf69bc6cf85dd8d": "Das Sitzungstoken für Cove Connect ist nicht verfügbar.",
   "c5a523273b703349": "Melde dich bei Cove Connect an, bevor du eine Umgebung abmeldest.",
-  "92bcc050c79da547": "Melde dich bei Cove Connect an, bevor du T3 Chat verknüpfst.",
-  "c630a0a08d17a186": "Melde dich bei Cove Connect an, bevor du T3 Chat trennst.",
   "1ccc84eb32b9fea8": "Melde dich bei Cove Connect an, bevor du Relay-Daten lädst.",
   "89542da663b76e40": "T3-Connect-Daten konnten nicht geladen werden.",
   "815d11d0059f89b0": "Diese Verbindung erfordert {scope}.",
@@ -5093,8 +5081,6 @@
   "e535cf8977e2a253": "Abmeldung von {environment} bestätigen",
   "c36af6045c0cf0c3": "Wird abgemeldet…",
   "794422807b4a8af0": "Abmelden",
-  "33816562fde5450a": "Wird geöffnet…",
-  "059a4cf9769039b8": "T3 Chat verknüpfen",
   "d56bcdf4eef03768": "Server abgemeldet",
   "b6be8b2aea76c0be": "Der T3-Connect-Zugriff wurde widerrufen, und ein Host-Platz ist jetzt frei.",
   "90f209d56fdf349a": "Der Server konnte nicht abgemeldet werden.",
@@ -5112,17 +5098,6 @@
     "“ wird aus diesem Konto entfernt."
   ],
   "f34cbe0a6ff533d7": "Der T3-Connect-Zugriff wird widerrufen, ein verwalteter Tunnel wird entfernt, und ein Host-Platz wird frei. Lokale Verbindungen auf deinen Geräten bleiben unverändert.",
-  "ac298836b1483a1a": [
-    "Bestätige auf",
-    " ",
-    {
-      "t": "a",
-      "i": 1,
-      "c": "t3.chat"
-    },
-    " und wähle dann „Aktualisieren“."
-  ],
-  "7364ee75aca1673d": "Auf T3 Chat upgraden",
   "082917bb855b2949": "T3-Connect-Umgebungen konnten nicht geladen werden",
   "6e9c36110fff2893": "Umgebungen werden geladen…",
   "9b401cbc7dee9a8a": "Keine T3-Connect-Umgebungen",
@@ -5178,56 +5153,6 @@
     "."
   ],
   "3bd17825c03a079e": "Von diesem Gerät entfernen",
-  "19082f137f23dea3": "Verknüpfe ein kostenpflichtiges T3-Chat-Konto für mehr T3-Connect-Tunnel: bis zu {pro} mit Pro, {premier} mit Premier.",
-  "fa83ec856513632c": "Nicht verknüpft",
-  "24bab46ab33849d8": "Du bestätigst die Verknüpfung auf t3.chat.",
-  "beee4f20216dd965": "Verknüpfung wird gelöst…",
-  "ce63a11bca54e095": "Verknüpfung lösen",
-  "7a61689a0b789db0": [
-    "Premier · bis zu ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " Tunnel"
-  ],
-  "eadafc8408e122aa": [
-    "Pro · bis zu ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " Tunnel.",
-    " ",
-    {
-      "t": "a",
-      "i": 2,
-      "c": "Auf T3 Chat upgraden"
-    },
-    " ",
-    "auf Premier für ",
-    {
-      "i": 3,
-      "k": "_gt_value_3",
-      "v": "v"
-    },
-    "."
-  ],
-  "b50f44cd6c5c9bfa": [
-    {
-      "t": "a",
-      "i": 1,
-      "c": "Auf T3 Chat upgraden"
-    },
-    " ",
-    "für mehr Tunnel"
-  ],
-  "c62b030942233a2e": "T3-Chat-Verknüpfung konnte nicht geladen werden",
-  "0519fd03437574d7": "Dieser T3-Connect-Server unterstützt keine T3-Chat-Verknüpfung.",
-  "4ca5cd9620f5034e": "Verknüpfung konnte nicht gestartet werden",
-  "cb9a3a318d10fcbf": "Verknüpfung mit T3 Chat konnte nicht gelöst werden",
   "2815f4d8ab3293ee": "T3-Connect-Route hinzugefügt",
   "97e57975f9afd3b5": "Umgebung hinzugefügt",
   "45903399907d2ebb": "{environment} weicht auf Cove Connect aus, wenn die anderen Routen nicht erreichbar sind.",
@@ -5268,17 +5193,6 @@
   "21d0ab2cb7685f9c": "Nicht jetzt",
   "fb4516dffeebe159": "Fertig",
   "a4461ecfdea68985": "In deinem Konto sind noch keine anderen Umgebungen veröffentlicht. Veröffentliche eine von einem anderen Gerät, dann erscheint sie hier.",
-  "ac6b00c217d156e2": "Verknüpfe T3 Chat Pro für bis zu {pro} Tunnel oder Premier für bis zu {premier}.",
-  "4c7f00b3a935fda0": "Upgrade auf T3 Chat Pro für bis zu {pro} Tunnel oder Premier für bis zu {premier}.",
-  "94d4efdfa061e791": "Upgrade auf T3 Chat Premier für bis zu {premier} Tunnel.",
-  "c514527399c1187f": "{used} von {limit} Tunneln in Gebrauch",
-  "ffc87ec00be0bfe9": "T3-Connect-Tunnel in Gebrauch",
-  "43c211068ab48950": "Wechsle zu Tailscale oder hol dir mehr Tunnel, indem du dein T3-Chat-Abo verknüpfst (sorry!)",
-  "0d2e28cc30790c9f": "Wechsle zu Tailscale oder hol dir mehr Tunnel mit einem Upgrade deines T3-Chat-Abos (sorry!)",
-  "897c43fea0cdd373": "Wechsle zu Tailscale oder melde eine Umgebung ab, die du nicht mehr nutzt (sorry!)",
-  "2e8204f5adb9ab51": "T3 Chat verknüpfen",
-  "15d0b952ce2b6cf7": "Tunnel verwalten",
-  "2851d4a61427a90d": "Du hast keine Tunnel mehr (sie kosten uns Geld).",
   "c752acb0b7088295": "Verbunden",
   "a097631b7acab9d8": "Warte auf Genehmigung…",
   "aabd9632196ee7e5": "Verbinde neu…",
@@ -6091,7 +6005,6 @@
   "c843e82bbb4223f6": "{environment} erhält eine verschlüsselte Verbindung, keine öffentliche MCP-Adresse.",
   "91ffc62a69e19703": "Nur von dir genehmigte Apps können sie nutzen. Du kannst sie in den Einstellungen abschalten.",
   "e76bfbe44a97f9e8": "Aktivieren",
-  "6ba196fe7ecd3167": "Tunnel verwalten",
   "1c01241f9e1c5aeb": "Cove Connect unterstützt keine öffentlichen MCP-Verbindungen",
   "56de4632ac0ec639": "Cove Connect verwendet verschlüsselte libp2p-Verbindungen. Eine andere App kann die Adresse der Steuerungsebene nicht als MCP-URL verwenden.",
   "3c6ac687c5416de1": "Wenn die App die Anmeldeseite öffnet, wähle aus, was sie darf, und genehmige es mit deinem T3-Connect-Konto.",
@@ -6117,7 +6030,6 @@
   "9ec433045537acfc": "Erneut prüfen",
   "4185ab55471fc0a7": "Cove Connect wird geprüft…",
   "94fba99bca63be3b": "Bei Cove Connect anmelden",
-  "42cdda78716fe8a7": "Dein T3-Connect-Konto hat keine Tunnel mehr.",
   "27f1ee2a5a0e7d5c": [
     "Starte Cove Code auf ",
     {
@@ -9869,7 +9781,6 @@
   "0e4f42dd41b74e9a": "Klicke auf „Umgebung hinzufügen“, um eine weitere Umgebung zu koppeln.",
   "579a261154e2db62": "MCP-URL kopieren",
   "4a1e6124e121d54f": "Trace-ID kopieren",
-  "8693499e957364d1": "Mehr Tunnel erhalten",
   "903d91cbbe864b52": "Keine gespeicherten Remote-Umgebungen",
   "c6ecee717dfa118b": "So",
   "47ef4ce689384c76": "Mo",

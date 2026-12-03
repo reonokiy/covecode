@@ -1,4 +1,4 @@
-import { MessageSquareIcon, ServerIcon, SmartphoneIcon } from "lucide-react";
+import { ServerIcon, SmartphoneIcon } from "lucide-react";
 import { msg, useMessages } from "gt-react";
 import { type ReactNode, useState } from "react";
 
@@ -7,7 +7,6 @@ import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
 import { MobileClientsUserProfilePage } from "./MobileClientsUserProfilePage";
-import { T3ChatUserProfilePage } from "./T3ChatUserProfilePage";
 import { CoveConnectUserProfilePage } from "./CoveConnectUserProfilePage";
 
 const COVE_CONNECT_ACCOUNT_PAGES = [
@@ -22,12 +21,6 @@ const COVE_CONNECT_ACCOUNT_PAGES = [
     url: "cove-connect",
     icon: <ServerIcon className="size-4" />,
     content: <CoveConnectUserProfilePage />,
-  },
-  {
-    label: "T3 Chat",
-    url: "t3-chat",
-    icon: <MessageSquareIcon className="size-4" />,
-    content: <T3ChatUserProfilePage />,
   },
 ] as const;
 

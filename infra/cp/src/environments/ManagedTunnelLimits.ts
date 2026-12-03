@@ -7,7 +7,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlError from "effect/sql/SqlError";
-import { DEFAULT_MANAGED_TUNNEL_LIMIT, T3CHAT_PLAN_TUNNEL_LIMITS } from "@t3tools/contracts/relay";
+import { DEFAULT_MANAGED_TUNNEL_LIMIT } from "@t3tools/contracts/relay";
 
 import * as RelayConfiguration from "../Config.ts";
 import * as RelayDb from "../db.ts";
@@ -16,7 +16,6 @@ import {
   relayManagedEndpointAllocations,
   relayManagedTunnelLimits,
 } from "../persistence/schema.ts";
-import * as T3ChatAccounts from "../t3chat/T3ChatAccounts.ts";
 
 const MANAGED_TUNNEL_PENDING_WINDOW_MINUTES = 15;
 
@@ -107,33 +106,15 @@ export class ManagedTunnelLimits extends Context.Service<
       input: { readonly userId: string; readonly environmentId: string },
       reserve: Effect.Effect<A, E, R>,
     ) => Effect.Effect<A, E | ManagedTunnelLimitExceeded | ManagedTunnelLimitPersistenceError, R>;
-    /** The user's manual cap, which replaces the default and any T3 Chat plan cap. */
-    readonly getOverride: (input: {
-      readonly userId: string;
-    }) => Effect.Effect<number | null, ManagedTunnelLimitPersistenceError>;
   }
 >()("cove-cp/environments/ManagedTunnelLimits") {}
 
 const make = Effect.gen(function* () {
   const db = yield* RelayDb.RelayDb;
-  const t3Chat = yield* T3ChatAccounts.T3ChatAccounts;
   const config = yield* Effect.serviceOption(RelayConfiguration.RelayConfiguration);
   const configuredDefaultLimit = Option.isSome(config)
     ? (config.value.defaultMaxManagedTunnels ?? DEFAULT_MANAGED_TUNNEL_LIMIT)
     : DEFAULT_MANAGED_TUNNEL_LIMIT;
-
-  // Asked only at the cap, so most links never call T3 Chat. Any failure keeps the lower cap.
-  const t3ChatTunnelLimit = (userId: string) =>
-    t3Chat.getLink({ userId }).pipe(
-      Effect.map((link) =>
-        link && link.plan !== "free" ? T3CHAT_PLAN_TUNNEL_LIMITS[link.plan] : 0,
-      ),
-      Effect.catch((error) =>
-        Effect.logWarning("T3 Chat plan check failed", { userId, error: error.message }).pipe(
-          Effect.as(0),
-        ),
-      ),
-    );
 
   const loadOverride = (userId: string) =>
     db
@@ -150,9 +131,6 @@ const make = Effect.gen(function* () {
       );
 
   return ManagedTunnelLimits.of({
-    getOverride: Effect.fn("relay.managed_tunnel_limits.get_override")(function* (input) {
-      return yield* loadOverride(input.userId);
-    }),
     withCapacity: Effect.fn("relay.managed_tunnel_limits.with_capacity")(function* <A, E, R>(
       input: { readonly userId: string; readonly environmentId: string },
       reserve: Effect.Effect<A, E, R>,
@@ -175,7 +153,7 @@ const make = Effect.gen(function* () {
           );
 
         const override = yield* loadOverride(input.userId);
-        const baseMaxTunnels = override ?? configuredDefaultLimit;
+        const maxTunnels = override ?? configuredDefaultLimit;
 
         const pendingCutoff = DateTime.formatIso(
           DateTime.subtract(yield* DateTime.now, {
@@ -199,27 +177,17 @@ const make = Effect.gen(function* () {
               ),
             );
         const activeTunnels = yield* countSlots(ne);
-        if (activeTunnels < baseMaxTunnels) return yield* reserve;
-
-        // An environment that already holds a counted slot relinks without asking T3 Chat,
-        // so a downgrade or a T3 Chat outage only blocks new environments.
-        if ((yield* countSlots(eq)) > 0) return yield* reserve;
-
-        // A manual override is the exact cap; a T3 Chat plan raises only the default.
-        // Runs under the user lock, bounded by the T3 Chat request timeout.
-        const maxTunnels =
-          t3Chat.available && override === null
-            ? Math.max(baseMaxTunnels, yield* t3ChatTunnelLimit(input.userId))
-            : baseMaxTunnels;
-        if (activeTunnels >= maxTunnels) {
-          return yield* new ManagedTunnelLimitExceeded({
-            userId: input.userId,
-            environmentId: input.environmentId,
-            maxTunnels,
-            activeTunnels,
-          });
+        // An environment that already holds a counted slot can relink even if the cap was lowered.
+        if (activeTunnels < maxTunnels || (yield* countSlots(eq)) > 0) {
+          return yield* reserve;
         }
-        return yield* reserve;
+
+        return yield* new ManagedTunnelLimitExceeded({
+          userId: input.userId,
+          environmentId: input.environmentId,
+          maxTunnels,
+          activeTunnels,
+        });
       });
 
       // Statements inside map their own SqlErrors, so any left here come from opening or committing the transaction.

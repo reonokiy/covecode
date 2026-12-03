@@ -15,12 +15,6 @@ export interface ApnsCredentials {
   readonly environment: ApnsEnvironment;
 }
 
-export interface T3ChatSettings {
-  readonly baseUrl: string;
-  // Shared with T3 Chat: signs link tokens and authenticates relay calls.
-  readonly linkSecret: Redacted.Redacted<string>;
-}
-
 export interface OidcProviderConfiguration {
   readonly issuer: string;
   readonly jwksUri?: string;
@@ -53,7 +47,6 @@ export class RelayConfiguration extends Context.Service<
     readonly managedEndpointBaseDomain: string | undefined;
     readonly managedEndpointNamespace: string | undefined;
     readonly defaultMaxManagedTunnels?: number;
-    readonly t3Chat?: T3ChatSettings;
   }
 >()("cove-cp/Config/RelayConfiguration") {}
 

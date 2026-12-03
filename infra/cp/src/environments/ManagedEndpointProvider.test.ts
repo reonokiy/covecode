@@ -127,7 +127,6 @@ function makeHarness(options: AllocationHarnessOptions = {}) {
   });
 
   const limitsLayer = Layer.mock(ManagedTunnelLimits.ManagedTunnelLimits, {
-    getOverride: () => Effect.succeed(null),
     withCapacity: (input, reserve) =>
       Effect.gen(function* () {
         const active = options.activeOtherTunnels ?? 0;

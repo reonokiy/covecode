@@ -71,8 +71,6 @@ import * as HeldHooks from "./hooks/HeldHooks.ts";
 import * as HookForwarder from "./hooks/HookForwarder.ts";
 import * as HookInbox from "./hooks/HookInbox.ts";
 import * as RelayHttpApi from "./http/Api.ts";
-import * as MobileTelemetry from "./mobileTelemetry/MobileTelemetry.ts";
-import * as T3ChatAccounts from "./t3chat/T3ChatAccounts.ts";
 
 const MAX_HTTP_BODY_BYTES = 4 * 1024 * 1024;
 const CLEANUP_INTERVAL = Duration.minutes(15);
@@ -98,7 +96,6 @@ export interface ControlPlaneServerOptions {
   readonly managedEndpointBaseDomain?: string;
   readonly managedEndpointNamespace?: string;
   readonly defaultMaxManagedTunnels?: number;
-  readonly t3Chat?: RelayConfiguration.T3ChatSettings;
   readonly libp2p?: {
     readonly enabled?: boolean;
     readonly listenMultiaddrs?: ReadonlyArray<string>;
@@ -407,7 +404,6 @@ export async function startControlPlaneServer(
         ...(options.defaultMaxManagedTunnels !== undefined
           ? { defaultMaxManagedTunnels: options.defaultMaxManagedTunnels }
           : {}),
-        ...(options.t3Chat !== undefined ? { t3Chat: options.t3Chat } : {}),
       };
 
       const platformLayer = Layer.mergeAll(
@@ -436,10 +432,7 @@ export async function startControlPlaneServer(
       const linksLayer = EnvironmentLinks.layer.pipe(Layer.provideMerge(baseLayer));
       const credentialsLayer = EnvironmentCredentials.layer.pipe(Layer.provideMerge(baseLayer));
       const allocationsLayer = ManagedEndpointAllocations.layer.pipe(Layer.provideMerge(baseLayer));
-      const t3ChatLayer = T3ChatAccounts.layer.pipe(Layer.provideMerge(baseLayer));
-      const tunnelLimitsLayer = ManagedTunnelLimits.layer.pipe(
-        Layer.provideMerge(Layer.mergeAll(baseLayer, t3ChatLayer)),
-      );
+      const tunnelLimitsLayer = ManagedTunnelLimits.layer.pipe(Layer.provideMerge(baseLayer));
       const tunnelRegistryLayer = (
         libp2pEnabled ? Libp2pTunnelRegistry.layerLive : Libp2pTunnelRegistry.layerDisabled
       ).pipe(Layer.provideMerge(Layer.mergeAll(baseLayer, allocationsLayer, linksLayer)));
@@ -597,18 +590,6 @@ export async function startControlPlaneServer(
         ),
       );
 
-      // Telemetry stays disabled by default on self-hosted relays (zero Axiom forwarding).
-      const disabledMobileTelemetryLayer = Layer.succeed(
-        MobileTelemetry.MobileTelemetry,
-        MobileTelemetry.MobileTelemetry.of({
-          handle: Effect.fn("relay.mobile_telemetry.disabled")(() =>
-            Effect.succeed(
-              HttpServerResponse.jsonUnsafe({ error: "telemetry_disabled" }, { status: 503 }),
-            ),
-          ),
-        }),
-      );
-
       const sharedServicesLayer = Layer.mergeAll(
         baseLayer,
         oidcAuthLayer,
@@ -618,7 +599,6 @@ export async function startControlPlaneServer(
         linksLayer,
         credentialsLayer,
         allocationsLayer,
-        t3ChatLayer,
         tunnelLimitsLayer,
         tunnelRegistryLayer,
         managedEndpointProviderLayer,
@@ -643,7 +623,6 @@ export async function startControlPlaneServer(
         hookInboxLayer,
         heldHooksLayer,
         hookForwarderLayer,
-        disabledMobileTelemetryLayer,
       );
 
       const sharedContext = yield* Layer.buildWithMemoMap(sharedServicesLayer, memoMap, scope);
@@ -761,7 +740,6 @@ export async function startControlPlaneServer(
       RelayHttpApi.layerDpopClientApi,
       RelayHttpApi.layerServerApi,
       HookForwarder.layerApi,
-      MobileTelemetry.layerApi,
     ).pipe(
       Layer.provideMerge(authLayers),
       HttpRouter.provideRequest(sharedContextLayer),
