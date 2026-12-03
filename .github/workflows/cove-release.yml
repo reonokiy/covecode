@@ -160,7 +160,7 @@ jobs:
       clerk_cli_oauth_client_id: ""
 
   control_panel:
-    needs: desktop
+    needs: bundle
     permissions:
       contents: read
       packages: write
@@ -169,7 +169,7 @@ jobs:
       publish: true
 
   web:
-    needs: [bundle, desktop]
+    needs: bundle
     permissions:
       contents: read
       packages: write
@@ -178,7 +178,7 @@ jobs:
       version: ${{ needs.bundle.outputs.version }}
 
   publish:
-    needs: [bundle, control_panel, web]
+    needs: [bundle, desktop, control_panel, web]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
