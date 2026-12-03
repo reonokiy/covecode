@@ -3,6 +3,8 @@ import { getImage, Image } from "astro:assets";
 import appIcon from "../assets/icon.webp";
 import socialCard from "../assets/social-card.webp";
 import "@fontsource-variable/inter";
+import "@fontsource/ibm-plex-serif/400.css";
+import "@fontsource/ibm-plex-serif/500.css";
 import { GITHUB_REPOSITORY_URL, UPSTREAM_REPOSITORY_URL } from "../lib/site";
 import { MARKETING_STATS } from "../lib/stats";
 import { type JsonLd, jsonLdGraph, organizationJsonLd, websiteJsonLd } from "../lib/seo";
@@ -66,10 +68,11 @@ const canonicalUrl = new URL(Astro.url.pathname, Astro.site);
 const githubStars = MARKETING_STATS.githubStars;
 ---
 
-<html lang={locale}>
+<html lang={locale} data-theme="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#ffffff" />
     <meta name="description" content={description} />
     {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonicalUrl} />}
     <meta property="og:type" content="website" />
@@ -98,6 +101,19 @@ const githubStars = MARKETING_STATS.githubStars;
       </>
     )}
     <title>{title}</title>
+    <script is:inline>
+      (() => {
+        try {
+          const saved = localStorage.getItem("cove-theme");
+          const theme = saved === "dark" ? "dark" : "light";
+          document.documentElement.dataset.theme = theme;
+          document.documentElement.style.colorScheme = theme;
+        } catch {
+          document.documentElement.dataset.theme = "light";
+          document.documentElement.style.colorScheme = "light";
+        }
+      })();
+    </script>
     <script is:inline type="application/ld+json" set:html={structuredData} />
   </head>
   <body>
@@ -105,23 +121,21 @@ const githubStars = MARKETING_STATS.githubStars;
       <nav class="nav">
         <div class="nav-inner">
           <a href={homeHref} class="nav-brand" aria-label={t.homeLabel}>
-            <svg
-              class="nav-brand-mark"
-              viewBox="20 20 80 88"
-              fill="currentColor"
-              aria-hidden="true"
-            >
-              <path d="M93.7 34.3 A42 42 0 1 0 93.7 93.7 A8 8 0 0 0 82.38 82.38 A26 26 0 1 1 82.38 45.62 A8 8 0 0 0 93.7 34.3 Z M80 64 A12 12 0 1 1 56 64 A12 12 0 1 1 80 64 Z" />
-            </svg>
-            <span class="nav-brand-word">Cove</span><span class="nav-brand-name">Code</span>
+            <span class="nav-brand-badge" aria-hidden="true">
+              <svg class="nav-brand-mark" viewBox="20 20 80 88" fill="currentColor">
+                <path d="M93.7 34.3 A42 42 0 1 0 93.7 93.7 A8 8 0 0 0 82.38 82.38 A26 26 0 1 1 82.38 45.62 A8 8 0 0 0 93.7 34.3 Z M80 64 A12 12 0 1 1 56 64 A12 12 0 1 1 80 64 Z" />
+              </svg>
+            </span>
+            <span class="nav-brand-text"><span class="nav-brand-word">Cove</span><span class="nav-brand-name">Code</span></span>
           </a>
+
           <div class="nav-right">
             {localizedPath && (
               <details class="nav-lang">
                 <summary class="nav-lang-trigger" aria-label={t.language}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg>
                   <span class="nav-lang-current">{currentLocale.name}</span>
-                  <svg class="nav-lang-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+                  <svg class="nav-lang-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
                 </summary>
                 <ul class="nav-lang-menu">
                   {LOCALES.map((entry) => (
@@ -134,7 +148,7 @@ const githubStars = MARKETING_STATS.githubStars;
                       >
                         {entry.name}
                         {entry.code === locale && (
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>
                         )}
                       </a>
                     </li>
@@ -142,6 +156,21 @@ const githubStars = MARKETING_STATS.githubStars;
                 </ul>
               </details>
             )}
+
+            <button
+              type="button"
+              id="theme-toggle"
+              class="nav-theme-btn"
+              aria-label="Toggle color theme"
+            >
+              <svg class="theme-icon theme-icon--sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-15.07 1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+              </svg>
+              <svg class="theme-icon theme-icon--moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+              </svg>
+            </button>
+
             <a class="nav-link" href={downloadHref}>{t.download}</a>
             <a
               class="nav-stars"
@@ -152,7 +181,7 @@ const githubStars = MARKETING_STATS.githubStars;
             >
               {githubStars ? (
                 <>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                     <path d="M12 2.3l2.9 5.88 6.49.94-4.7 4.58 1.11 6.47L12 17.12l-5.8 3.05 1.11-6.47-4.7-4.58 6.49-.94L12 2.3z"/>
                   </svg>
                   <span>
@@ -192,7 +221,7 @@ const githubStars = MARKETING_STATS.githubStars;
               loading="lazy"
               decoding="async"
             />
-            <span>&copy; {new Date().getFullYear()} CoveCode Contributors · {t.mitLicensed}</span>
+            <span>&copy; {new Date().getFullYear()} CoveCode Contributors &middot; {t.mitLicensed}</span>
           </div>
           <div class="footer-links">
             <a href={GITHUB_REPOSITORY_URL} target="_blank" rel="noopener noreferrer">GitHub</a>
@@ -222,11 +251,35 @@ const githubStars = MARKETING_STATS.githubStars;
       const nav = document.querySelector(".nav");
       const onScroll = () => {
         if (!nav) return;
-        if (window.scrollY > 12) nav.classList.add("is-scrolled");
+        if (window.scrollY > 8) nav.classList.add("is-scrolled");
         else nav.classList.remove("is-scrolled");
       };
       window.addEventListener("scroll", onScroll, { passive: true });
       onScroll();
+
+      const themeToggle = document.getElementById("theme-toggle");
+      const applyTheme = (theme: "light" | "dark", persist: boolean) => {
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.style.colorScheme = theme;
+        if (themeToggle) {
+          themeToggle.setAttribute("aria-pressed", theme === "dark" ? "true" : "false");
+        }
+        if (persist) {
+          try {
+            localStorage.setItem("cove-theme", theme);
+          } catch {
+            // ignore storage errors in restricted contexts
+          }
+        }
+      };
+
+      const initialTheme = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+      applyTheme(initialTheme, false);
+
+      themeToggle?.addEventListener("click", () => {
+        const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+        applyTheme(next, true);
+      });
 
       // <details> does not close itself on outside clicks or Escape.
       const picker = document.querySelector<HTMLDetailsElement>(".nav-lang");
@@ -249,25 +302,59 @@ const githubStars = MARKETING_STATS.githubStars;
 </html>
 
 <style is:global>
-  :root {
-    --bg: #000;
-    --bg-elev: #0a0a0a;
-    --bg-card: #0d0d0d;
-    --fg: #f5f5f5;
-    --fg-muted: #a3a3a3;
-    --fg-dim: #737373;
-    --fg-faint: #525252;
-    --border: rgba(255, 255, 255, 0.08);
-    --border-strong: rgba(255, 255, 255, 0.14);
-    --accent-h: 264;
-    --accent: oklch(0.68 0.17 var(--accent-h));
-    --ok: oklch(0.72 0.16 150);
-    --warn: oklch(0.76 0.15 75);
+  :root,
+  html[data-theme="light"] {
+    color-scheme: light;
+    --bg: #ffffff;
+    --bg-subtle: #f7f7f5;
+    --bg-hover: #f1f2f4;
+    --fg: #141517;
+    --fg-muted: #52565e;
+    --fg-dim: #737882;
+    --fg-faint: #a1a6b0;
+    --border: #e5e6e8;
+    --border-strong: #d0d3d8;
+    --accent: #174be6;
+    --accent-hover: #113ec4;
+    --accent-soft: #eef3fd;
+    --accent-border: #c5d5fa;
+    --cta-bg: #141517;
+    --cta-fg: #ffffff;
+    --cta-hover: #292c31;
+    --ok: #15803d;
+    --del: #dc2626;
+    --star: #b45309;
+    --shadow-shot: 0 22px 54px -26px rgba(20, 21, 23, 0.22), 0 4px 14px -4px rgba(20, 21, 23, 0.06);
     --font-sans: -apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif;
+    --font-serif: "IBM Plex Serif", "Iowan Old Style", "Palatino Linotype", Georgia, "Noto Serif SC", "Songti SC", serif;
     --font-mono: ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
-    --radius: 12px;
-    --radius-sm: 8px;
-    --radius-lg: 16px;
+    --radius: 8px;
+    --radius-sm: 6px;
+    --radius-lg: 10px;
+  }
+
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0e1013;
+    --bg-subtle: #14171b;
+    --bg-hover: #1b1f25;
+    --fg: #f2f3f5;
+    --fg-muted: #a0a6b1;
+    --fg-dim: #727985;
+    --fg-faint: #4c525d;
+    --border: #23272e;
+    --border-strong: #323842;
+    --accent: #6894ff;
+    --accent-hover: #8aaeff;
+    --accent-soft: #172033;
+    --accent-border: #293b63;
+    --cta-bg: #f2f3f5;
+    --cta-fg: #0e1013;
+    --cta-hover: #ffffff;
+    --ok: #4ade80;
+    --del: #f87171;
+    --star: #fbbf24;
+    --shadow-shot: 0 28px 64px -26px rgba(0, 0, 0, 0.75);
   }
 
   * {
@@ -277,7 +364,6 @@ const githubStars = MARKETING_STATS.githubStars;
   }
 
   html {
-    color-scheme: dark;
     scroll-behavior: smooth;
   }
 
@@ -314,21 +400,22 @@ const githubStars = MARKETING_STATS.githubStars;
   .eyebrow {
     font-family: var(--font-mono);
     font-size: 11px;
-    letter-spacing: 0.14em;
+    letter-spacing: 0.1em;
     text-transform: uppercase;
     color: var(--fg-dim);
     font-weight: 500;
   }
 
   .display {
-    font-weight: 600;
-    letter-spacing: -0.03em;
-    line-height: 1.05;
+    font-family: var(--font-serif);
+    font-weight: 400;
+    letter-spacing: -0.025em;
+    line-height: 1.07;
   }
 
   .container {
     width: 100%;
-    max-width: 1240px;
+    max-width: 1180px;
     margin: 0 auto;
     padding: 0 32px;
   }
@@ -341,50 +428,51 @@ const githubStars = MARKETING_STATS.githubStars;
     font-weight: 500;
     font-size: 14px;
     padding: 10px 18px;
-    border-radius: 8px;
-    transition: transform 0.18s ease, background 0.18s ease,
-      border-color 0.18s ease, color 0.18s ease;
+    border-radius: var(--radius-sm);
+    transition: transform 0.16s ease, background 0.16s ease,
+      border-color 0.16s ease, color 0.16s ease;
     white-space: nowrap;
   }
 
   .btn-primary {
-    background: oklch(0.571 0.21 264);
-    color: #fff;
-    font-weight: 600;
+    background: var(--cta-bg);
+    color: var(--cta-fg);
+    border: 1px solid var(--cta-bg);
   }
 
   .btn-primary:hover {
-    transform: translateY(-1px);
-    background: oklch(0.62 0.2 264);
+    background: var(--cta-hover);
+    border-color: var(--cta-hover);
   }
 
   .btn-primary:active {
-    transform: translateY(0);
+    transform: translateY(1px);
   }
 
+  .btn-outline,
   .btn-ghost {
-    color: var(--fg-muted);
-    border: 1px solid var(--border);
-    background: transparent;
+    color: var(--fg);
+    border: 1px solid var(--border-strong);
+    background: var(--bg);
   }
 
+  .btn-outline:hover,
   .btn-ghost:hover {
-    color: var(--fg);
-    border-color: var(--border-strong);
-    background: rgba(255, 255, 255, 0.02);
+    border-color: var(--fg);
+    background: var(--bg-subtle);
   }
 
   .btn-lg {
-    padding: 14px 22px;
-    font-size: 15px;
-    border-radius: 10px;
+    padding: 12px 20px;
+    font-size: 14.5px;
+    border-radius: var(--radius-sm);
   }
 
   .tile {
     position: relative;
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    background: var(--bg-card);
+    background: var(--bg);
     overflow: hidden;
   }
 
@@ -397,7 +485,7 @@ const githubStars = MARKETING_STATS.githubStars;
   @keyframes fade-in {
     from {
       opacity: 0;
-      transform: translateY(8px);
+      transform: translateY(6px);
     }
     to {
       opacity: 1;
@@ -407,11 +495,11 @@ const githubStars = MARKETING_STATS.githubStars;
 
   /* Page-load sequence: [data-rise] plays once with delay --d. */
   @keyframes rise {
-    from { opacity: 0; transform: translateY(16px); }
+    from { opacity: 0; transform: translateY(12px); }
     to { opacity: 1; transform: none; }
   }
   [data-rise] {
-    animation: rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    animation: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
     animation-delay: var(--d, 0ms);
   }
   @media (prefers-reduced-motion: reduce) {
@@ -431,49 +519,56 @@ const githubStars = MARKETING_STATS.githubStars;
     position: sticky;
     top: 0;
     z-index: 50;
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
-    background: color-mix(in srgb, var(--bg) 75%, transparent);
-    border-bottom: 1px solid transparent;
-    transition: border-color 0.3s ease;
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+    transition: border-color 0.2s ease, background 0.2s ease;
   }
 
   .nav.is-scrolled {
-    border-bottom-color: var(--border);
+    border-bottom-color: var(--border-strong);
   }
 
   .nav-inner {
-    max-width: 1240px;
+    max-width: 1180px;
     margin: 0 auto;
-    padding: 12px 32px;
+    padding: 13px 32px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 24px;
+    gap: 20px;
   }
 
   .nav-brand {
     display: inline-flex;
     align-items: center;
-    gap: 0;
+    gap: 9px;
     color: var(--fg);
-    transition: color 0.2s ease;
   }
 
-  .nav-brand:hover {
-    color: #fff;
+  .nav-brand-badge {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    background: var(--cta-bg);
+    color: var(--cta-fg);
+    display: grid;
+    place-items: center;
+    flex: none;
   }
 
   .nav-brand-mark {
-    height: 18px;
-    width: auto;
-    flex: none;
-    margin-right: 7px;
+    width: 14px;
+    height: 14px;
+  }
+
+  .nav-brand-text {
+    display: inline-flex;
+    align-items: baseline;
   }
 
   .nav-brand-word {
     font-size: 16px;
-    font-weight: 600;
+    font-weight: 650;
     letter-spacing: -0.025em;
     line-height: 1;
     color: var(--fg);
@@ -481,7 +576,7 @@ const githubStars = MARKETING_STATS.githubStars;
 
   .nav-brand-name {
     font-size: 16px;
-    font-weight: 500;
+    font-weight: 450;
     letter-spacing: -0.025em;
     line-height: 1;
     color: var(--fg-muted);
@@ -490,37 +585,82 @@ const githubStars = MARKETING_STATS.githubStars;
   .nav-right {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
+  }
+
+  .nav-theme-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--fg-muted);
+    display: grid;
+    place-items: center;
+    transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+  }
+
+  .nav-theme-btn:hover {
+    color: var(--fg);
+    border-color: var(--border-strong);
+    background: var(--bg-subtle);
+  }
+
+  .theme-icon--moon {
+    display: block;
+  }
+
+  .theme-icon--sun {
+    display: none;
+  }
+
+  :global(html[data-theme="dark"]) .theme-icon--sun {
+    display: block;
+  }
+
+  :global(html[data-theme="dark"]) .theme-icon--moon {
+    display: none;
   }
 
   .nav-link {
-    padding: 0 10px;
+    display: inline-flex;
+    align-items: center;
+    height: 32px;
+    padding: 0 11px;
+    border-radius: var(--radius-sm);
     color: var(--fg-muted);
-    font-size: 13px;
+    font-size: 13.5px;
+    font-weight: 500;
     letter-spacing: -0.01em;
     white-space: nowrap;
-    transition: color 0.18s ease;
+    transition: color 0.16s ease, background 0.16s ease;
   }
 
   .nav-link:hover {
     color: var(--fg);
+    background: var(--bg-subtle);
   }
 
   .nav-stars {
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    height: 36px;
-    padding: 0 10px;
-    color: var(--fg-muted);
+    height: 32px;
+    padding: 0 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-strong);
+    background: var(--bg);
+    color: var(--fg);
     font-size: 13px;
+    font-weight: 500;
     letter-spacing: -0.01em;
     white-space: nowrap;
-    transition: color 0.18s ease;
+    transition: border-color 0.16s ease, background 0.16s ease;
   }
 
   .nav-stars:hover {
-    color: var(--fg);
+    border-color: var(--fg);
+    background: var(--bg-subtle);
   }
 
   .nav-stars strong {
@@ -529,15 +669,11 @@ const githubStars = MARKETING_STATS.githubStars;
   }
 
   .nav-stars svg {
-    color: var(--warn);
+    color: var(--star);
     flex-shrink: 0;
   }
 
   .nav-stars .nav-gh-icon {
-    color: var(--fg-muted);
-  }
-
-  .nav-stars:hover .nav-gh-icon {
     color: var(--fg);
   }
 
@@ -548,16 +684,18 @@ const githubStars = MARKETING_STATS.githubStars;
   .nav-lang-trigger {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
-    height: 36px;
+    gap: 6px;
+    height: 32px;
     padding: 0 10px;
+    border-radius: var(--radius-sm);
     color: var(--fg-muted);
     font-size: 13px;
+    font-weight: 500;
     letter-spacing: -0.01em;
     white-space: nowrap;
     list-style: none;
     cursor: pointer;
-    transition: color 0.18s ease;
+    transition: color 0.16s ease, background 0.16s ease;
   }
 
   .nav-lang-trigger::-webkit-details-marker {
@@ -571,11 +709,12 @@ const githubStars = MARKETING_STATS.githubStars;
   .nav-lang-trigger:hover,
   .nav-lang[open] .nav-lang-trigger {
     color: var(--fg);
+    background: var(--bg-subtle);
   }
 
   .nav-lang-chevron {
     opacity: 0.6;
-    transition: transform 0.18s ease;
+    transition: transform 0.16s ease;
   }
 
   .nav-lang[open] .nav-lang-chevron {
@@ -586,14 +725,14 @@ const githubStars = MARKETING_STATS.githubStars;
     position: absolute;
     top: calc(100% + 6px);
     right: 0;
-    min-width: 200px;
-    padding: 6px;
+    min-width: 196px;
+    padding: 5px;
     list-style: none;
     border: 1px solid var(--border-strong);
-    border-radius: var(--radius-sm);
-    background: var(--bg-card);
-    box-shadow: 0 12px 32px -16px rgba(0, 0, 0, 0.65);
-    animation: fade-in 0.18s ease both;
+    border-radius: var(--radius);
+    background: var(--bg);
+    box-shadow: 0 16px 36px -14px rgba(20, 21, 23, 0.18);
+    animation: fade-in 0.16s ease both;
   }
 
   .nav-lang-menu a {
@@ -602,24 +741,25 @@ const githubStars = MARKETING_STATS.githubStars;
     justify-content: space-between;
     gap: 12px;
     padding: 7px 10px;
-    border-radius: 6px;
+    border-radius: 5px;
     color: var(--fg-muted);
     font-size: 13px;
     white-space: nowrap;
-    transition: color 0.18s ease, background 0.18s ease;
+    transition: color 0.16s ease, background 0.16s ease;
   }
 
   .nav-lang-menu a:hover {
     color: var(--fg);
-    background: rgba(255, 255, 255, 0.04);
+    background: var(--bg-subtle);
   }
 
   .nav-lang-menu a[aria-current="true"] {
     color: var(--fg);
+    font-weight: 600;
   }
 
   .nav-lang-menu svg {
-    color: var(--ok);
+    color: var(--accent);
     flex-shrink: 0;
   }
 
@@ -632,11 +772,12 @@ const githubStars = MARKETING_STATS.githubStars;
   .footer {
     margin-top: auto;
     border-top: 1px solid var(--border);
-    padding: 40px 0 32px;
+    background: var(--bg-subtle);
+    padding: 36px 0 32px;
   }
 
   .footer-inner {
-    max-width: 1240px;
+    max-width: 1180px;
     margin: 0 auto;
     padding: 0 32px;
     display: flex;
@@ -651,26 +792,26 @@ const githubStars = MARKETING_STATS.githubStars;
     align-items: center;
     gap: 10px;
     font-size: 13px;
-    color: var(--fg-dim);
+    color: var(--fg-muted);
   }
 
   .footer-brand img {
     width: 20px;
     height: 20px;
-    border-radius: 4px;
+    border-radius: 5px;
   }
 
   .footer-links {
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
-    gap: 20px;
+    gap: 22px;
   }
 
   .footer-links a {
     font-size: 13px;
     color: var(--fg-muted);
-    transition: color 0.2s ease;
+    transition: color 0.16s ease;
   }
 
   .footer-links a:hover {
@@ -678,29 +819,30 @@ const githubStars = MARKETING_STATS.githubStars;
   }
 
   .footer-disclaimer-wrap {
-    max-width: 1240px;
-    margin: 22px auto 0;
+    max-width: 1180px;
+    margin: 20px auto 0;
     padding: 18px 32px 0;
     border-top: 1px solid var(--border);
   }
 
   .footer-disclaimer {
     font-size: 12.5px;
-    line-height: 1.6;
+    line-height: 1.65;
     color: var(--fg-dim);
   }
 
   .footer-disclaimer a {
-    color: var(--fg-muted);
+    color: var(--fg);
+    font-weight: 500;
     text-decoration: underline;
-    text-decoration-color: rgba(163, 163, 163, 0.4);
+    text-decoration-color: var(--border-strong);
     text-underline-offset: 3px;
-    transition: color 0.18s ease, text-decoration-color 0.18s ease;
+    transition: color 0.16s ease, text-decoration-color 0.16s ease;
   }
 
   .footer-disclaimer a:hover {
-    color: var(--fg);
-    text-decoration-color: var(--fg);
+    color: var(--accent);
+    text-decoration-color: var(--accent);
   }
 
   @media (max-width: 820px) {
@@ -715,10 +857,9 @@ const githubStars = MARKETING_STATS.githubStars;
       display: none;
     }
 
-    /* The trigger sits near the left on narrow screens, so the menu opens rightward. */
     .nav-lang-menu {
-      right: auto;
-      left: 0;
+      right: 0;
+      left: auto;
     }
 
     .footer {
@@ -728,7 +869,7 @@ const githubStars = MARKETING_STATS.githubStars;
     .footer-inner {
       align-items: flex-start;
       flex-direction: column;
-      gap: 28px;
+      gap: 22px;
     }
 
     .footer-links {
@@ -740,9 +881,9 @@ const githubStars = MARKETING_STATS.githubStars;
     }
   }
 
-  @media (max-width: 420px) {
+  @media (max-width: 440px) {
     .nav-inner {
-      gap: 12px;
+      gap: 8px;
     }
 
     .nav-lang-current,
@@ -751,14 +892,19 @@ const githubStars = MARKETING_STATS.githubStars;
     }
 
     .nav-lang-trigger {
-      height: 34px;
-      padding: 0 8px;
+      height: 30px;
+      padding: 0 7px;
+    }
+
+    .nav-theme-btn {
+      width: 30px;
+      height: 30px;
     }
 
     .nav-stars {
-      height: 34px;
-      gap: 6px;
-      padding: 0 12px;
+      height: 30px;
+      gap: 5px;
+      padding: 0 10px;
       font-size: 12px;
     }
   }

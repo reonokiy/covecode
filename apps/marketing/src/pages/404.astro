@@ -9,45 +9,53 @@ import { GITHUB_REPOSITORY_URL, UPSTREAM_REPOSITORY_URL } from "../lib/site";
   noindex
 >
   <section class="not-found container">
-    <p class="eyebrow">404</p>
-    <h1 class="display">This page does not exist.</h1>
-    <p class="not-found-lede">
-      cove.nokiy.net is the website for CoveCode, an independent, unofficial open-source fork of{" "}
-      <a href={UPSTREAM_REPOSITORY_URL} target="_blank" rel="noopener noreferrer">T3 Code</a>
-      {" "}with no affiliation to T3 Tools, Inc. Download builds from this site or{" "}
-      <a href={`${GITHUB_REPOSITORY_URL}/releases`} target="_blank" rel="noopener noreferrer">
-        GitHub Releases
-      </a>.
-    </p>
-    <div class="not-found-actions">
-      <a class="btn btn-primary btn-lg" href="/download/">Download CoveCode</a>
-      <a class="btn btn-ghost btn-lg" href="/">Home</a>
+    <div class="tile not-found-card">
+      <p class="eyebrow">404</p>
+      <h1 class="display">This page does not exist.</h1>
+      <p class="not-found-lede">
+        cove.nokiy.net is the website for CoveCode, an independent, unofficial open-source fork of{" "}
+        <a href={UPSTREAM_REPOSITORY_URL} target="_blank" rel="noopener noreferrer">T3 Code</a>
+        {" "}with no affiliation to T3 Tools, Inc. Download builds from this site or{" "}
+        <a href={`${GITHUB_REPOSITORY_URL}/releases`} target="_blank" rel="noopener noreferrer">
+          GitHub Releases
+        </a>.
+      </p>
+      <div class="not-found-actions">
+        <a class="btn btn-primary btn-lg" href="/download/">Download CoveCode</a>
+        <a class="btn btn-outline btn-lg" href="/">Home</a>
+      </div>
     </div>
   </section>
 </Layout>
 
 <style>
   .not-found {
-    padding-top: 18vh;
-    padding-bottom: 18vh;
-    max-width: 720px;
+    padding-top: 10vh;
+    padding-bottom: 12vh;
+    max-width: 780px;
+  }
+
+  .not-found-card {
+    padding: 44px 40px;
   }
 
   .not-found h1 {
-    margin: 14px 0 18px;
-    font-size: clamp(2.25rem, 5vw, 3.5rem);
+    margin: 12px 0 18px;
+    font-size: clamp(2.1rem, 4.6vw, 3.3rem);
+    color: var(--fg);
   }
 
   .not-found-lede {
     color: var(--fg-muted);
     font-size: 1.05rem;
-    line-height: 1.7;
+    line-height: 1.68;
   }
 
   .not-found-lede a {
     color: var(--fg);
+    font-weight: 500;
     text-decoration: underline;
-    text-decoration-color: rgba(255, 255, 255, 0.35);
+    text-decoration-color: var(--accent-border);
     text-underline-offset: 3px;
   }
 
@@ -55,6 +63,12 @@ import { GITHUB_REPOSITORY_URL, UPSTREAM_REPOSITORY_URL } from "../lib/site";
     display: flex;
     flex-wrap: wrap;
     gap: 12px;
-    margin-top: 32px;
+    margin-top: 28px;
+  }
+
+  @media (max-width: 640px) {
+    .not-found-card {
+      padding: 28px 22px;
+    }
   }
 </style>

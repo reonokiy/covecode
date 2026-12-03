@@ -30,12 +30,11 @@ const documents = [
 <Layout
   title="Legal | CoveCode"
   description="Privacy, terms, and security documents for CoveCode, an unofficial open-source fork of T3 Code."
-  pageClass="legal-document-page"
 >
   <div class="legal-index">
     <header class="legal-index-hero">
       <p class="eyebrow">CoveCode / Legal</p>
-      <h1>Legal</h1>
+      <h1 class="display">Legal</h1>
       <p>
         Policies and notices for CoveCode, an independent, unofficial open-source fork derived from{" "}
         <a href={UPSTREAM_REPOSITORY_URL} target="_blank" rel="noopener noreferrer">T3 Code</a>
@@ -45,7 +44,7 @@ const documents = [
 
     <nav class="document-list" aria-label="Legal documents">
       {documents.map((document) => (
-        <a href={document.href} class="document-card">
+        <a href={document.href} class="tile document-card">
           <span class="document-number">{document.number}</span>
           <span class="document-copy">
             <strong>{document.title}</strong>
@@ -62,92 +61,90 @@ const documents = [
   .legal-index {
     width: min(960px, calc(100% - 64px));
     margin: 0 auto;
-    padding: clamp(72px, 10vw, 132px) 0 112px;
+    padding: clamp(56px, 8vw, 96px) 0 96px;
   }
 
   .legal-index-hero {
     max-width: 680px;
-    animation: fade-in 0.7s ease-out both;
+    animation: fade-in 0.6s ease-out both;
   }
 
   .legal-index h1 {
-    margin-top: 18px;
-    font-size: clamp(4rem, 10vw, 7.4rem);
-    font-weight: 500;
-    letter-spacing: -0.04em;
-    line-height: 0.9;
+    margin-top: 14px;
+    font-size: clamp(2.8rem, 6vw, 4.6rem);
+    color: var(--fg);
   }
 
   .legal-index-hero > p:last-child {
-    margin-top: 30px;
+    margin-top: 20px;
     color: var(--fg-muted);
-    font-size: clamp(1.05rem, 2vw, 1.3rem);
+    font-size: clamp(1rem, 1.5vw, 1.15rem);
     line-height: 1.65;
   }
 
   .legal-index-hero a {
     color: var(--fg);
+    font-weight: 500;
     text-decoration: underline;
-    text-decoration-color: rgba(255, 255, 255, 0.35);
+    text-decoration-color: var(--accent-border);
     text-underline-offset: 4px;
   }
 
   .document-list {
     display: grid;
-    margin-top: clamp(64px, 9vw, 96px);
-    border-top: 1px solid var(--border);
+    gap: 12px;
+    margin-top: clamp(36px, 6vw, 56px);
   }
 
   .document-card {
     display: grid;
-    grid-template-columns: 42px minmax(0, 1fr) auto;
-    gap: 24px;
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    gap: 20px;
     align-items: center;
-    padding: 30px 8px;
-    border-bottom: 1px solid var(--border);
-    transition: background-color 0.18s ease, padding 0.18s ease;
+    padding: 22px 24px;
+    transition: border-color 0.16s ease, background-color 0.16s ease;
   }
 
   .document-number {
     color: var(--accent);
     font-family: var(--font-mono);
-    font-size: 0.7rem;
-    letter-spacing: 0.1em;
+    font-size: 0.78rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
   }
 
   .document-copy {
     display: grid;
-    gap: 7px;
+    gap: 5px;
   }
 
   .document-copy strong {
     color: var(--fg);
-    font-size: 1.2rem;
-    font-weight: 500;
+    font-size: 1.12rem;
+    font-weight: 600;
     letter-spacing: -0.02em;
   }
 
   .document-copy > span {
-    color: var(--fg-dim);
-    font-size: 0.9rem;
+    color: var(--fg-muted);
+    font-size: 0.92rem;
     line-height: 1.55;
   }
 
   .document-arrow {
     color: var(--fg-dim);
-    font-size: 1.25rem;
-    transition: color 0.18s ease, transform 0.18s ease;
+    font-size: 1.2rem;
+    transition: color 0.16s ease, transform 0.16s ease;
   }
 
   @media (hover: hover) and (pointer: fine) {
     .document-card:hover {
-      padding-left: 16px;
-      padding-right: 16px;
-      background: rgba(255, 255, 255, 0.025);
+      border-color: var(--accent);
+      background: var(--bg-subtle);
     }
 
     .document-card:hover .document-arrow {
-      color: var(--fg);
+      color: var(--accent);
       transform: translate(2px, -2px);
     }
   }
@@ -155,33 +152,29 @@ const documents = [
   @media (max-width: 820px) {
     .legal-index {
       width: min(100% - 40px, 720px);
-      padding-top: 56px;
-      padding-bottom: 80px;
+      padding-top: 40px;
+      padding-bottom: 72px;
     }
 
     .document-card {
-      grid-template-columns: 30px minmax(0, 1fr) auto;
+      grid-template-columns: 32px minmax(0, 1fr) auto;
       gap: 14px;
-      padding: 24px 4px;
+      padding: 20px;
     }
   }
 
   @media (max-width: 420px) {
     .legal-index {
       width: calc(100% - 32px);
-      padding-top: 42px;
-    }
-
-    .legal-index h1 {
-      font-size: 4.4rem;
+      padding-top: 32px;
     }
 
     .document-copy strong {
-      font-size: 1.08rem;
+      font-size: 1.05rem;
     }
 
     .document-copy > span {
-      font-size: 0.84rem;
+      font-size: 0.86rem;
     }
   }
 </style>

@@ -19,7 +19,7 @@ const { title, description, heading, lede, effectiveDate, lastUpdated, sections 
     <a class="legal-index-link" href="/legal/"><span aria-hidden="true">&#8592;</span> All legal documents</a>
     <header class="legal-hero">
       <p class="eyebrow">CoveCode / Legal</p>
-      <h1>{heading}</h1>
+      <h1 class="display">{heading}</h1>
       <p class="legal-lede">{lede}</p>
       <dl class="legal-dates" aria-label="Document dates">
         <div>
@@ -112,7 +112,7 @@ const { title, description, heading, lede, effectiveDate, lastUpdated, sections 
   .legal-page {
     width: min(1120px, calc(100% - 64px));
     margin: 0 auto;
-    padding: clamp(72px, 10vw, 132px) 0 112px;
+    padding: clamp(56px, 8vw, 96px) 0 104px;
   }
 
   .legal-index-link {
@@ -121,36 +121,38 @@ const { title, description, heading, lede, effectiveDate, lastUpdated, sections 
 
   .legal-hero {
     max-width: 820px;
-    animation: fade-in 0.8s ease-out both;
+    animation: fade-in 0.6s ease-out both;
   }
 
   .legal-hero h1 {
-    margin-top: 18px;
-    font-size: clamp(3.4rem, 8vw, 7.4rem);
-    font-weight: 500;
-    letter-spacing: -0.02em;
-    line-height: 0.9;
+    margin-top: 14px;
+    font-size: clamp(2.4rem, 5.2vw, 4.3rem);
+    color: var(--fg);
   }
 
   .legal-lede {
     max-width: 720px;
-    margin-top: 34px;
+    margin-top: 22px;
     color: var(--fg-muted);
-    font-size: clamp(1.05rem, 1.8vw, 1.3rem);
+    font-size: clamp(1rem, 1.5vw, 1.16rem);
     line-height: 1.65;
-    letter-spacing: -0.012em;
   }
 
   .legal-dates {
     display: flex;
     flex-wrap: wrap;
-    gap: 36px;
-    margin-top: 38px;
+    gap: 28px 40px;
+    margin-top: 26px;
+    padding: 13px 18px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--bg-subtle);
+    width: fit-content;
   }
 
   .legal-dates div {
     display: grid;
-    gap: 4px;
+    gap: 3px;
   }
 
   .legal-dates dt,
@@ -160,26 +162,27 @@ const { title, description, heading, lede, effectiveDate, lastUpdated, sections 
     font-family: var(--font-mono);
     font-size: 0.68rem;
     font-weight: 500;
-    letter-spacing: 0.12em;
+    letter-spacing: 0.1em;
     text-transform: uppercase;
   }
 
   .legal-dates dd {
     color: var(--fg);
     font-family: var(--font-mono);
-    font-size: 0.8rem;
+    font-size: 0.82rem;
+    font-weight: 500;
   }
 
   .legal-rule {
     height: 1px;
-    margin: 72px 0;
-    background: linear-gradient(90deg, var(--border-strong), var(--border) 65%, transparent);
+    margin: 52px 0;
+    background: var(--border);
   }
 
   .legal-layout {
     display: grid;
-    grid-template-columns: 210px minmax(0, 720px);
-    gap: clamp(64px, 10vw, 140px);
+    grid-template-columns: 224px minmax(0, 740px);
+    gap: clamp(48px, 8vw, 112px);
     align-items: start;
   }
 
@@ -193,8 +196,8 @@ const { title, description, heading, lede, effectiveDate, lastUpdated, sections 
 
   .legal-nav ol {
     display: grid;
-    gap: 2px;
-    margin-top: 16px;
+    gap: 3px;
+    margin-top: 14px;
     padding-bottom: 12px;
     list-style: none;
   }
@@ -202,13 +205,12 @@ const { title, description, heading, lede, effectiveDate, lastUpdated, sections 
   .legal-nav a {
     display: grid;
     grid-template-columns: 24px 1fr;
-    gap: 9px;
-    margin-left: -10px;
-    padding: 7px 8px 7px 10px;
-    border-radius: 6px;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: var(--radius-sm);
     color: var(--fg-dim);
-    font-size: 0.78rem;
-    line-height: 1.35;
+    font-size: 0.8rem;
+    line-height: 1.38;
     transition:
       color 0.16s ease,
       background-color 0.16s ease,
@@ -218,17 +220,19 @@ const { title, description, heading, lede, effectiveDate, lastUpdated, sections 
   .legal-nav a span {
     color: var(--fg-faint);
     font-family: var(--font-mono);
-    font-size: 0.64rem;
-    line-height: 1.7;
+    font-size: 0.66rem;
+    line-height: 1.65;
   }
 
   .legal-nav a:hover {
     color: var(--fg);
+    background: var(--bg-subtle);
   }
 
   .legal-nav a[aria-current="location"] {
     color: var(--fg);
-    background: color-mix(in srgb, var(--accent) 8%, transparent);
+    font-weight: 600;
+    background: var(--accent-soft);
     box-shadow: inset 2px 0 var(--accent);
   }
 
@@ -245,8 +249,8 @@ const { title, description, heading, lede, effectiveDate, lastUpdated, sections 
   }
 
   .legal-copy section + section {
-    margin-top: 82px;
-    padding-top: 82px;
+    margin-top: 60px;
+    padding-top: 60px;
     border-top: 1px solid var(--border);
   }
 
@@ -255,16 +259,17 @@ const { title, description, heading, lede, effectiveDate, lastUpdated, sections 
   }
 
   .legal-copy h2 {
-    margin: 8px 0 28px;
+    margin: 8px 0 20px;
     color: var(--fg);
-    font-size: clamp(1.75rem, 3vw, 2.45rem);
-    font-weight: 500;
-    letter-spacing: -0.04em;
-    line-height: 1.1;
+    font-family: var(--font-serif);
+    font-size: clamp(1.6rem, 2.7vw, 2.15rem);
+    font-weight: 400;
+    letter-spacing: -0.025em;
+    line-height: 1.15;
   }
 
   .legal-copy h3 {
-    margin: 32px 0 10px;
+    margin: 28px 0 10px;
     color: var(--fg);
     font-size: 1rem;
     font-weight: 600;
@@ -272,7 +277,7 @@ const { title, description, heading, lede, effectiveDate, lastUpdated, sections 
   }
 
   .legal-copy h4 {
-    margin: 24px 0 8px;
+    margin: 22px 0 8px;
     color: var(--fg);
     font-size: 0.94rem;
     font-weight: 600;
@@ -284,11 +289,21 @@ const { title, description, heading, lede, effectiveDate, lastUpdated, sections 
     color: var(--fg-muted);
     font-size: 0.98rem;
     font-style: normal;
-    line-height: 1.78;
+    line-height: 1.76;
+  }
+
+  .legal-copy code {
+    font-family: var(--font-mono);
+    font-size: 0.88em;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border);
+    color: var(--fg);
   }
 
   .legal-copy p + p {
-    margin-top: 18px;
+    margin-top: 16px;
   }
 
   .legal-copy strong {
@@ -299,13 +314,13 @@ const { title, description, heading, lede, effectiveDate, lastUpdated, sections 
   .legal-copy ul,
   .legal-copy ol {
     display: grid;
-    gap: 12px;
-    margin: 18px 0 20px;
+    gap: 10px;
+    margin: 16px 0 18px;
     padding-left: 1.2rem;
   }
 
   .legal-copy li {
-    padding-left: 7px;
+    padding-left: 6px;
   }
 
   .legal-copy li::marker {
@@ -313,7 +328,7 @@ const { title, description, heading, lede, effectiveDate, lastUpdated, sections 
   }
 
   .legal-copy .provider-list {
-    gap: 28px;
+    gap: 24px;
   }
 
   .provider-list a,
@@ -323,13 +338,15 @@ const { title, description, heading, lede, effectiveDate, lastUpdated, sections 
 
   .legal-copy a {
     color: var(--fg);
+    font-weight: 500;
     text-decoration: underline;
-    text-decoration-color: color-mix(in srgb, var(--accent) 55%, transparent);
+    text-decoration-color: var(--accent-border);
     text-underline-offset: 4px;
-    transition: text-decoration-color 0.16s ease;
+    transition: color 0.16s ease, text-decoration-color 0.16s ease;
   }
 
   .legal-copy a:hover {
+    color: var(--accent);
     text-decoration-color: var(--accent);
   }
 
@@ -339,14 +356,14 @@ const { title, description, heading, lede, effectiveDate, lastUpdated, sections 
   }
 
   .legal-copy address {
-    margin-top: 20px;
+    margin-top: 18px;
   }
 
   .contact-link {
     display: inline-block;
-    margin-top: 18px;
+    margin-top: 16px;
     font-family: var(--font-mono);
-    font-size: 0.9rem;
+    font-size: 0.88rem;
   }
 
   @media (max-width: 820px) {
@@ -354,8 +371,8 @@ const { title, description, heading, lede, effectiveDate, lastUpdated, sections 
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      margin-bottom: 38px;
-      color: var(--fg-dim);
+      margin-bottom: 28px;
+      color: var(--fg-muted);
       font-family: var(--font-mono);
       font-size: 0.72rem;
       letter-spacing: 0.04em;
@@ -364,16 +381,12 @@ const { title, description, heading, lede, effectiveDate, lastUpdated, sections 
 
     .legal-page {
       width: min(100% - 40px, 720px);
-      padding-top: 56px;
-      padding-bottom: 80px;
-    }
-
-    .legal-hero h1 {
-      font-size: clamp(3.1rem, 16vw, 5rem);
+      padding-top: 40px;
+      padding-bottom: 72px;
     }
 
     .legal-rule {
-      margin: 52px 0;
+      margin: 40px 0;
     }
 
     .legal-layout {
@@ -385,24 +398,20 @@ const { title, description, heading, lede, effectiveDate, lastUpdated, sections 
     }
 
     .legal-copy section + section {
-      margin-top: 62px;
-      padding-top: 62px;
+      margin-top: 52px;
+      padding-top: 52px;
     }
   }
 
   @media (max-width: 420px) {
     .legal-page {
       width: calc(100% - 32px);
-      padding-top: 42px;
-    }
-
-    .legal-lede {
-      margin-top: 26px;
-      font-size: 1rem;
+      padding-top: 32px;
     }
 
     .legal-dates {
-      gap: 24px;
+      gap: 18px 24px;
+      width: 100%;
     }
 
     .legal-copy p,
