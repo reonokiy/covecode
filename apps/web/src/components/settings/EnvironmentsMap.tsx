@@ -1753,15 +1753,21 @@ const FleetScene = memo(function FleetScene({
             aria-hidden
             style={{ left: pill.x, top: pill.y, width: pill.width, height: pill.height }}
             className={cn(
-              "absolute flex items-center justify-center rounded-full border bg-background px-1.5 text-2xs leading-none text-muted-foreground",
-              routeLit(edge) && ROUTE_STYLES[edge.state].pill,
+              "pointer-events-none absolute flex items-center justify-center",
               // Lit routes sit over the others, whose wires pass beside them on the way in.
               routeLit(edge) && "z-1",
-              fadeName(!routeLit(edge)),
             )}
           >
-            <span className="truncate">
-              {edge.routeLabel ?? routeKindLabel(edge.routeKind, gt)}
+            <span
+              className={cn(
+                "inline-flex h-full max-w-full items-center justify-center rounded-full border bg-background px-2 text-2xs leading-none text-muted-foreground",
+                routeLit(edge) && ROUTE_STYLES[edge.state].pill,
+                fadeName(!routeLit(edge)),
+              )}
+            >
+              <span className="truncate">
+                {edge.routeLabel ?? routeKindLabel(edge.routeKind, gt)}
+              </span>
             </span>
           </span>
         );
