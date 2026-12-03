@@ -12,7 +12,10 @@ on:
     paths:
       - ".github/workflows/deploy-cove-web.yml"
       - "infra/web/**"
+      - "apps/web/index.html"
       - "apps/web/src/hostedPairing.ts"
+      - "apps/web/src/cloud/publicConfig.ts"
+      - "apps/web/src/cloud/oidcAuth.ts"
 
 permissions:
   contents: read
@@ -54,7 +57,8 @@ jobs:
         shell: bash
         run: |
           id=$(docker run -d -p 127.0.0.1::8080 "$IMAGE:$GITHUB_SHA")
-          trap 'docker logs "$id"; docker rm -f "$id"' EXIT
+          id_configured=""
+          trap 'for c in "$id" "$id_configured"; do [ -n "$c" ] && { docker logs "$c" || true; docker rm -f "$c" || true; }; done' EXIT
           url="http://$(docker port "$id" 8080/tcp)"
           curl -fsS --retry 12 --retry-all-errors --retry-delay 1 "$url/" -o "$RUNNER_TEMP/index.html"
           cmp apps/web/dist/index.html "$RUNNER_TEMP/index.html"
@@ -64,6 +68,18 @@ jobs:
           curl -fsS "$url/cove-tunnel-sw.js" | cmp - apps/web/dist/cove-tunnel-sw.js
           curl -fsS "$url/.well-known/apple-app-site-association" | jq -e '.applinks.details | length > 0'
           [[ "$(curl -sS -o /dev/null -w '%{http_code}' "$url/assets/missing.js")" == 404 ]]
+
+          id_configured=$(docker run -d -p 127.0.0.1::8080 -e COVECODE_RELAY_URL=https://cp.example.com/ "$IMAGE:$GITHUB_SHA")
+          url_configured="http://$(docker port "$id_configured" 8080/tcp)"
+          curl -fsS --retry 12 --retry-all-errors --retry-delay 1 "$url_configured/" -o "$RUNNER_TEMP/configured-index.html"
+          grep -Fq '<meta name="cove-control-plane" content="https://cp.example.com" />' "$RUNNER_TEMP/configured-index.html"
+          curl -fsS --compressed "$url_configured/settings/connections" | cmp - "$RUNNER_TEMP/configured-index.html"
+          curl -fsS "$url_configured/$entry" | cmp - "apps/web/dist/$entry"
+
+          if docker run --rm -e COVECODE_RELAY_URL=http://cp.example.com "$IMAGE:$GITHUB_SHA" >/dev/null 2>&1; then
+            echo "::error::Expected container to reject insecure COVECODE_RELAY_URL"
+            exit 1
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: inputs.version != '' && github.ref_type == 'tag'
         with:

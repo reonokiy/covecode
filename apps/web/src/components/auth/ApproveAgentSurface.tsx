@@ -92,10 +92,10 @@ export function ApproveAgentSurface() {
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts the OIDC redirect once the control plane config has loaded and nobody is signed in
   useEffect(() => {
-    if (!isLoaded || isSignedIn || signInOpened.current || framed) return;
+    if (!isLoaded || isSignedIn || loadFailed || signInOpened.current || framed) return;
     signInOpened.current = true;
     void signIn();
-  }, [framed, isLoaded, isSignedIn, signIn]);
+  }, [framed, isLoaded, isSignedIn, loadFailed, signIn]);
 
   if (environmentId === null || transport === null) {
     return (

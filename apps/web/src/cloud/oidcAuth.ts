@@ -11,7 +11,11 @@ import {
 import { openControlPlaneDialog } from "./controlPlanePrompt";
 import { useSyncExternalStore } from "react";
 
-import { rememberControlPlane, resolveCloudPublicConfig } from "./publicConfig";
+import {
+  rememberControlPlane,
+  resolveCloudPublicConfig,
+  resolveDefaultControlPlaneUrl,
+} from "./publicConfig";
 
 const PENDING_KEY = "cove.oidc.pending";
 
@@ -117,6 +121,32 @@ export async function signInToCloud(address: string): Promise<void> {
   } else window.location.assign(url);
 }
 
+let signingIn: Promise<void> | null = null;
+
+export function startCloudSignIn(): Promise<void> {
+  const defaultRelayUrl = resolveDefaultControlPlaneUrl();
+  if (defaultRelayUrl === null) {
+    openControlPlaneDialog();
+    return Promise.resolve();
+  }
+  signingIn ??= signInToCloud(defaultRelayUrl)
+    .catch(() => {
+      openControlPlaneDialog({ initialAddress: defaultRelayUrl, error: true });
+    })
+    .finally(() => {
+      signingIn = null;
+    });
+  return signingIn;
+}
+
+const openCloudSignIn = () => {
+  void startCloudSignIn();
+};
+
+const retryCloudSignIn = () => {
+  openControlPlaneDialog();
+};
+
 export async function signOutOfCloud(): Promise<void> {
   await session?.signOut();
 }
@@ -143,8 +173,8 @@ export function useCloudAuth() {
     user: current.status === "signed-in" ? current.user : null,
     loadFailed: current.status === "unavailable",
     getToken: getCloudToken,
-    signIn: openControlPlaneDialog,
+    signIn: openCloudSignIn,
     signOut: signOutOfCloud,
-    retry: openControlPlaneDialog,
+    retry: retryCloudSignIn,
   };
 }

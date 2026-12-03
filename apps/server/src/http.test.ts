@@ -4,6 +4,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeHttpPlatform from "@effect/platform-node/NodeHttpPlatform";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -347,13 +348,20 @@ describe("untraced requests", () => {
 
 const layerFileResponse = Layer.mergeAll(NodeHttpPlatform.layer, NodeServices.layer);
 
-const makeStaticRequest = Effect.fn("HttpTest.makeStaticRequest")(function* (staticDir: string) {
+const makeStaticRequest = Effect.fn("HttpTest.makeStaticRequest")(function* (
+  staticDir: string,
+  env?: Readonly<Record<string, string>>,
+) {
   const config = yield* ServerConfig.ServerConfig;
   const fileSystem = yield* FileSystem.FileSystem;
-  const layerApp = Layer.merge(
-    ServerHttp.layerStaticAndDevRoute,
-    ServerHttp.layerHttpCompression,
-  ).pipe(Layer.provideMerge(NodeHttpPlatform.layer));
+  const staticRouteLayer = env
+    ? ServerHttp.layerStaticAndDevRoute.pipe(
+        Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env }))),
+      )
+    : ServerHttp.layerStaticAndDevRoute;
+  const layerApp = Layer.merge(staticRouteLayer, ServerHttp.layerHttpCompression).pipe(
+    Layer.provideMerge(NodeHttpPlatform.layer),
+  );
   // HttpRouter.serve prefers outer services; inject the test FileSystem between it and NodeHttpServer.layerTest.
   const services = yield* Layer.build(
     HttpRouter.serve(layerApp, { disableListenLog: true }).pipe(
@@ -554,6 +562,46 @@ it.layer(
       expect(head.status).toBe(200);
       expect(head.headers["content-length"]).toBe(String(Buffer.byteLength(nextHtml)));
       expect(yield* head.text).toBe("");
+    }),
+  );
+
+  it.effect("injects runtime control plane meta tag into index.html when configured", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const staticDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-static-cp-" });
+      const rawHtml =
+        '<!doctype html><html><head><meta name="cove-control-plane" content="" /></head><body>app</body></html>';
+      const injectedHtml =
+        '<!doctype html><html><head><meta name="cove-control-plane" content="https://cp.example.test" /></head><body>app</body></html>';
+      yield* fs.writeFileString(path.join(staticDir, "index.html"), rawHtml);
+
+      const configuredRequest = yield* makeStaticRequest(staticDir, {
+        COVECODE_RELAY_URL: "https://cp.example.test/",
+      });
+      for (const route of ["/", "/settings/connections"] as const) {
+        const response = yield* configuredRequest(route, {
+          headers: { "accept-encoding": "identity" },
+        });
+        expect(response.status).toBe(200);
+        expect(response.headers["content-length"]).toBe(String(Buffer.byteLength(injectedHtml)));
+        expect(yield* response.text).toBe(injectedHtml);
+      }
+      const head = yield* configuredRequest("/", {
+        method: "HEAD",
+        headers: { "accept-encoding": "identity" },
+      });
+      expect(head.status).toBe(200);
+      expect(head.headers["content-length"]).toBe(String(Buffer.byteLength(injectedHtml)));
+      expect(yield* head.text).toBe("");
+
+      const unconfiguredRequest = yield* makeStaticRequest(staticDir, {});
+      const untouched = yield* unconfiguredRequest("/", {
+        headers: { "accept-encoding": "identity" },
+      });
+      expect(untouched.status).toBe(200);
+      expect(untouched.headers["content-length"]).toBe(String(Buffer.byteLength(rawHtml)));
+      expect(yield* untouched.text).toBe(rawHtml);
     }),
   );
 

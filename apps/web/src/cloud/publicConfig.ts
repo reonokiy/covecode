@@ -1,6 +1,7 @@
 import { normalizeSecureRelayUrl } from "@t3tools/shared/relayUrl";
 
 const selectionKey = "cove.control-plane";
+const CONTROL_PLANE_META_SELECTOR = 'meta[name="cove-control-plane"]';
 
 function readSelectedOrigin() {
   try {
@@ -13,11 +14,34 @@ function readSelectedOrigin() {
   }
 }
 
+function readRuntimeControlPlaneUrl(): string | null {
+  if (typeof document === "undefined") {
+    return null;
+  }
+  const content = document.querySelector(CONTROL_PLANE_META_SELECTOR)?.getAttribute("content");
+  return normalizeSecureRelayUrl(content ?? "");
+}
+
+export function resolveDefaultControlPlaneUrl(): string | null {
+  return (
+    readRuntimeControlPlaneUrl() ??
+    normalizeSecureRelayUrl(
+      (import.meta.env.VITE_COVECODE_RELAY_URL as string | undefined) ?? "",
+    ) ??
+    normalizeSecureRelayUrl((import.meta.env.VITE_T3CODE_RELAY_URL as string | undefined) ?? "")
+  );
+}
+
 // A tab's account and runtime must keep using the same CP until the next navigation.
 const selectedOrigin = readSelectedOrigin();
 export function rememberControlPlane(origin: string) {
   window.sessionStorage.setItem(selectionKey, origin);
-  window.localStorage.setItem(selectionKey, origin);
+  // Keep new tabs on the deployment default unless the user chose a different panel.
+  if (origin === resolveDefaultControlPlaneUrl()) {
+    window.localStorage.removeItem(selectionKey);
+  } else {
+    window.localStorage.setItem(selectionKey, origin);
+  }
 }
 
 export interface CloudPublicConfig {
@@ -44,12 +68,7 @@ function normalizeSecureUrl(value: string): string | null {
 
 export function resolveCloudPublicConfig(): CloudPublicConfig {
   return {
-    relayUrl:
-      selectedOrigin ??
-      normalizeSecureRelayUrl(
-        (import.meta.env.VITE_COVECODE_RELAY_URL as string | undefined) ?? "",
-      ) ??
-      normalizeSecureRelayUrl((import.meta.env.VITE_T3CODE_RELAY_URL as string | undefined) ?? ""),
+    relayUrl: selectedOrigin ?? resolveDefaultControlPlaneUrl(),
     relayTracing: {
       tracesUrl: normalizeSecureUrl(
         (import.meta.env.VITE_RELAY_OTLP_TRACES_URL as string | undefined) ?? "",

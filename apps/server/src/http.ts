@@ -55,6 +55,7 @@ import {
 } from "./assets/AttachmentUpload.ts";
 import * as BrowserTraceCollector from "./observability/BrowserTraceCollector.ts";
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
+import { optionalRelayUrlConfig } from "./cloud/publicConfig.ts";
 import { traceRelayRequest } from "./cloud/traceRelayRequest.ts";
 import {
   annotateEnvironmentRequest,
@@ -682,8 +683,13 @@ const SPA_FRAME_HEADERS = {
   "X-Frame-Options": "DENY",
 };
 
+const CONTROL_PLANE_META_PLACEHOLDER = '<meta name="cove-control-plane" content="" />';
+
 const handleStaticAndDevRequest = Effect.fn("handleStaticAndDevRequest")(
-  function* (immutableBuildAssets: ReadonlySet<string>) {
+  function* (
+    immutableBuildAssets: ReadonlySet<string>,
+    defaultControlPlaneUrl: string | undefined,
+  ) {
     const request = yield* HttpServerRequest.HttpServerRequest;
     const url = requestUrl(request);
 
@@ -811,6 +817,23 @@ const handleStaticAndDevRequest = Effect.fn("handleStaticAndDevRequest")(
     }
 
     const contentType = isHtml ? "text/html; charset=utf-8" : mimeType;
+    if (defaultControlPlaneUrl !== undefined && isHtml && relativePath === "index.html") {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const html = yield* fileSystem.readFileString(filePath);
+      const injected = html.replace(
+        CONTROL_PLANE_META_PLACEHOLDER,
+        `<meta name="cove-control-plane" content="${defaultControlPlaneUrl}" />`,
+      );
+      const bytes = new TextEncoder().encode(injected);
+      return HttpServerResponse.stream(
+        request.method === "HEAD" ? Stream.empty : Stream.make(bytes),
+        {
+          headers,
+          contentType,
+          contentLength: bytes.byteLength,
+        },
+      );
+    }
     if (opened.file === null && request.method !== "HEAD") {
       const fileSystem = yield* FileSystem.FileSystem;
       // Complete fallback reads before success headers; stream errors arrive too late for a 500.
@@ -843,7 +866,11 @@ const handleStaticAndDevRequest = Effect.fn("handleStaticAndDevRequest")(
 );
 
 export const layerStaticAndDevRoute = Layer.unwrap(
-  loadImmutableBuildAssets.pipe(
-    Effect.map((assets) => HttpRouter.add("GET", "*", handleStaticAndDevRequest(assets))),
-  ),
+  Effect.gen(function* () {
+    const assets = yield* loadImmutableBuildAssets;
+    const defaultControlPlaneUrl = Option.getOrUndefined(
+      yield* optionalRelayUrlConfig.pipe(Effect.orElseSucceed(() => Option.none())),
+    );
+    return HttpRouter.add("GET", "*", handleStaticAndDevRequest(assets, defaultControlPlaneUrl));
+  }),
 );
