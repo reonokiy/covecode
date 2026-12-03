@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-CONF_PATH="/tmp/cove-control-plane.conf"
+CONFIG_PATH="/tmp/cove-config.json"
 
 trim_spaces() {
   val=$1
@@ -16,7 +16,7 @@ if [ -z "$RAW_URL" ]; then
 fi
 
 if [ -z "$RAW_URL" ]; then
-  rm -f "$CONF_PATH"
+  rm -f "$CONFIG_PATH"
   exit 0
 fi
 
@@ -68,7 +68,4 @@ if ! NORMALIZED=$(
   exit 1
 fi
 
-cat > "$CONF_PATH" <<EOF
-sub_filter_once on;
-sub_filter '<meta name="cove-control-plane" content="" />' '<meta name="cove-control-plane" content="${NORMALIZED}" />';
-EOF
+printf '{"controlPlaneUrl":"%s"}\n' "$NORMALIZED" > "$CONFIG_PATH"

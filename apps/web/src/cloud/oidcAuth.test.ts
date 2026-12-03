@@ -8,7 +8,7 @@ afterEach(() => {
 });
 
 function stubBrowserGlobals(options?: {
-  readonly metaContent?: string | null;
+  readonly controlPlaneUrl?: string;
   readonly assign?: (url: string) => void;
 }) {
   const session = new Map<string, string>();
@@ -18,6 +18,9 @@ function stubBrowserGlobals(options?: {
     location: Object.assign(location, {
       assign: options?.assign ?? vi.fn(),
     }),
+    ...(options?.controlPlaneUrl !== undefined
+      ? { __COVE_RUNTIME_CONFIG__: { controlPlaneUrl: options.controlPlaneUrl } }
+      : {}),
     localStorage: {
       getItem: (key: string) => local.get(key) ?? null,
       setItem: (key: string, value: string) => void local.set(key, value),
@@ -28,14 +31,6 @@ function stubBrowserGlobals(options?: {
       setItem: (key: string, value: string) => void session.set(key, value),
       removeItem: (key: string) => void session.delete(key),
     },
-  });
-  vi.stubGlobal("document", {
-    querySelector: (selector: string) =>
-      selector === 'meta[name="cove-control-plane"]' &&
-      options?.metaContent !== undefined &&
-      options.metaContent !== null
-        ? { getAttribute: (name: string) => (name === "content" ? options.metaContent : null) }
-        : null,
   });
   return { session, local };
 }
@@ -93,7 +88,7 @@ it("keeps a tab on its chosen panel and restores only that panel's session after
 });
 
 it("opens the control plane dialog without fetching when no default control plane is configured", async () => {
-  stubBrowserGlobals({ metaContent: "" });
+  stubBrowserGlobals();
   const request = vi.fn<typeof fetch>();
   vi.stubGlobal("fetch", request);
 
@@ -107,10 +102,10 @@ it("opens the control plane dialog without fetching when no default control plan
   expect(appAtomRegistry.get(controlPlaneDialogState)).toMatchObject({ open: true });
 });
 
-it("starts OIDC sign-in directly when the runtime control plane meta tag is set", async () => {
+it("starts OIDC sign-in directly when runtime controlPlaneUrl config is set", async () => {
   const assign = vi.fn<(url: string) => void>();
   const { session, local } = stubBrowserGlobals({
-    metaContent: "https://cp.example.test/",
+    controlPlaneUrl: "https://cp.example.test/",
     assign,
   });
   const issuer = "https://id.example.test/realms/cove";
@@ -149,7 +144,7 @@ it("starts OIDC sign-in directly when the runtime control plane meta tag is set"
 });
 
 it("falls back to the control plane dialog with an error when default control plane discovery fails", async () => {
-  stubBrowserGlobals({ metaContent: "https://unavailable.example.test" });
+  stubBrowserGlobals({ controlPlaneUrl: "https://unavailable.example.test" });
   const request = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 503 }));
   vi.stubGlobal("fetch", request);
 

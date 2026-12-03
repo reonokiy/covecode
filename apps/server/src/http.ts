@@ -683,7 +683,9 @@ const SPA_FRAME_HEADERS = {
   "X-Frame-Options": "DENY",
 };
 
-const CONTROL_PLANE_META_PLACEHOLDER = '<meta name="cove-control-plane" content="" />';
+const encodeRuntimeConfig = Schema.encodeSync(
+  Schema.fromJsonString(Schema.Struct({ controlPlaneUrl: Schema.optionalKey(Schema.String) })),
+);
 
 const handleStaticAndDevRequest = Effect.fn("handleStaticAndDevRequest")(
   function* (
@@ -722,6 +724,21 @@ const handleStaticAndDevRequest = Effect.fn("handleStaticAndDevRequest")(
       return HttpServerResponse.text("No static directory configured and no dev URL set.", {
         status: 503,
       });
+    }
+
+    if (url.value.pathname === "/cove-config.json") {
+      const body = encodeRuntimeConfig(
+        defaultControlPlaneUrl !== undefined ? { controlPlaneUrl: defaultControlPlaneUrl } : {},
+      );
+      const bytes = new TextEncoder().encode(body);
+      return HttpServerResponse.stream(
+        request.method === "HEAD" ? Stream.empty : Stream.make(bytes),
+        {
+          headers: { "Cache-Control": "no-store" },
+          contentType: "application/json; charset=utf-8",
+          contentLength: bytes.byteLength,
+        },
+      );
     }
 
     const path = yield* Path.Path;
@@ -817,23 +834,6 @@ const handleStaticAndDevRequest = Effect.fn("handleStaticAndDevRequest")(
     }
 
     const contentType = isHtml ? "text/html; charset=utf-8" : mimeType;
-    if (defaultControlPlaneUrl !== undefined && isHtml && relativePath === "index.html") {
-      const fileSystem = yield* FileSystem.FileSystem;
-      const html = yield* fileSystem.readFileString(filePath);
-      const injected = html.replace(
-        CONTROL_PLANE_META_PLACEHOLDER,
-        `<meta name="cove-control-plane" content="${defaultControlPlaneUrl}" />`,
-      );
-      const bytes = new TextEncoder().encode(injected);
-      return HttpServerResponse.stream(
-        request.method === "HEAD" ? Stream.empty : Stream.make(bytes),
-        {
-          headers,
-          contentType,
-          contentLength: bytes.byteLength,
-        },
-      );
-    }
     if (opened.file === null && request.method !== "HEAD") {
       const fileSystem = yield* FileSystem.FileSystem;
       // Complete fallback reads before success headers; stream errors arrive too late for a 500.

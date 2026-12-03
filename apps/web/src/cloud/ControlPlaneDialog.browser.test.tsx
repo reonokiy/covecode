@@ -25,23 +25,18 @@ function preserveCloudState(): Disposable {
   return stack;
 }
 
-function stubControlPlaneMeta(content: string): Disposable {
+function stubRuntimeControlPlane(controlPlaneUrl: string | undefined): Disposable {
   const stack = new DisposableStack();
-  const existing = document.querySelector('meta[name="cove-control-plane"]');
-  if (existing) {
-    const previous = existing.getAttribute("content");
-    existing.setAttribute("content", content);
-    stack.defer(() => {
-      if (previous === null) existing.removeAttribute("content");
-      else existing.setAttribute("content", previous);
-    });
+  const previous = window.__COVE_RUNTIME_CONFIG__;
+  if (controlPlaneUrl === undefined) {
+    delete window.__COVE_RUNTIME_CONFIG__;
   } else {
-    const meta = document.createElement("meta");
-    meta.setAttribute("name", "cove-control-plane");
-    meta.setAttribute("content", content);
-    document.head.appendChild(meta);
-    stack.defer(() => meta.remove());
+    window.__COVE_RUNTIME_CONFIG__ = { controlPlaneUrl };
   }
+  stack.defer(() => {
+    if (previous === undefined) delete window.__COVE_RUNTIME_CONFIG__;
+    else window.__COVE_RUNTIME_CONFIG__ = previous;
+  });
   return stack;
 }
 
@@ -104,7 +99,7 @@ it("lets a signed-out user correct the panel address and continue with its sign-
   expect(sessionStorage.getItem("cove.control-plane")).toBe(panel);
 });
 
-it("signs in directly without opening the dialog when the runtime control plane meta tag is set", async () => {
+it("signs in directly without opening the dialog when runtime controlPlaneUrl config is set", async () => {
   await using _screen = await render(
     <AppAtomRegistryProvider>
       <ControlPlaneDialog />
@@ -115,7 +110,7 @@ it("signs in directly without opening the dialog when the runtime control plane 
   const panel = "https://cp.example.test";
   const issuer = "https://id.example.test/realms/cove";
   using _state = preserveCloudState();
-  using _meta = stubControlPlaneMeta(panel);
+  using _runtimeConfig = stubRuntimeControlPlane(panel);
   using _network = mockControlPlaneFetch(panel, issuer);
 
   await act(startCloudSignIn);
@@ -141,7 +136,7 @@ it("opens the dialog prefilled with an error when direct sign-in against the def
   const panel = "https://cp.example.test";
   const issuer = "https://id.example.test/realms/cove";
   using _state = preserveCloudState();
-  using _meta = stubControlPlaneMeta("https://unavailable.example.test");
+  using _runtimeConfig = stubRuntimeControlPlane("https://unavailable.example.test");
   using _network = mockControlPlaneFetch(panel, issuer);
 
   await act(startCloudSignIn);
@@ -158,14 +153,14 @@ it("opens the dialog prefilled with an error when direct sign-in against the def
   expect(sessionStorage.getItem("cove.control-plane")).toBe(panel);
 });
 
-it("opens an empty dialog for manual entry when the runtime control plane meta tag is empty", async () => {
+it("opens an empty dialog for manual entry when runtime controlPlaneUrl config is unset", async () => {
   await using _screen = await render(
     <AppAtomRegistryProvider>
       <ControlPlaneDialog />
     </AppAtomRegistryProvider>,
   );
   using _state = preserveCloudState();
-  using _meta = stubControlPlaneMeta("");
+  using _runtimeConfig = stubRuntimeControlPlane(undefined);
   using network = vi.spyOn(globalThis, "fetch");
 
   await act(startCloudSignIn);

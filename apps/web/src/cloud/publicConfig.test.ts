@@ -13,21 +13,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function stubControlPlaneMeta(content: string | null) {
-  vi.stubGlobal("document", {
-    querySelector: (selector: string) =>
-      selector === 'meta[name="cove-control-plane"]' && content !== null
-        ? { getAttribute: (name: string) => (name === "content" ? content : null) }
-        : null,
-  });
-}
-
-function stubWindowStorage(initial?: {
+function stubWindowRuntime(options?: {
+  readonly controlPlaneUrl?: string;
   readonly session?: ReadonlyArray<readonly [string, string]>;
   readonly local?: ReadonlyArray<readonly [string, string]>;
 }) {
-  const session = new Map(initial?.session);
-  const local = new Map(initial?.local);
+  const session = new Map(options?.session);
+  const local = new Map(options?.local);
   const makeStorage = (store: Map<string, string>) => ({
     getItem: (key: string) => store.get(key) ?? null,
     setItem: (key: string, value: string) => void store.set(key, value),
@@ -37,6 +29,9 @@ function stubWindowStorage(initial?: {
     location: new URL("http://localhost:3773"),
     sessionStorage: makeStorage(session),
     localStorage: makeStorage(local),
+    ...(options?.controlPlaneUrl !== undefined
+      ? { __COVE_RUNTIME_CONFIG__: { controlPlaneUrl: options.controlPlaneUrl } }
+      : {}),
   });
   return { session, local };
 }
@@ -62,19 +57,19 @@ describe("hasCloudPublicConfig", () => {
     expect(hasCloudPublicConfig()).toBe(true);
   });
 
-  it("reads the runtime control plane meta tag, normalizes it, and overrides build env", () => {
+  it("reads the runtime config, normalizes it, and overrides build env", () => {
     vi.stubEnv("VITE_COVECODE_RELAY_URL", "https://build.example.test");
-    stubControlPlaneMeta("https://runtime.example.test///");
+    stubWindowRuntime({ controlPlaneUrl: "https://runtime.example.test///" });
 
     expect(resolveDefaultControlPlaneUrl()).toBe("https://runtime.example.test");
     expect(hasCloudPublicConfig()).toBe(true);
   });
 
-  it("accepts a loopback HTTP runtime control plane meta tag and rejects non-loopback HTTP", () => {
-    stubControlPlaneMeta("http://localhost:8787/");
+  it("accepts a loopback HTTP runtime config URL and rejects non-loopback HTTP", () => {
+    stubWindowRuntime({ controlPlaneUrl: "http://localhost:8787/" });
     expect(resolveDefaultControlPlaneUrl()).toBe("http://localhost:8787");
 
-    stubControlPlaneMeta("http://cp.example.test");
+    stubWindowRuntime({ controlPlaneUrl: "http://cp.example.test" });
     expect(resolveDefaultControlPlaneUrl()).toBeNull();
     expect(hasCloudPublicConfig()).toBe(false);
   });
@@ -82,8 +77,8 @@ describe("hasCloudPublicConfig", () => {
 
 describe("rememberControlPlane", () => {
   it("keeps the tab session and clears localStorage when matching the default control plane", () => {
-    stubControlPlaneMeta("https://cp.example.test");
-    const { session, local } = stubWindowStorage({
+    const { session, local } = stubWindowRuntime({
+      controlPlaneUrl: "https://cp.example.test",
       local: [["cove.control-plane", "https://old.example.test"]],
     });
 
@@ -93,15 +88,13 @@ describe("rememberControlPlane", () => {
   });
 
   it("persists localStorage when choosing a non-default control plane or when no default is set", () => {
-    stubControlPlaneMeta("https://cp.example.test");
-    const override = stubWindowStorage();
+    const override = stubWindowRuntime({ controlPlaneUrl: "https://cp.example.test" });
 
     rememberControlPlane("https://custom.example.test");
     expect(override.session.get("cove.control-plane")).toBe("https://custom.example.test");
     expect(override.local.get("cove.control-plane")).toBe("https://custom.example.test");
 
-    stubControlPlaneMeta("");
-    const manual = stubWindowStorage();
+    const manual = stubWindowRuntime();
 
     rememberControlPlane("https://manual.example.test");
     expect(manual.session.get("cove.control-plane")).toBe("https://manual.example.test");

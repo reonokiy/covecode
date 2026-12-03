@@ -1,7 +1,6 @@
 import { normalizeSecureRelayUrl } from "@t3tools/shared/relayUrl";
 
 const selectionKey = "cove.control-plane";
-const CONTROL_PLANE_META_SELECTOR = 'meta[name="cove-control-plane"]';
 
 function readSelectedOrigin() {
   try {
@@ -15,11 +14,10 @@ function readSelectedOrigin() {
 }
 
 function readRuntimeControlPlaneUrl(): string | null {
-  if (typeof document === "undefined") {
+  if (typeof window === "undefined") {
     return null;
   }
-  const content = document.querySelector(CONTROL_PLANE_META_SELECTOR)?.getAttribute("content");
-  return normalizeSecureRelayUrl(content ?? "");
+  return normalizeSecureRelayUrl(window.__COVE_RUNTIME_CONFIG__?.controlPlaneUrl ?? "");
 }
 
 export function resolveDefaultControlPlaneUrl(): string | null {

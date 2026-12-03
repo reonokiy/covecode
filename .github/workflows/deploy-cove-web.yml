@@ -12,7 +12,8 @@ on:
     paths:
       - ".github/workflows/deploy-cove-web.yml"
       - "infra/web/**"
-      - "apps/web/index.html"
+      - "apps/web/public/cove-config.json"
+      - "apps/web/src/bootstrap.ts"
       - "apps/web/src/hostedPairing.ts"
       - "apps/web/src/cloud/publicConfig.ts"
       - "apps/web/src/cloud/oidcAuth.ts"
@@ -66,14 +67,16 @@ jobs:
           entry=$(jq -er '."index.html".file' apps/web/dist/.vite/manifest.json)
           curl -fsS "$url/$entry" | cmp - "apps/web/dist/$entry"
           curl -fsS "$url/cove-tunnel-sw.js" | cmp - apps/web/dist/cove-tunnel-sw.js
+          curl -fsS "$url/cove-config.json" | jq -e '. == {}'
           curl -fsS "$url/.well-known/apple-app-site-association" | jq -e '.applinks.details | length > 0'
           [[ "$(curl -sS -o /dev/null -w '%{http_code}' "$url/assets/missing.js")" == 404 ]]
 
           id_configured=$(docker run -d -p 127.0.0.1::8080 -e COVECODE_RELAY_URL=https://cp.example.com/ "$IMAGE:$GITHUB_SHA")
           url_configured="http://$(docker port "$id_configured" 8080/tcp)"
-          curl -fsS --retry 12 --retry-all-errors --retry-delay 1 "$url_configured/" -o "$RUNNER_TEMP/configured-index.html"
-          grep -Fq '<meta name="cove-control-plane" content="https://cp.example.com" />' "$RUNNER_TEMP/configured-index.html"
-          curl -fsS --compressed "$url_configured/settings/connections" | cmp - "$RUNNER_TEMP/configured-index.html"
+          curl -fsS --retry 12 --retry-all-errors --retry-delay 1 "$url_configured/" | cmp - "$RUNNER_TEMP/index.html"
+          curl -fsS "$url_configured/cove-config.json" | jq -e '.controlPlaneUrl == "https://cp.example.com"'
+          config_headers=$(curl -fsSI "$url_configured/cove-config.json")
+          printf '%s\n' "$config_headers" | grep -iq '^cache-control: no-store'
           curl -fsS "$url_configured/$entry" | cmp - "apps/web/dist/$entry"
 
           if docker run --rm -e COVECODE_RELAY_URL=http://cp.example.com "$IMAGE:$GITHUB_SHA" >/dev/null 2>&1; then

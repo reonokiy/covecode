@@ -565,44 +565,57 @@ it.layer(
     }),
   );
 
-  it.effect("injects runtime control plane meta tag into index.html when configured", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const staticDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-static-cp-" });
-      const rawHtml =
-        '<!doctype html><html><head><meta name="cove-control-plane" content="" /></head><body>app</body></html>';
-      const injectedHtml =
-        '<!doctype html><html><head><meta name="cove-control-plane" content="https://cp.example.test" /></head><body>app</body></html>';
-      yield* fs.writeFileString(path.join(staticDir, "index.html"), rawHtml);
+  it.effect(
+    "serves /cove-config.json with runtime control plane URL while leaving index.html untouched",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const staticDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-static-cp-" });
+        const rawHtml = "<!doctype html><html><head></head><body>app</body></html>";
+        const configuredBody = '{"controlPlaneUrl":"https://cp.example.test"}';
+        const emptyBody = "{}";
+        yield* fs.writeFileString(path.join(staticDir, "index.html"), rawHtml);
 
-      const configuredRequest = yield* makeStaticRequest(staticDir, {
-        COVECODE_RELAY_URL: "https://cp.example.test/",
-      });
-      for (const route of ["/", "/settings/connections"] as const) {
-        const response = yield* configuredRequest(route, {
+        const configuredRequest = yield* makeStaticRequest(staticDir, {
+          COVECODE_RELAY_URL: "https://cp.example.test/",
+        });
+        const configured = yield* configuredRequest("/cove-config.json", {
           headers: { "accept-encoding": "identity" },
         });
-        expect(response.status).toBe(200);
-        expect(response.headers["content-length"]).toBe(String(Buffer.byteLength(injectedHtml)));
-        expect(yield* response.text).toBe(injectedHtml);
-      }
-      const head = yield* configuredRequest("/", {
-        method: "HEAD",
-        headers: { "accept-encoding": "identity" },
-      });
-      expect(head.status).toBe(200);
-      expect(head.headers["content-length"]).toBe(String(Buffer.byteLength(injectedHtml)));
-      expect(yield* head.text).toBe("");
+        expect(configured.status).toBe(200);
+        expect(configured.headers["cache-control"]).toBe("no-store");
+        expect(configured.headers["content-type"]).toContain("application/json");
+        expect(configured.headers["content-length"]).toBe(
+          String(Buffer.byteLength(configuredBody)),
+        );
+        expect(yield* configured.text).toBe(configuredBody);
 
-      const unconfiguredRequest = yield* makeStaticRequest(staticDir, {});
-      const untouched = yield* unconfiguredRequest("/", {
-        headers: { "accept-encoding": "identity" },
-      });
-      expect(untouched.status).toBe(200);
-      expect(untouched.headers["content-length"]).toBe(String(Buffer.byteLength(rawHtml)));
-      expect(yield* untouched.text).toBe(rawHtml);
-    }),
+        const head = yield* configuredRequest("/cove-config.json", {
+          method: "HEAD",
+          headers: { "accept-encoding": "identity" },
+        });
+        expect(head.status).toBe(200);
+        expect(head.headers["cache-control"]).toBe("no-store");
+        expect(head.headers["content-length"]).toBe(String(Buffer.byteLength(configuredBody)));
+        expect(yield* head.text).toBe("");
+
+        const htmlResponse = yield* configuredRequest("/", {
+          headers: { "accept-encoding": "identity" },
+        });
+        expect(htmlResponse.status).toBe(200);
+        expect(yield* htmlResponse.text).toBe(rawHtml);
+
+        const unconfiguredRequest = yield* makeStaticRequest(staticDir, {});
+        const unconfigured = yield* unconfiguredRequest("/cove-config.json", {
+          headers: { "accept-encoding": "identity" },
+        });
+        expect(unconfigured.status).toBe(200);
+        expect(unconfigured.headers["cache-control"]).toBe("no-store");
+        expect(unconfigured.headers["content-type"]).toContain("application/json");
+        expect(unconfigured.headers["content-length"]).toBe(String(Buffer.byteLength(emptyBody)));
+        expect(yield* unconfigured.text).toBe(emptyBody);
+      }),
   );
 
   it.effect("closes static descriptors after GET, HEAD, 304, and request cancellation", () =>
