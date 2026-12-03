@@ -1263,6 +1263,20 @@ describe("layoutFleetGraph", () => {
       );
     expect(key(labs("connecting"))).not.toBe(key(labs("offline")));
   });
+
+  it("centers the route pill between the client and environment with room for Cove Connect", () => {
+    const graph = build([environment("mine", [], { routes: [{ id: "relay", kind: "relay" }] })]);
+    for (const width of [undefined, 560, 900, 1400]) {
+      const layout = layoutFleetGraph(graph, [], width);
+      const client = layout.nodes.get(FLEET_CLIENT_NODE_ID)!;
+      const env = layout.nodes.get(node("mine"))!;
+      const route = layout.routes.get(`route:${node("mine")}:relay`)!;
+      expect(route.pill.width).toBeGreaterThanOrEqual(96);
+      const leftGap = route.pill.x - (client.x + client.width);
+      const rightGap = env.x - (route.pill.x + route.pill.width);
+      expect(leftGap).toBe(rightGap);
+    }
+  });
 });
 
 describe("nextFleetNode", () => {

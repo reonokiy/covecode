@@ -730,7 +730,7 @@ export interface FleetPoint {
 
 export interface FleetRouteGeometry {
   readonly d: string;
-  /** Where the route's kind is named, on the wire just before the environment. */
+  /** Where the route's kind is named, centered on the wire before any peer-link lanes. */
   readonly pill: FleetRect;
 }
 
@@ -839,9 +839,9 @@ interface FleetMetrics {
 
 const REGULAR: FleetMetrics = {
   app: 136,
-  wire: 72,
-  pill: 82,
-  pillGap: 20,
+  wire: 48,
+  pill: 102,
+  pillGap: 48,
   card: 164,
   target: 188,
   linkRun: 92,
@@ -852,9 +852,9 @@ const REGULAR: FleetMetrics = {
 /** The least each measure can be with its text still whole: a narrow settings column. */
 const COMPACT: FleetMetrics = {
   app: 124,
-  wire: 28,
-  pill: 72,
-  pillGap: 14,
+  wire: 20,
+  pill: 96,
+  pillGap: 20,
   card: 148,
   target: 146,
   linkRun: 36,
@@ -865,9 +865,9 @@ const COMPACT: FleetMetrics = {
 /** Past this the map is enlarged instead: longer wires would only pull the columns apart. */
 const ROOMY: FleetMetrics = {
   app: 148,
-  wire: 112,
-  pill: 88,
-  pillGap: 26,
+  wire: 64,
+  pill: 112,
+  pillGap: 64,
   card: 180,
   target: 220,
   linkRun: 132,
