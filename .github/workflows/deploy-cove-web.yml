@@ -71,6 +71,7 @@ jobs:
           name: web
           path: infra/web/cove-web-*.tar.gz
           if-no-files-found: error
+          retention-days: 1
       - name: Publish versioned image
         if: inputs.version != '' && github.ref_type == 'tag'
         env:
