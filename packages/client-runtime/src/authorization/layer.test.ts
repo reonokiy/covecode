@@ -712,8 +712,35 @@ describe("RemoteEnvironmentAuthorization", () => {
           const remote = yield* RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization;
           return yield* remote.authorizeDpop({ expectedEnvironmentId: ENVIRONMENT_ID });
         }).pipe(Effect.provide(manualHarness.layer), Effect.flip);
-        expect(manual).toMatchObject({ _tag: "ConnectionBlockedError", reason: "configuration" });
+        expect(manual).toMatchObject({
+          _tag: "ConnectionBlockedError",
+          reason: "configuration",
+          hop: "device",
+        });
         expect(manualHarness.fetch.calls).toHaveLength(0);
+        const missingPeerHarness = yield* makeHarness({
+          responses: [],
+          bootstrap: {
+            ...BOOTSTRAP,
+            endpoint: {
+              httpBaseUrl: ENDPOINT.httpBaseUrl,
+              wsBaseUrl: ENDPOINT.wsBaseUrl,
+              providerKind: "libp2p_tunnel",
+            },
+          },
+        });
+        const missingPeer = yield* Effect.gen(function* () {
+          const remote = yield* RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization;
+          return yield* remote.authorizeDpop({ expectedEnvironmentId: ENVIRONMENT_ID });
+        }).pipe(Effect.provide(missingPeerHarness.layer), Effect.flip);
+        expect(missingPeer).toMatchObject({
+          _tag: "ConnectionTransientError",
+          reason: "endpoint-unavailable",
+          hop: "tunnel",
+          via: "relay",
+          failureCause: "tunnel_down",
+        });
+        expect(missingPeerHarness.fetch.calls).toHaveLength(0);
       }),
   );
 

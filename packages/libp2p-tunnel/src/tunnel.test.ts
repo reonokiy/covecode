@@ -19,11 +19,14 @@ import { serveBrowserStream } from "./browserBridge.ts";
 import { COVE_TUNNEL_PROTOCOL } from "./browserProtocol.ts";
 
 import {
+  COVE_TUNNEL_REGISTER_PROTOCOL,
   createEnvironmentLibp2pHost,
   createEnvironmentLibp2pTunnel,
   createRelayLibp2pNode,
   isAllowedLoopbackHost,
+  readBoundedJsonLine,
   TunnelRegistrationUnauthorizedError,
+  writeJsonLine,
 } from "./index.ts";
 
 interface OriginFixture {
@@ -301,6 +304,126 @@ describe("libp2p-tunnel", () => {
     ).rejects.toBeInstanceOf(TunnelRegistrationUnauthorizedError);
 
     expect(relay.isEndpointConnected("unauth-key")).toBe(false);
+  });
+
+  it("hides unconfirmed registrations and aborts them after registrationConfirmTimeoutMs", async () => {
+    const relay = await createRelayLibp2pNode({
+      listenMultiaddrs: ["/ip4/127.0.0.1/tcp/0/ws"],
+      validateRegistration: () => true,
+      onEndpointReady: () => {},
+      registrationConfirmTimeoutMs: 100,
+    });
+    cleanups.push(() => relay.stop());
+
+    const client = await createLibp2p({
+      transports: [webSockets()],
+      connectionEncrypters: [noise()],
+      streamMuxers: [yamux()],
+      services: { identify: identify() },
+    });
+    cleanups.push(async () => {
+      await client.stop();
+    });
+
+    const closed = Promise.withResolvers<void>();
+    client.addEventListener("connection:close", () => closed.resolve(), { once: true });
+
+    const conn = await client.dial(multiaddr(relay.getMultiaddrs()[0]!));
+    const regStream = await conn.newStream(COVE_TUNNEL_REGISTER_PROTOCOL, {
+      runOnLimitedConnection: true,
+    });
+    await writeJsonLine(regStream, {
+      endpointId: "env-half",
+      endpointKey: "half-key",
+      connectorToken: "token",
+      directMultiaddrs: [],
+    });
+    const ack = await readBoundedJsonLine<{ ok?: boolean; confirmReservation?: boolean }>(
+      regStream,
+    );
+    expect(ack).toEqual({ ok: true, confirmReservation: true });
+
+    expect(relay.isEndpointConnected("half-key")).toBe(false);
+    expect(relay.getEndpointRegistration("half-key")).toBeNull();
+    const unavailable = await relay.fetchEndpoint(
+      "half-key",
+      new Request("http://cove-tunnel.invalid/healthz"),
+    );
+    expect(unavailable.status).toBe(502);
+    expect(await unavailable.json()).toMatchObject({ error: "tunnel_unavailable" });
+
+    await closed.promise;
+  });
+
+  it("closes timed-out relay reservations without deadlocking healthy replicas", async () => {
+    const origin = await startOriginFixture();
+    cleanups.push(origin.close);
+
+    const firstHopReceived = Promise.withResolvers<void>();
+    const firstClosed = Promise.withResolvers<void>();
+    const first = await createLibp2p({
+      addresses: { listen: ["/ip4/127.0.0.1/tcp/0/ws"] },
+      transports: [webSockets()],
+      connectionEncrypters: [noise()],
+      streamMuxers: [yamux()],
+      services: { identify: identify() },
+    });
+    cleanups.push(async () => {
+      await first.stop();
+    });
+    first.addEventListener("connection:close", () => firstClosed.resolve(), { once: true });
+    await first.handle(
+      COVE_TUNNEL_REGISTER_PROTOCOL,
+      async (stream) => {
+        await readBoundedJsonLine(stream);
+        await writeJsonLine(stream, { ok: true, confirmReservation: true });
+      },
+      { runOnLimitedConnection: true },
+    );
+    await first.handle(
+      "/libp2p/circuit/relay/0.2.0/hop",
+      async (stream) => {
+        firstHopReceived.resolve();
+        // Hold the reservation stream open without replying so the reservation times out.
+        await new Promise<void>((resolve) => {
+          stream.addEventListener("close", () => resolve(), { once: true });
+        });
+      },
+      { runOnLimitedConnection: true },
+    );
+
+    const secondReady = Promise.withResolvers<void>();
+    const second = await createRelayLibp2pNode({
+      validateRegistration: () => true,
+      onEndpointReady: () => secondReady.resolve(),
+    });
+    cleanups.push(() => second.stop());
+
+    const tunnel = await createEnvironmentLibp2pTunnel({
+      relayMultiaddrs: [...first.getMultiaddrs().map(String), ...second.getMultiaddrs()],
+      endpointId: "env-stalled-replica",
+      endpointKey: "stalled-replica-key",
+      connectorToken: "token",
+      localHost: "127.0.0.1",
+      localPort: origin.port,
+      enableP2p: false,
+      reservationTimeoutMs: 150,
+      reconnectBaseDelayMs: 60_000,
+    });
+    cleanups.push(tunnel.stop);
+
+    await Promise.all([secondReady.promise, firstHopReceived.promise, firstClosed.promise]);
+    expect(tunnel.isConnected()).toBe(true);
+    expect(second.isEndpointConnected("stalled-replica-key")).toBe(true);
+
+    const peer = await openEnvironmentPeer({
+      relayMultiaddrs: second.getMultiaddrs(),
+      targetPeerId: tunnel.peerId,
+      mode: "relay",
+    });
+    cleanups.push(peer.stop);
+    const res = await desktopHttpClient(peer).fetch(new Request("https://cove.invalid/healthz"));
+    expect(res.status).toBe(200);
   });
 
   it("reserves both replicas and keeps serving when one stops", async () => {

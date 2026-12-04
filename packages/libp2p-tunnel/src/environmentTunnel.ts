@@ -52,6 +52,7 @@ export type EnvironmentLibp2pHostOptions = EnvironmentHttpTarget & {
   readonly keyPath?: string;
   readonly privateKey?: PrivateKey;
   readonly lan?: { readonly bindHost: string };
+  readonly reservationTimeoutMs?: number;
 };
 
 export type EnvironmentLibp2pTunnelOptions = EnvironmentLibp2pHostOptions & EnvironmentRelayOptions;
@@ -111,6 +112,19 @@ async function handleEnvironmentStreams(node: Libp2p, target: EnvironmentHttpTar
   );
 }
 
+const REGISTER_CONTROL_TIMEOUT_MS = 10_000;
+const DEFAULT_RELAY_RESERVATION_TIMEOUT_MS = 15_000;
+
+function raceWithTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return new Promise<T>((resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), timeoutMs);
+    promise.then(resolve, reject);
+  }).finally(() => {
+    if (timer !== undefined) clearTimeout(timer);
+  });
+}
+
 function isDirectAdvertisedMultiaddr(address: string): boolean {
   return (
     !address.includes("/p2p-circuit") &&
@@ -162,7 +176,10 @@ export async function createEnvironmentLibp2pHost(
         ...(withP2p ? [webRTC()] : []),
         ...(listenHost ? [webRTCDirect()] : []),
         tcp(),
-        circuitRelayTransport({ reservationCompletionTimeout: 10_000 }),
+        circuitRelayTransport({
+          reservationCompletionTimeout: 10_000,
+          reservationConcurrency: 64,
+        }),
       ],
       connectionEncrypters: [noise()],
       streamMuxers: [yamux()],
@@ -173,7 +190,9 @@ export async function createEnvironmentLibp2pHost(
           transportManager,
         }: Pick<CircuitRelayTransportComponents, "transportManager">): RelayReservationService => {
           const listeners = new Map<string, Listener>();
-          let pending = Promise.resolve();
+          const inFlightByPeer = new Map<string, Promise<void>>();
+          const reservationTimeoutMs =
+            options.reservationTimeoutMs ?? DEFAULT_RELAY_RESERVATION_TIMEOUT_MS;
           async function open(peer: string, address: Multiaddr) {
             const listener = listeners.get(peer);
             if (listener) return listener.listen(address);
@@ -186,12 +205,31 @@ export async function createEnvironmentLibp2pHost(
           }
           return {
             listen(peer: string, address: Multiaddr) {
-              // The reservation store clears queued requests after each configured reservation.
-              const opening = pending.then(() => open(peer, address));
-              pending = opening.catch(() => {});
-              return opening;
+              const prev = inFlightByPeer.get(peer) ?? Promise.resolve();
+              const attempt = prev
+                .catch(() => {})
+                .then(() =>
+                  raceWithTimeout(
+                    open(peer, address),
+                    reservationTimeoutMs,
+                    `Timed out reserving circuit relay on peer ${peer}`,
+                  ),
+                );
+              const settled = attempt
+                .then(
+                  () => undefined,
+                  () => undefined,
+                )
+                .finally(() => {
+                  if (inFlightByPeer.get(peer) === settled) {
+                    inFlightByPeer.delete(peer);
+                  }
+                });
+              inFlightByPeer.set(peer, settled);
+              return attempt;
             },
             async closeAll() {
+              inFlightByPeer.clear();
               const current = Array.from(listeners.values());
               listeners.clear();
               await Promise.allSettled(current.map((listener) => listener.close()));
@@ -336,7 +374,9 @@ export async function createEnvironmentLibp2pHost(
         if (stopped) throw new Error("Tunnel stopped");
         try {
           const address = multiaddr(rawAddr);
-          selectedConnection = await node.dial(address);
+          selectedConnection = await node.dial(address, {
+            signal: AbortSignal.timeout(REGISTER_CONTROL_TIMEOUT_MS),
+          });
           selectedAddress = address;
           relayConnectionIds.add(selectedConnection.id);
           break;
@@ -351,41 +391,55 @@ export async function createEnvironmentLibp2pHost(
           : new Error(`Failed to dial any relay multiaddr (${addresses.join(", ")})`);
       }
 
-      const regStream = await selectedConnection.newStream(COVE_TUNNEL_REGISTER_PROTOCOL, {
-        runOnLimitedConnection: true,
-      });
-      await writeJsonLine(regStream, {
-        endpointId: relayOptions.endpointId,
-        endpointKey: relayOptions.endpointKey,
-        connectorToken: relayOptions.connectorToken,
-        directMultiaddrs: getDirectMultiaddrs(),
-      });
-      const ack = await readBoundedJsonLine<RegisterResponsePayload>(regStream);
-      if (ack.ok !== true) {
-        const reason = typeof ack.error === "string" ? ack.error : "registration_rejected";
-        await selectedConnection.close().catch(() => {});
-        throw new TunnelRegistrationUnauthorizedError(
-          `Relay rejected tunnel registration: ${reason}`,
-        );
-      }
+      try {
+        const regStream = await selectedConnection.newStream(COVE_TUNNEL_REGISTER_PROTOCOL, {
+          runOnLimitedConnection: true,
+          signal: AbortSignal.timeout(REGISTER_CONTROL_TIMEOUT_MS),
+        });
+        await writeJsonLine(regStream, {
+          endpointId: relayOptions.endpointId,
+          endpointKey: relayOptions.endpointKey,
+          connectorToken: relayOptions.connectorToken,
+          directMultiaddrs: getDirectMultiaddrs(),
+        });
+        const ack = await readBoundedJsonLine<RegisterResponsePayload>(regStream);
+        if (ack.ok !== true) {
+          const reason = typeof ack.error === "string" ? ack.error : "registration_rejected";
+          throw new TunnelRegistrationUnauthorizedError(
+            `Relay rejected tunnel registration: ${reason}`,
+          );
+        }
 
-      const relayAddress = selectedAddress
-        .toString()
-        .endsWith(`/p2p/${selectedConnection.remotePeer}`)
-        ? selectedAddress
-        : selectedAddress.encapsulate(`/p2p/${selectedConnection.remotePeer}`);
-      const peer = selectedConnection.remotePeer.toString();
-      await node.services.relayReservation.listen(peer, relayAddress.encapsulate("/p2p-circuit"));
-      if (ack.confirmReservation) {
-        const ready = await selectedConnection.newStream(COVE_TUNNEL_REGISTER_PROTOCOL);
-        await writeJsonLine(ready, { ready: true, endpointKey: relayOptions.endpointKey });
-        const result = await readBoundedJsonLine<RegisterResponsePayload>(ready);
-        if (!result.ok) throw new Error("Relay reservation no longer active");
+        const relayAddress = selectedAddress
+          .toString()
+          .endsWith(`/p2p/${selectedConnection.remotePeer}`)
+          ? selectedAddress
+          : selectedAddress.encapsulate(`/p2p/${selectedConnection.remotePeer}`);
+        const peer = selectedConnection.remotePeer.toString();
+        await node.services.relayReservation.listen(peer, relayAddress.encapsulate("/p2p-circuit"));
+        if (ack.confirmReservation) {
+          const ready = await selectedConnection.newStream(COVE_TUNNEL_REGISTER_PROTOCOL, {
+            runOnLimitedConnection: true,
+            signal: AbortSignal.timeout(REGISTER_CONTROL_TIMEOUT_MS),
+          });
+          await writeJsonLine(ready, { ready: true, endpointKey: relayOptions.endpointKey });
+          const result = await readBoundedJsonLine<RegisterResponsePayload>(ready);
+          if (!result.ok) {
+            for (const conn of node.getConnections(selectedConnection.remotePeer)) {
+              await conn.close().catch(() => {});
+            }
+            throw new Error("Relay reservation no longer active");
+          }
+        }
+        if (stopped) throw new Error("Tunnel stopped");
+        if (selectedConnection.status !== "open")
+          throw new Error("Relay disconnected during registration");
+        return selectedConnection;
+      } catch (error) {
+        relayConnectionIds.delete(selectedConnection.id);
+        await selectedConnection.close().catch(() => {});
+        throw error;
       }
-      if (stopped) throw new Error("Tunnel stopped");
-      if (selectedConnection.status !== "open")
-        throw new Error("Relay disconnected during registration");
-      return selectedConnection;
     };
 
     let started = false;

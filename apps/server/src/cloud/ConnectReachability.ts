@@ -352,9 +352,9 @@ const make = Effect.gen(function* () {
     const { connector } = facts;
     const dead =
       result.status === "unreachable" &&
-      result.cause === "no_connector" &&
       connector !== null &&
-      (connector.readyConnections ?? 0) > 0
+      ((result.cause === "no_connector" && (connector.readyConnections ?? 0) > 0) ||
+        (result.cause === "connector_not_ready" && facts.edgeReachable === true))
         ? connector
         : null;
     return yield* SynchronizedRef.modifyEffect(deadConnectorRef, (current) =>

@@ -24,7 +24,9 @@ import * as Tracer from "effect/Tracer";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 
 import * as CloudMintSigner from "../auth/CloudMintSigner.ts";
+import { managedEndpointTunnelNameForKey } from "../deploymentConfig.ts";
 import * as EnvironmentLinks from "./EnvironmentLinks.ts";
+import * as Libp2pTunnelRegistry from "./Libp2pTunnelRegistry.ts";
 import * as RelayConfiguration from "../Config.ts";
 import { makeTestRelayConfiguration } from "../testConfig.ts";
 import * as EnvironmentConnector from "./EnvironmentConnector.ts";
@@ -149,9 +151,10 @@ function layerConnectorTest(
   options?: {
     readonly links?: EnvironmentLinks.EnvironmentLinks["Service"];
     readonly allocations?: ManagedEndpointAllocations.ManagedEndpointAllocations["Service"];
+    readonly tunnelRegistry?: Libp2pTunnelRegistry.Libp2pTunnelRegistryService;
   },
 ) {
-  return EnvironmentConnector.layer.pipe(
+  const layer = EnvironmentConnector.layer.pipe(
     Layer.provide(CloudMintSigner.layer),
     Layer.provide(NodeCryptoLayer.layer),
     Layer.provide(Layer.succeed(EnvironmentLinks.EnvironmentLinks, options?.links ?? makeLinks())),
@@ -164,6 +167,12 @@ function layerConnectorTest(
     Layer.provide(RelayConfiguration.layer(settings)),
     Layer.provide(Layer.succeed(HttpClient.HttpClient, HttpClient.make(execute))),
   );
+  return options?.tunnelRegistry
+    ? Layer.provide(
+        layer,
+        Layer.succeed(Libp2pTunnelRegistry.Libp2pTunnelRegistry, options.tunnelRegistry),
+      )
+    : layer;
 }
 
 function makeAllocations(
@@ -661,6 +670,60 @@ describe("EnvironmentConnector", () => {
       }
     }).pipe(Effect.provide(layerConnectorTest(execute)));
   });
+
+  it.effect(
+    "fails connect with tunnel_down when the enabled libp2p registry has no active routes",
+    () => {
+      const execute = (request: HttpClientRequest.HttpClientRequest) =>
+        Effect.sync(() => {
+          const mintRequest = decodeMintRequestBody(requestBodyText(request));
+          return HttpClientResponse.fromWeb(
+            request,
+            Response.json(signMintResponse(mintRequest), { status: 200 }),
+          );
+        });
+
+      const allocations = makeAllocations({
+        userId: "user_123",
+        environmentId: "env-connector-test",
+        hostname: "env.example.test",
+        tunnelId: "tunnel-id",
+        tunnelName: managedEndpointTunnelNameForKey("selfhosted", "0123456789abcdef"),
+        readyAt: "2026-05-25T00:00:00.000Z",
+        origin: { localHttpHost: "127.0.0.1", localHttpPort: 3773 },
+        updatedAt: "2026-05-25T00:00:00.000Z",
+        generation: 1,
+        tunnelReleasedAt: null,
+      });
+      const tunnelRegistry: Libp2pTunnelRegistry.Libp2pTunnelRegistryService = {
+        enabled: true,
+        peerId: "relay-peer",
+        getMultiaddrs: () => [],
+        getEndpointRegistration: () => null,
+        isEndpointConnected: () => false,
+        routes: () => Effect.succeed([]),
+        fetchEndpoint: () => Promise.reject(new Error("unused fetchEndpoint")),
+      };
+
+      return Effect.gen(function* () {
+        const connector = yield* EnvironmentConnector.EnvironmentConnector;
+        const failure = yield* connector
+          .connect({
+            userId: "user_123",
+            environmentId: "env-connector-test",
+            clientProofKeyThumbprint: "client-proof-key-thumbprint",
+          })
+          .pipe(Effect.flip);
+
+        expect(failure).toMatchObject({
+          _tag: "EnvironmentMintRequestFailed",
+          environmentId: "env-connector-test",
+          operation: "connect",
+          endpointFailure: "tunnel_down",
+        });
+      }).pipe(Effect.provide(layerConnectorTest(execute, { allocations, tunnelRegistry })));
+    },
+  );
 
   it.effect("rejects environment mint responses with an overlong credential window", () => {
     const execute = (request: HttpClientRequest.HttpClientRequest) =>

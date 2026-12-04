@@ -374,10 +374,19 @@ export const make = Effect.gen(function* () {
     cached = false,
   ) {
     const tunnels = relay.tunnels;
-    if (!tunnels || endpoint.providerKind !== "libp2p_tunnel" || !endpoint.libp2pPeerId)
+    if (!tunnels || endpoint.providerKind !== "libp2p_tunnel")
       return yield* new ConnectionBlockedError({
         reason: "configuration",
         ...translatableDetail(msg("Encrypted environment transport is unavailable.")),
+        hop: "device",
+      });
+    if (!endpoint.libp2pPeerId)
+      return yield* new ConnectionTransientError({
+        reason: "endpoint-unavailable",
+        ...translatableDetail(msg("Could not open the encrypted environment connection.")),
+        hop: "tunnel",
+        via: "relay",
+        failureCause: "tunnel_down",
       });
     const route = yield* Effect.tryPromise({
       try: () => tunnels.prepare(id, endpoint, { cached }),
@@ -387,6 +396,8 @@ export const make = Effect.gen(function* () {
           : new ConnectionTransientError({
               reason: "network",
               ...translatableDetail(msg("Could not open the encrypted environment connection.")),
+              hop: "tunnel",
+              via: "relay",
             }),
     });
     return { ...endpoint, httpBaseUrl: route.httpBaseUrl, wsBaseUrl: route.wsBaseUrl };
