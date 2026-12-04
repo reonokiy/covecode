@@ -133,12 +133,18 @@ const encode = (value: string) => new TextEncoder().encode(value);
 const reachabilityLayer = (
   respond: Served | ((request: HttpClientRequest.HttpClientRequest) => Served),
   restartConnector: (pid: number, stillDead: Effect.Effect<boolean>) => Effect.Effect<boolean>,
+  options?: {
+    readonly connector?: ManagedEndpointRuntime.ConnectorFacts | null;
+    readonly health?: Served;
+  },
 ) =>
   ConnectReachability.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
         Layer.mock(ManagedEndpointRuntime.CloudManagedEndpointRuntime)({
-          inspectConnector: Effect.succeed(connected),
+          inspectConnector: Effect.succeed(
+            options && "connector" in options ? (options.connector ?? null) : connected,
+          ),
           readinessChanged: Stream.never,
           restartConnector,
         }),
@@ -157,8 +163,13 @@ const reachabilityLayer = (
           HttpClient.HttpClient,
           HttpClient.make((request) => {
             if (request.url.endsWith("/health")) {
-              return Effect.succeed(
-                HttpClientResponse.fromWeb(request, Response.json({ ok: true })),
+              return (
+                options?.health ??
+                Effect.succeed({ status: 200, body: JSON.stringify({ ok: true }) })
+              ).pipe(
+                Effect.map(({ status, body }) =>
+                  HttpClientResponse.fromWeb(request, new Response(body, { status })),
+                ),
               );
             }
             return (Effect.isEffect(respond) ? respond : respond(request)).pipe(
@@ -324,6 +335,44 @@ describe("ConnectReachability stale connector recovery", () => {
         expect(yield* Queue.take(guardChecks)).toBe(true);
       }).pipe(Effect.provide(layer));
     }),
+  );
+
+  it.effect(
+    "restarts a connector stuck in connector_not_ready when the control plane answers",
+    () =>
+      Effect.gen(function* () {
+        const restarts = yield* Queue.unbounded<number>();
+        let healthStatus = 200;
+        const layer = reachabilityLayer(
+          Effect.succeed({ status: 503, body: JSON.stringify({ error: "tunnel_unavailable" }) }),
+          (pid, stillDead) =>
+            stillDead.pipe(Effect.tap((dead) => (dead ? Queue.offer(restarts, pid) : Effect.void))),
+          {
+            connector: notConnected,
+            health: Effect.sync(() => ({
+              status: healthStatus,
+              body: JSON.stringify({ ok: healthStatus === 200 }),
+            })),
+          },
+        );
+        yield* Effect.gen(function* () {
+          const reachability = yield* ConnectReachability.ConnectReachability;
+
+          // When the edge itself is unreachable, do not restart the connector.
+          healthStatus = 503;
+          expect(yield* reachability.check).toMatchObject({ cause: "edge_unreachable" });
+          yield* TestClock.adjust(Duration.minutes(2));
+          expect(yield* Queue.size(restarts)).toBe(0);
+
+          // When the edge is reachable but readyConnections remains 0, restart after 2 minutes.
+          healthStatus = 200;
+          expect(yield* reachability.check).toMatchObject({ cause: "connector_not_ready" });
+          yield* TestClock.adjust(Duration.minutes(1));
+          expect(yield* Queue.size(restarts)).toBe(0);
+          yield* TestClock.adjust(Duration.minutes(1));
+          expect(yield* Queue.take(restarts)).toBe(notConnected.pid);
+        }).pipe(Effect.provide(layer));
+      }),
   );
 
   it.effect("keeps a 502 whose error body never finishes", () =>

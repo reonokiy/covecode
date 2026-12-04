@@ -35,6 +35,7 @@ export interface RelayLibp2pNodeOptions {
   readonly announceMultiaddrs?: readonly string[];
   readonly privateKey?: PrivateKey;
   readonly maxReservations?: number;
+  readonly registrationConfirmTimeoutMs?: number;
   readonly connectionLimits?: { readonly durationMs?: number; readonly bytes?: number };
   readonly validateRegistration: (
     input: RelayRegistrationValidationInput,
@@ -55,6 +56,9 @@ export interface RelayRegisteredEndpoint {
 }
 
 interface InternalRegistrationRecord {
+  ready: boolean;
+  confirming?: boolean;
+  clearReadyTimeout?: () => void;
   clearReservationWatch?: () => void;
   readonly connection: Connection;
   readonly endpointKey: string;
@@ -131,6 +135,19 @@ export async function createRelayLibp2pNode(
     }
     return false;
   };
+  const isReadyPeer = (peer: PeerId): boolean => {
+    for (const entry of registrations.values()) {
+      if (entry.ready && entry.connection.status === "open" && entry.peerId.equals(peer))
+        return true;
+    }
+    return false;
+  };
+  const closeConnection = (connection: Connection, reason: string) => {
+    // @libp2p/websockets sendReset() passes 1006 to ws.close(), which throws instead of closing the socket.
+    void connection
+      .close({ signal: AbortSignal.timeout(2_000) })
+      .catch(() => connection.abort(new Error(reason)));
+  };
 
   const node: Libp2p<{
     identify: unknown;
@@ -147,7 +164,7 @@ export async function createRelayLibp2pNode(
     streamMuxers: [yamux()],
     connectionGater: {
       denyInboundRelayReservation: (peer) => !isRegisteredPeer(peer),
-      denyOutboundRelayedConnection: (_client, destination) => !isRegisteredPeer(destination),
+      denyOutboundRelayedConnection: (_client, destination) => !isReadyPeer(destination),
     },
     services: {
       identify: identify(),
@@ -165,9 +182,10 @@ export async function createRelayLibp2pNode(
   node.addEventListener("connection:close", ({ detail }) => {
     for (const [key, entry] of registrations.entries()) {
       if (entry.connection.id === detail.id) {
+        entry.clearReadyTimeout?.();
         entry.clearReservationWatch?.();
         registrations.delete(key);
-        options.onEndpointDisconnected?.(key);
+        if (entry.ready || entry.confirming) options.onEndpointDisconnected?.(key);
       }
     }
   });
@@ -195,13 +213,16 @@ export async function createRelayLibp2pNode(
             await writeJsonLine(stream, { ok: false });
             return;
           }
+          entry.clearReadyTimeout?.();
+          delete entry.clearReadyTimeout;
           if (!entry.clearReservationWatch) {
             // Expiration without a transport disconnect must also withdraw the route and trigger re-registration.
-            const expired = () => connection.abort(new Error("Circuit relay reservation expired"));
+            const expired = () => closeConnection(connection, "Circuit relay reservation expired");
             reservation.signal.addEventListener("abort", expired, { once: true });
             entry.clearReservationWatch = () =>
               reservation.signal.removeEventListener("abort", expired);
           }
+          entry.confirming = true;
           await options.onEndpointReady?.({
             endpointKey,
             endpointId: entry.endpointId,
@@ -209,6 +230,11 @@ export async function createRelayLibp2pNode(
             directMultiaddrs: entry.directMultiaddrs,
             connectedAt: entry.connectedAt,
           });
+          if (registrations.get(endpointKey) !== entry || entry.connection.status !== "open") {
+            await writeJsonLine(stream, { ok: false });
+            return;
+          }
+          entry.ready = true;
           await writeJsonLine(stream, { ok: true });
           return;
         }
@@ -230,7 +256,9 @@ export async function createRelayLibp2pNode(
         }
         if (connection.status !== "open") return;
 
+        const confirmTimeoutMs = options.registrationConfirmTimeoutMs ?? 15_000;
         const record: InternalRegistrationRecord = {
+          ready: !options.onEndpointReady,
           connection,
           endpointKey,
           endpointId,
@@ -250,8 +278,19 @@ export async function createRelayLibp2pNode(
         };
         const previous = registrations.get(endpointKey);
         if (previous) {
+          previous.clearReadyTimeout?.();
           previous.clearReservationWatch?.();
-          options.onEndpointDisconnected?.(endpointKey);
+          if (previous.ready || previous.confirming) {
+            options.onEndpointDisconnected?.(endpointKey);
+          }
+        }
+        if (options.onEndpointReady) {
+          const timer = setTimeout(() => {
+            if (registrations.get(endpointKey) !== record || record.ready) return;
+            registrations.delete(endpointKey);
+            closeConnection(connection, "Tunnel reservation confirmation timed out");
+          }, confirmTimeoutMs);
+          record.clearReadyTimeout = () => clearTimeout(timer);
         }
         registrations.set(endpointKey, record);
         await writeJsonLine(stream, { ok: true, confirmReservation: !!options.onEndpointReady });
@@ -277,7 +316,7 @@ export async function createRelayLibp2pNode(
         ...(openOptions?.signal ? [openOptions.signal] : []),
       ]);
     const entry = registrations.get(endpointKey);
-    if (entry?.connection.status === "open") {
+    if (entry?.ready && entry.connection.status === "open") {
       try {
         return await entry.connection.newStream(protocol, {
           runOnLimitedConnection: true,
@@ -314,7 +353,7 @@ export async function createRelayLibp2pNode(
     getMultiaddrs: () => node.getMultiaddrs().map((ma) => ma.toString()),
     getEndpointRegistration: (endpointKey) => {
       const entry = registrations.get(endpointKey);
-      if (!entry) return null;
+      if (!entry || !entry.ready) return null;
       return {
         endpointKey: entry.endpointKey,
         endpointId: entry.endpointId,
@@ -325,7 +364,7 @@ export async function createRelayLibp2pNode(
     },
     isEndpointConnected: (endpointKey) => {
       const entry = registrations.get(endpointKey);
-      if (!entry) return false;
+      if (!entry || !entry.ready) return false;
       return entry.connection.status === "open";
     },
     openEndpointStream,
@@ -365,6 +404,10 @@ export async function createRelayLibp2pNode(
       }
     },
     stop: async () => {
+      for (const entry of registrations.values()) {
+        entry.clearReadyTimeout?.();
+        entry.clearReservationWatch?.();
+      }
       registrations.clear();
       await node.stop();
     },

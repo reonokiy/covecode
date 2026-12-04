@@ -751,9 +751,24 @@ const make = Effect.gen(function* () {
           operation: "connect",
         });
       }
+      const enrichedEndpoint = yield* enrichEndpointWithLibp2p(endpoint, allocation);
+      if (
+        tunnelRegistry?.enabled &&
+        enrichedEndpoint.providerKind === "libp2p_tunnel" &&
+        (!enrichedEndpoint.libp2pPeerId ||
+          (!enrichedEndpoint.libp2pRelayMultiaddrs?.length &&
+            !enrichedEndpoint.libp2pDirectMultiaddrs?.length))
+      ) {
+        return yield* new EnvironmentMintRequestFailed({
+          environmentId: input.environmentId,
+          operation: "connect",
+          cause: new Error("The environment has no active libp2p tunnel route."),
+          endpointFailure: "tunnel_down",
+        });
+      }
       return {
         environmentId: link.environmentId,
-        endpoint: yield* enrichEndpointWithLibp2p(endpoint, allocation),
+        endpoint: enrichedEndpoint,
         credential: decoded.credential,
         expiresAt: decoded.expiresAt,
       };
