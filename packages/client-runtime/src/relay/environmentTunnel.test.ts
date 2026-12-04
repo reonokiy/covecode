@@ -324,3 +324,84 @@ it("caps retained inactive tunnel records at 20 while preserving active tunnels"
   expect(records.some((entry) => entry.key === "managed:env-0")).toBe(false);
   expect(records.some((entry) => entry.key === "managed:env-24")).toBe(true);
 });
+
+it("passes environmentLabel and aborts verifyPeer signal on clear or identity change", async () => {
+  const observedContexts: Array<{
+    readonly environmentId: string;
+    readonly peerId: string;
+    readonly environmentLabel?: string | undefined;
+    readonly signal?: AbortSignal | undefined;
+  }> = [];
+  let pendingVerification = deferred<void>();
+  const tunnels = createEnvironmentTunnels({
+    verifyPeer: async (environmentId, peerId, context) => {
+      observedContexts.push({
+        environmentId,
+        peerId,
+        environmentLabel: context?.environmentLabel,
+        signal: context?.signal,
+      });
+      await pendingVerification.promise;
+    },
+    open: async () => ({
+      httpBaseUrl: "http://127.0.0.1:45680/",
+      wsBaseUrl: "ws://127.0.0.1:45680/ws",
+      close: () => {},
+      updateAddresses: () => {},
+    }),
+  });
+
+  const endpoint = {
+    providerKind: "libp2p_tunnel" as const,
+    httpBaseUrl: "https://relay.example.test/t/env-1/",
+    wsBaseUrl: "wss://relay.example.test/t/env-1/ws",
+    libp2pPeerId: "12D3KooWFirst",
+    libp2pRelayMultiaddrs: ["/dns4/relay.example.test/tcp/443/wss/p2p/12D3KooWRelay"],
+  };
+
+  tunnels.observeEndpoints([
+    {
+      environmentId: EnvironmentId.make("env-1"),
+      label: "Mac Studio",
+      endpoint,
+    },
+  ]);
+
+  const firstAttempt = tunnels.prepare("env-1", endpoint);
+  await vi.waitFor(() => expect(observedContexts).toHaveLength(1));
+  expect(observedContexts[0]?.environmentLabel).toBe("Mac Studio");
+  expect(observedContexts[0]?.signal?.aborted).toBe(false);
+
+  tunnels.clear();
+  expect(observedContexts[0]?.signal?.aborted).toBe(true);
+  pendingVerification.reject(new Error("aborted"));
+  await expect(firstAttempt).rejects.toThrow("aborted");
+
+  pendingVerification = deferred<void>();
+  const secondAttempt = tunnels.prepare("env-1", endpoint, {
+    cached: false,
+    environmentLabel: "MacBook Pro",
+  });
+  await vi.waitFor(() => expect(observedContexts).toHaveLength(2));
+  expect(observedContexts[1]?.environmentLabel).toBe("MacBook Pro");
+  expect(observedContexts[1]?.signal?.aborted).toBe(false);
+
+  const thirdPending = deferred<void>();
+  const firstSignal = observedContexts[1]!.signal!;
+  const secondRejection = pendingVerification;
+  pendingVerification = thirdPending;
+
+  const thirdAttempt = tunnels.prepare("env-1", {
+    ...endpoint,
+    libp2pPeerId: "12D3KooWSecond",
+  });
+  await vi.waitFor(() => expect(observedContexts).toHaveLength(3));
+  expect(firstSignal.aborted).toBe(true);
+  secondRejection.reject(new Error("superseded"));
+  await expect(secondAttempt).rejects.toThrow("superseded");
+
+  thirdPending.resolve();
+  await expect(thirdAttempt).resolves.toMatchObject({
+    httpBaseUrl: "http://127.0.0.1:45680/",
+  });
+});

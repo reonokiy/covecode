@@ -1,7 +1,9 @@
-import { msg } from "gt-react";
-import { createEnvironmentTunnels } from "@t3tools/client-runtime/relay";
-import { m } from "../i18n/messages";
+import {
+  createEnvironmentTunnels,
+  peerIdentityNotVerifiedError,
+} from "@t3tools/client-runtime/relay";
 import { assertBrowserTunnelAvailable } from "./browserTunnelAvailability";
+import { requestPeerVerification } from "./peerVerification";
 
 const VERIFIED_PEER_PREFIX = "cove.peer.";
 
@@ -37,21 +39,31 @@ export function clearVerifiedPeer(environmentId: string): void {
 }
 
 export const environmentTunnels = createEnvironmentTunnels({
-  async verifyPeer(environmentId, peerId) {
+  async verifyPeer(environmentId, peerId, context) {
     assertBrowserTunnelAvailable(!!navigator.serviceWorker);
     const key = VERIFIED_PEER_PREFIX + environmentId;
-    if (localStorage.getItem(key) === peerId) return;
-    if (
-      !window.confirm(
-        m(
-          msg("Run cove connect peer-id on your computer. Confirm only if it shows {peerId}.", {
-            peerId,
-          }),
-        ),
-      )
-    )
-      throw new Error("Environment identity was not verified");
-    localStorage.setItem(key, peerId);
+    let saved: string | null = null;
+    try {
+      saved = localStorage.getItem(key);
+    } catch {
+      saved = null;
+    }
+    if (saved === peerId) return;
+    const confirmed = await requestPeerVerification({
+      environmentId,
+      peerId,
+      previousPeerId: saved,
+      environmentLabel: context?.environmentLabel,
+      signal: context?.signal,
+    });
+    if (!confirmed || context?.signal?.aborted) {
+      throw peerIdentityNotVerifiedError();
+    }
+    try {
+      localStorage.setItem(key, peerId);
+    } catch {
+      // Private browsing or sandboxed contexts can disable localStorage.
+    }
   },
   async open(input) {
     assertBrowserTunnelAvailable(!!navigator.serviceWorker);

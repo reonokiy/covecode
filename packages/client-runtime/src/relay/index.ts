@@ -3,6 +3,7 @@ export * as DpopProof from "./dpopProof.ts";
 export * from "./cloudAccountService.ts";
 export * from "./errorPresentation.ts";
 export * from "./environmentTunnel.ts";
+export * from "./peerVerification.ts";
 export * as ManagedRelay from "./managedRelay.ts";
 export * from "./managedRelayState.ts";
 export * from "./oidcSession.ts";

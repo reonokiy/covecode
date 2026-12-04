@@ -99,12 +99,22 @@ interface StoredTunnelEntry {
   readonly token: symbol;
 }
 
+export interface VerifyEnvironmentPeerContext {
+  readonly environmentLabel?: string | undefined;
+  readonly signal?: AbortSignal | undefined;
+}
+
 export function createEnvironmentTunnels(platform: {
-  readonly verifyPeer: (environmentId: string, peerId: string) => Promise<void>;
+  readonly verifyPeer: (
+    environmentId: string,
+    peerId: string,
+    context?: VerifyEnvironmentPeerContext,
+  ) => Promise<void>;
   readonly open: (input: EnvironmentTunnelDial) => Promise<LiveTunnel>;
 }) {
   interface Session {
     readonly token: symbol;
+    readonly abortController: AbortController;
     requested: EnvironmentTunnelDial;
     applied: EnvironmentTunnelDial;
     pending: Promise<LiveTunnel>;
@@ -113,6 +123,7 @@ export function createEnvironmentTunnels(platform: {
   const active = new Map<string, Session>();
   const activePairings = new Map<string, symbol>();
   const observed = new Map<string, RelayManagedEndpoint>();
+  const observedLabels = new Map<string, string>();
   const records = new Map<string, StoredTunnelEntry>();
   const listeners = new Set<() => void>();
 
@@ -264,6 +275,7 @@ export function createEnvironmentTunnels(platform: {
     const session = active.get(id);
     active.delete(id);
     if (session) {
+      session.abortController.abort();
       markClosed(id, session.token);
     }
     void session?.pending.then(
@@ -277,7 +289,7 @@ export function createEnvironmentTunnels(platform: {
     kind: "managed" | "lan",
     environmentId: string | null,
     input: EnvironmentTunnelDial,
-    verify?: () => Promise<void>,
+    verify?: (signal: AbortSignal) => Promise<void>,
   ) {
     const current = active.get(id);
     if (current?.requested.peerId === input.peerId) {
@@ -308,8 +320,12 @@ export function createEnvironmentTunnels(platform: {
     }
     release(id);
     const token = startRecord(id, kind, environmentId, input);
+    const abortController = new AbortController();
     const connect = async (): Promise<LiveTunnel> => {
-      await verify?.();
+      if (active.get(id) !== session) {
+        throw new Error("Tunnel connection changed");
+      }
+      await verify?.(abortController.signal);
       while (active.get(id) === session) {
         const latest = session.requested;
         let tunnel: LiveTunnel;
@@ -330,6 +346,7 @@ export function createEnvironmentTunnels(platform: {
     };
     const session: Session = {
       token,
+      abortController,
       requested: input,
       applied: input,
       pending: Promise.resolve()
@@ -380,17 +397,25 @@ export function createEnvironmentTunnels(platform: {
       release: (peerId) => release("lan:" + peerId),
     }),
     observeEndpoints(
-      environments: ReadonlyArray<Pick<RelayClientEnvironmentRecord, "environmentId" | "endpoint">>,
+      environments: ReadonlyArray<
+        Pick<RelayClientEnvironmentRecord, "environmentId" | "endpoint"> & {
+          readonly label?: string;
+        }
+      >,
     ) {
       observed.clear();
-      for (const { environmentId, endpoint } of environments) {
+      observedLabels.clear();
+      for (const { environmentId, endpoint, label } of environments) {
         observed.set(environmentId, endpoint);
+        if (label) {
+          observedLabels.set(environmentId, label);
+        }
       }
     },
     prepare(
       environmentId: string,
       endpoint: RelayManagedEndpoint,
-      options?: { readonly cached: boolean },
+      options?: { readonly cached: boolean; readonly environmentLabel?: string | undefined },
     ): Promise<OpenEnvironmentTunnel> {
       const listed = observed.get(environmentId);
       if (!options?.cached) {
@@ -420,12 +445,14 @@ export function createEnvironmentTunnels(platform: {
         direct: endpoint.libp2pDirectMultiaddrs ?? [],
         relays: endpoint.libp2pRelayMultiaddrs ?? [],
       };
-      return open(key, "managed", environmentId, input, () =>
-        platform.verifyPeer(environmentId, input.peerId),
+      const environmentLabel = options?.environmentLabel ?? observedLabels.get(environmentId);
+      return open(key, "managed", environmentId, input, (signal) =>
+        platform.verifyPeer(environmentId, input.peerId, { environmentLabel, signal }),
       );
     },
     clear() {
       observed.clear();
+      observedLabels.clear();
       for (const id of active.keys()) if (id.startsWith("managed:")) release(id);
     },
     async snapshot(): Promise<readonly ClientTunnelRecord[]> {

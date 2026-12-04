@@ -185,6 +185,26 @@ describe("presentConnectionDiagnosis", () => {
     expect(results(backoff(failure))).not.toContainEqual(expect.stringMatching(/:ok$/));
   });
 
+  it("asks to verify and reconnect when peer ID verification was declined", () => {
+    const diagnosis = diagnose({
+      ...AVAILABLE_CONNECTION_STATE,
+      desired: true,
+      network: "online",
+      phase: "blocked",
+      lastFailure: new ConnectionBlockedError({
+        reason: "permission",
+        detail: "Environment identity was not verified.",
+        hop: "device",
+        failureCause: "peer_unverified",
+      }),
+    });
+    expect(diagnosis?.headline).toBe("Mac mini's peer ID was not verified");
+    expect(diagnosis?.hops[0]).toMatchObject({ hop: "device", result: "failed" });
+    expect(diagnosis?.steps).toEqual([
+      "On Mac mini, run `cove connect peer-id` to check its peer ID, then reconnect and confirm it.",
+    ]);
+  });
+
   it("keeps the relay health status out of a failure that has its own cause", () => {
     const failure = mapRemoteEnvironmentError(
       new RemoteEnvironmentAuthFetchError({ message: "Failed to fetch", cause: new TypeError() }),
