@@ -32,3 +32,12 @@ export {
   type EnvironmentTunnelState,
   type EnvironmentTunnelStatusEvent,
 } from "./environmentTunnel.ts";
+
+export type {
+  ClientP2pTunnelDiagnostics,
+  EnvironmentTunnelDiagnostics,
+  P2pActiveTransport,
+  P2pConnectionSnapshot,
+  P2pDialAttempt,
+  P2pDialAttemptPhase,
+} from "./diagnostics.ts";

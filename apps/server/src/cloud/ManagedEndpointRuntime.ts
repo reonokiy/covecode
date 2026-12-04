@@ -3,6 +3,7 @@ import {
   type RelayManagedEndpointOrigin,
   type RelayManagedEndpointRuntimeConfig,
 } from "@t3tools/contracts/relay";
+import type { ServerP2pManagedTunnelDiagnostics } from "@t3tools/contracts";
 import {
   type EnvironmentLibp2pTunnel,
   type EnvironmentRelayOptions,
@@ -85,6 +86,8 @@ export class CloudManagedEndpointRuntime extends Context.Service<
     readonly setLocalOrigin: (origin: RelayManagedEndpointOrigin) => Effect.Effect<void>;
     /** `null` when no connector is running. */
     readonly inspectConnector: Effect.Effect<ConnectorFacts | null>;
+    /** Full live libp2p diagnostics snapshot for the managed tunnel connector. */
+    readonly inspectDiagnostics: Effect.Effect<ServerP2pManagedTunnelDiagnostics>;
     /** Emits when the connector registers a connection or its readiness changes. */
     readonly readinessChanged: Stream.Stream<void>;
     readonly recoveryRequests: Stream.Stream<RelayManagedEndpointRuntimeConfig>;
@@ -108,6 +111,7 @@ interface ActiveConnector {
   readonly scope: Scope.Closeable;
   readonly configKey: string;
   readonly config: RelayManagedEndpointRuntimeConfig;
+  readonly relayUrl: string | null;
   readonly originUrl: string;
   readonly publicHttpBaseUrl: string | null;
   readonly hostname: string | null;
@@ -224,6 +228,8 @@ export const make = Effect.fn("CloudManagedEndpointRuntime.make")(function* (
   const activeRef = yield* Ref.make<ActiveConnector | null>(null);
   const desiredConfigRef = yield* Ref.make<RelayManagedEndpointRuntimeConfig | null>(null);
   const localOriginRef = yield* Ref.make<RelayManagedEndpointOrigin | null>(null);
+  const lastRelayUrlRef = yield* Ref.make<string | null>(null);
+  const lastFailureRef = yield* Ref.make<string | null>(null);
   const instanceCounterRef = yield* Ref.make(0);
 
   const recoveryRequests = yield* Queue.sliding<RelayManagedEndpointRuntimeConfig>(1);
@@ -349,6 +355,10 @@ export const make = Effect.fn("CloudManagedEndpointRuntime.make")(function* (
   ) {
     if (!connectAllowed || !config) {
       yield* stopActive;
+      yield* Ref.set(lastFailureRef, null);
+      if (!config) {
+        yield* Ref.set(lastRelayUrlRef, null);
+      }
       return { status: "disabled" } satisfies CloudManagedEndpointRuntimeStatus;
     }
 
@@ -371,6 +381,7 @@ export const make = Effect.fn("CloudManagedEndpointRuntime.make")(function* (
     yield* stopActive;
 
     const relayUrl = yield* resolveRelayUrl;
+    yield* Ref.set(lastRelayUrlRef, relayUrl);
     let relayMultiaddrs: readonly string[] = config.relayMultiaddrs ?? [];
     if (relayMultiaddrs.length === 0 && relayUrl !== null) {
       const discovered = yield* fetchControlPlaneConfig(relayUrl).pipe(Effect.option);
@@ -380,6 +391,7 @@ export const make = Effect.fn("CloudManagedEndpointRuntime.make")(function* (
     }
     if (relayMultiaddrs.length === 0) {
       const reason = "Control plane did not advertise any libp2p relay multiaddrs.";
+      yield* Ref.set(lastFailureRef, reason);
       yield* Effect.logWarning(reason, {
         tunnelId: config.tunnelId,
         tunnelName: config.tunnelName,
@@ -450,6 +462,7 @@ export const make = Effect.fn("CloudManagedEndpointRuntime.make")(function* (
     if (startOutcome._tag === "Failure") {
       stopped = true;
       const { unauthorized, reason } = startOutcome.failure;
+      yield* Ref.set(lastFailureRef, reason);
       yield* Effect.logWarning("Failed to start libp2p tunnel connector", {
         reason,
         tunnelId: config.tunnelId,
@@ -469,6 +482,7 @@ export const make = Effect.fn("CloudManagedEndpointRuntime.make")(function* (
     }
 
     const tunnel = startOutcome.success;
+    yield* Ref.set(lastFailureRef, null);
     const connectorScope = yield* Scope.make("sequential");
     const pid = yield* Ref.updateAndGet(instanceCounterRef, (n) => n + 1);
 
@@ -480,6 +494,7 @@ export const make = Effect.fn("CloudManagedEndpointRuntime.make")(function* (
           scope: connectorScope,
           configKey: nextConfigKey,
           config,
+          relayUrl,
           originUrl,
           publicHttpBaseUrl,
           hostname,
@@ -591,10 +606,57 @@ export const make = Effect.fn("CloudManagedEndpointRuntime.make")(function* (
     } satisfies ConnectorFacts;
   });
 
+  const inspectDiagnostics = Effect.gen(function* () {
+    const [active, desired, storedOrigin, lastRelayUrl, lastFailure] = yield* Effect.all([
+      Ref.get(activeRef),
+      Ref.get(desiredConfigRef),
+      Ref.get(localOriginRef),
+      Ref.get(lastRelayUrlRef),
+      Ref.get(lastFailureRef),
+    ]);
+    const relayUrl = lastRelayUrl ?? (yield* resolveRelayUrl);
+    if (active) {
+      const diag = active.tunnel.getDiagnostics();
+      return {
+        configured: desired !== null,
+        running: true,
+        state: diag.state,
+        enableP2p: diag.enableP2p,
+        peerId: diag.peerId,
+        readyConnections: diag.readyConnections,
+        relayUrl: active.relayUrl ?? relayUrl,
+        publicHttpBaseUrl: active.publicHttpBaseUrl,
+        localOrigin: active.originUrl,
+        configuredRelays: diag.configuredRelays,
+        directMultiaddrs: diag.directMultiaddrs,
+        circuitMultiaddrs: diag.circuitMultiaddrs,
+        connections: diag.connections,
+        lastError: diag.lastError ?? null,
+      } satisfies ServerP2pManagedTunnelDiagnostics;
+    }
+    return {
+      configured: desired !== null,
+      running: false,
+      state: lastFailure !== null ? "failed" : "disabled",
+      enableP2p: desired ? desired.transportMode !== "relay" : true,
+      peerId: null,
+      readyConnections: null,
+      relayUrl,
+      publicHttpBaseUrl: desired?.publicHttpBaseUrl ?? null,
+      localOrigin: storedOrigin ? formatOriginUrl(storedOrigin) : null,
+      configuredRelays: desired?.relayMultiaddrs ?? [],
+      directMultiaddrs: [],
+      circuitMultiaddrs: [],
+      connections: [],
+      lastError: lastFailure,
+    } satisfies ServerP2pManagedTunnelDiagnostics;
+  });
+
   const runtime = CloudManagedEndpointRuntime.of({
     applyConfig,
     setLocalOrigin,
     inspectConnector,
+    inspectDiagnostics,
     readinessChanged: Stream.fromQueue(readinessChanges),
     recoveryRequests: Stream.fromQueue(recoveryRequests),
     requestRecovery: Effect.fn("CloudManagedEndpointRuntime.requestRecovery")(function (config) {

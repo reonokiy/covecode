@@ -2,13 +2,17 @@ import { registerEnvironmentPeer, fetchEnvironment } from "@t3tools/client-runti
 import { LanPeer } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { randomUUID } from "../lib/utils";
-import type { EnvironmentTunnelDial } from "@t3tools/client-runtime/relay";
+import type {
+  ClientTunnelLiveInspection,
+  EnvironmentTunnelDial,
+} from "@t3tools/client-runtime/relay";
 import type { peerHttpClient } from "@covecode/libp2p-tunnel/http-client";
 import { assertBrowserTunnelAvailable } from "./browserTunnelAvailability";
 
 type EnvironmentPeer = ReturnType<typeof peerHttpClient> & {
   close: () => Promise<void>;
   updateAddresses: (input: EnvironmentTunnelDial) => void | Promise<void>;
+  inspect?: () => ClientTunnelLiveInspection | null | Promise<ClientTunnelLiveInspection | null>;
 };
 
 const assetPaths = new Map<string, Map<string, string>>();
@@ -175,6 +179,7 @@ export async function openWebPeer(
     updateAddresses: peer.updateAddresses,
     httpBaseUrl: `https://${host}/`,
     wsBaseUrl: `wss://${host}/ws`,
+    ...(peer.inspect ? { inspect: peer.inspect } : {}),
     close: () => {
       unregister();
       assetPaths.delete(host);
@@ -213,9 +218,33 @@ async function openBrowserPeer(input: EnvironmentTunnelDial) {
   });
   return {
     ...peer,
+    inspect: () => peer.getDiagnostics(),
     updateAddresses(next: EnvironmentTunnelDial) {
       peer.updateAddresses(next);
       hints = next;
     },
+  };
+}
+
+export interface BrowserTunnelRuntimeInfo {
+  readonly serviceWorkerSupported: boolean;
+  readonly serviceWorkerControlled: boolean;
+  readonly serviceWorkerScriptUrl: string | null;
+  readonly activePeerHostCount: number;
+  readonly cachedAssetCount: number;
+}
+
+export function getBrowserTunnelRuntimeInfo(): BrowserTunnelRuntimeInfo {
+  const sw = typeof navigator !== "undefined" ? navigator.serviceWorker : undefined;
+  let cachedAssetCount = 0;
+  for (const paths of assetPaths.values()) {
+    cachedAssetCount += paths.size;
+  }
+  return {
+    serviceWorkerSupported: sw !== undefined,
+    serviceWorkerControlled: Boolean(sw?.controller),
+    serviceWorkerScriptUrl: sw?.controller?.scriptURL ?? null,
+    activePeerHostCount: assetPaths.size,
+    cachedAssetCount,
   };
 }

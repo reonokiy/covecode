@@ -136,6 +136,16 @@ describe("CloudManagedEndpointRuntime (libp2p)", () => {
               getCircuitMultiaddrs: () => ["/p2p/12D3KooWRelayPeer/p2p-circuit"],
               isConnected: () => !isStopped,
               waitForRelayReservation: async () => [],
+              getDiagnostics: () => ({
+                peerId: "12D3KooWEnvPeer",
+                state: isStopped ? "stopped" : "connected",
+                enableP2p: opts.enableP2p !== false,
+                readyConnections: isStopped ? 0 : 1,
+                configuredRelays: [...opts.relayMultiaddrs],
+                directMultiaddrs: ["/ip4/127.0.0.1/tcp/4001/p2p/12D3KooWEnvPeer"],
+                circuitMultiaddrs: ["/p2p/12D3KooWRelayPeer/p2p-circuit"],
+                connections: [],
+              }),
               stop: async () => {
                 isStopped = true;
               },
@@ -181,6 +191,23 @@ describe("CloudManagedEndpointRuntime (libp2p)", () => {
           peerId: "12D3KooWEnvPeer",
         });
 
+        expect(yield* runtime.inspectDiagnostics).toEqual({
+          configured: true,
+          running: true,
+          state: "connected",
+          enableP2p: true,
+          peerId: "12D3KooWEnvPeer",
+          readyConnections: 1,
+          relayUrl: "https://relay.example.test",
+          publicHttpBaseUrl: "https://relay.example.test/t/0123456789abcdef/",
+          localOrigin: "http://127.0.0.1:4123",
+          configuredRelays: sampleConfig.relayMultiaddrs,
+          directMultiaddrs: ["/ip4/127.0.0.1/tcp/4001/p2p/12D3KooWEnvPeer"],
+          circuitMultiaddrs: ["/p2p/12D3KooWRelayPeer/p2p-circuit"],
+          connections: [],
+          lastError: null,
+        });
+
         // Reapplying identical config does not restart the tunnel.
         const reapplied = yield* runtime.applyConfig(sampleConfig);
         expect(reapplied).toEqual(status);
@@ -191,6 +218,13 @@ describe("CloudManagedEndpointRuntime (libp2p)", () => {
         expect(disabled).toEqual({ status: "disabled" });
         expect(created[0]?.stopped()).toBe(true);
         expect(yield* runtime.inspectConnector).toBeNull();
+        expect(yield* runtime.inspectDiagnostics).toMatchObject({
+          configured: false,
+          running: false,
+          state: "disabled",
+          peerId: null,
+          lastError: null,
+        });
       }),
   );
 
@@ -221,6 +255,16 @@ describe("CloudManagedEndpointRuntime (libp2p)", () => {
             getCircuitMultiaddrs: () => [],
             isConnected: () => true,
             waitForRelayReservation: async () => [],
+            getDiagnostics: () => ({
+              peerId: "12D3KooWEnvPeer",
+              state: "connected" as const,
+              enableP2p: true,
+              readyConnections: 1,
+              configuredRelays: [...opts.relayMultiaddrs],
+              directMultiaddrs: [],
+              circuitMultiaddrs: [],
+              connections: [],
+            }),
             stop: async () => {},
           };
         },
@@ -255,6 +299,12 @@ describe("CloudManagedEndpointRuntime (libp2p)", () => {
         failure: "connection-failed",
       });
       expect(Option.getOrNull(yield* Fiber.join(recovery))).toEqual(sampleConfig);
+      expect(yield* runtime.inspectDiagnostics).toMatchObject({
+        configured: true,
+        running: false,
+        state: "failed",
+        lastError: "Relay rejected tunnel registration",
+      });
     }),
   );
 
@@ -275,6 +325,16 @@ describe("CloudManagedEndpointRuntime (libp2p)", () => {
             getCircuitMultiaddrs: () => [],
             isConnected: () => true,
             waitForRelayReservation: async () => [],
+            getDiagnostics: () => ({
+              peerId: `peer-${starts}`,
+              state: "connected" as const,
+              enableP2p: true,
+              readyConnections: 1,
+              configuredRelays: [],
+              directMultiaddrs: [],
+              circuitMultiaddrs: [],
+              connections: [],
+            }),
             stop: async () => {
               stops += 1;
             },

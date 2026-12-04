@@ -1,9 +1,14 @@
 import {
+  DesktopEnvironmentTunnelDiagnosticsSchema,
   DesktopTunnelOperation,
   DesktopTunnelFrame,
   DesktopTunnelAddresses,
 } from "@t3tools/contracts";
-import type { openDesktopStream, openEnvironmentPeer } from "@covecode/libp2p-tunnel/desktop";
+import type {
+  ClientP2pTunnelDiagnostics,
+  openDesktopStream,
+  openEnvironmentPeer,
+} from "@covecode/libp2p-tunnel/desktop";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Electron from "electron";
@@ -23,6 +28,7 @@ export const installEnvironmentTunnels = Effect.fn("desktop.ipc.installEnvironme
         owner: number;
         open: () => ReturnType<typeof openDesktopStream>;
         updateAddresses: (addresses: typeof DesktopTunnelAddresses.Type) => void;
+        inspect: () => ClientP2pTunnelDiagnostics;
         streams: Map<string, ReturnType<typeof openDesktopStream>>;
         close: () => Promise<void>;
       }
@@ -90,6 +96,7 @@ export const installEnvironmentTunnels = Effect.fn("desktop.ipc.installEnvironme
                 tunnels.set(id, {
                   owner: owner.id,
                   updateAddresses: opened.updateAddresses,
+                  inspect: opened.getDiagnostics,
                   streams,
                   open: () => transport.openDesktopStream(opened),
                   close: release,
@@ -172,6 +179,22 @@ export const installEnvironmentTunnels = Effect.fn("desktop.ipc.installEnvironme
             try: async () => {
               const tunnel = tunnels.get(id);
               if (tunnel && tunnel.owner === event?.sender.id) await tunnel.close();
+            },
+            catch: (cause) => new DesktopTunnelError({ cause }),
+          }),
+      }),
+    );
+    yield* ipc.handle(
+      DesktopIpc.makeIpcMethod({
+        channel: Channels.INSPECT_ENVIRONMENT_TUNNEL_CHANNEL,
+        payload: Schema.String,
+        result: Schema.NullOr(DesktopEnvironmentTunnelDiagnosticsSchema),
+        handler: (id, event) =>
+          Effect.try({
+            try: () => {
+              const tunnel = tunnels.get(id);
+              if (!tunnel || tunnel.owner !== event?.sender.id) return null;
+              return tunnel.inspect();
             },
             catch: (cause) => new DesktopTunnelError({ cause }),
           }),

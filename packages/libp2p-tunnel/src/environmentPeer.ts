@@ -12,6 +12,12 @@ import { multiaddr } from "@multiformats/multiaddr";
 import { createLibp2p } from "libp2p";
 
 import { COVE_TUNNEL_PROTOCOL, framedStream } from "./browserProtocol.ts";
+import {
+  createDialAttemptLog,
+  runTimedDial,
+  snapshotConnections,
+  type ClientP2pTunnelDiagnostics,
+} from "./diagnostics.ts";
 import { createPeerConnector, type ActivePeerTransport } from "./peerConnector.ts";
 import { loadOrCreateLibp2pPrivateKey, type TunnelTransportMode } from "./protocols.ts";
 
@@ -95,6 +101,7 @@ export async function openEnvironmentPeer(options: EnvironmentPeerOptions) {
     },
   });
 
+  const attempts = createDialAttemptLog();
   const connector = createPeerConnector({
     node,
     peer: targetPeer,
@@ -116,10 +123,22 @@ export async function openEnvironmentPeer(options: EnvironmentPeerOptions) {
             )
             .map((address) => multiaddr(address));
           if (candidates.length) {
+            const candidateStrings = candidates.map(String);
+            const phase =
+              known.length > 0 && candidateStrings.some((addr) => known.includes(addr))
+                ? "mdns"
+                : "direct";
             try {
-              return await node.dial(candidates, {
-                signal: AbortSignal.any([signal, AbortSignal.timeout(2000)]),
-              });
+              return await runTimedDial(
+                attempts,
+                phase,
+                candidateStrings,
+                () =>
+                  node.dial(candidates, {
+                    signal: AbortSignal.any([signal, AbortSignal.timeout(2000)]),
+                  }),
+                (conn) => conn.remoteAddr.toString(),
+              );
             } catch (error) {
               lastError = error;
             }
@@ -132,9 +151,16 @@ export async function openEnvironmentPeer(options: EnvironmentPeerOptions) {
       for (const relayAddr of relayHints) {
         const circuitAddr = buildCircuitTargetMultiaddr(relayAddr, options.targetPeerId);
         try {
-          return await node.dial(multiaddr(circuitAddr), {
-            signal: AbortSignal.any([lifetimeSignal, AbortSignal.timeout(10_000)]),
-          });
+          return await runTimedDial(
+            attempts,
+            "relay",
+            [circuitAddr],
+            () =>
+              node.dial(multiaddr(circuitAddr), {
+                signal: AbortSignal.any([lifetimeSignal, AbortSignal.timeout(10_000)]),
+              }),
+            (conn) => conn.remoteAddr.toString(),
+          );
         } catch (error) {
           lastError = error;
         }
@@ -151,6 +177,21 @@ export async function openEnvironmentPeer(options: EnvironmentPeerOptions) {
     connect: async (): Promise<ActivePeerTransport> =>
       (await connector.ensureConnection()).direct ? "direct" : "relay",
     getActiveTransport: connector.getActiveTransport,
+    getDiagnostics(): ClientP2pTunnelDiagnostics {
+      const lastError = attempts.lastError();
+      return {
+        localPeerId: node.peerId.toString(),
+        targetPeerId: targetPeer.toString(),
+        transport: connector.getActiveTransport(),
+        mode: lan ? "lan" : mode,
+        connections: snapshotConnections(node.getConnections(targetPeer)),
+        directMultiaddrs: [...directHints],
+        relayMultiaddrs: [...relayHints],
+        ...(discovered.length > 0 ? { discoveredMultiaddrs: [...discovered] } : {}),
+        attempts: attempts.list(),
+        ...(lastError !== undefined ? { lastError } : {}),
+      };
+    },
     updateAddresses(hints: { direct: readonly string[]; relays: readonly string[] }) {
       directHints = hints.direct;
       relayHints = hints.relays;

@@ -1,6 +1,29 @@
 import { EnvironmentId } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
-import { createEnvironmentTunnels } from "./environmentTunnel.ts";
+import {
+  type ClientTunnelLiveInspection,
+  createEnvironmentTunnels,
+  type OpenEnvironmentTunnel,
+} from "./environmentTunnel.ts";
+
+type LiveTunnelFixture = OpenEnvironmentTunnel & {
+  updateAddresses: (input: {
+    discoveryBaseUrl?: string;
+    peerId: string;
+    direct: readonly string[];
+    relays: readonly string[];
+  }) => void | Promise<void>;
+};
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
 
 it("refreshes dial hints without closing the paired session, and releases it on identity change", async () => {
   const tunnel = { httpBaseUrl: "", wsBaseUrl: "", close: vi.fn(), updateAddresses: vi.fn() };
@@ -25,6 +48,12 @@ it("refreshes dial hints without closing the paired session, and releases it on 
   expect(tunnel.updateAddresses).toHaveBeenCalledWith(
     expect.objectContaining({ direct: ["b", "c"] }),
   );
+  const updatedSnapshot = await tunnels.snapshot();
+  expect(updatedSnapshot[0]).toMatchObject({
+    key: "managed:env",
+    state: "connected",
+    directMultiaddrs: ["b", "c"],
+  });
   await expect(tunnels.prepare("env", { ...endpoint, libp2pPeerId: "unknown" })).rejects.toThrow(
     "Unverified",
   );
@@ -91,4 +120,207 @@ it("uses discovered routes for cached credentials only when they match the crede
     expect.objectContaining({ relays: ["fresh"] }),
   );
   expect(tunnel.close).not.toHaveBeenCalled();
+});
+
+it("tracks connecting -> connected -> closed transitions, live inspection, and subscriptions", async () => {
+  const pendingOpen = deferred<LiveTunnelFixture>();
+  const closeSpy = vi.fn();
+  const liveInspection: ClientTunnelLiveInspection = {
+    localPeerId: "12D3KooWClient",
+    targetPeerId: "12D3KooWEnv1",
+    transport: "direct",
+    mode: "p2p",
+    connections: [
+      {
+        id: "conn-1",
+        remotePeer: "12D3KooWEnv1",
+        remoteAddr: "/ip4/10.0.0.5/tcp/4001/p2p/12D3KooWEnv1",
+        status: "open",
+        direction: "outbound",
+        direct: true,
+        limited: false,
+        streams: 2,
+      },
+    ],
+    directMultiaddrs: ["/ip4/10.0.0.5/tcp/4001/p2p/12D3KooWEnv1"],
+    relayMultiaddrs: ["/dns4/relay.example.test/tcp/443/wss/p2p/12D3KooWRelay"],
+    attempts: [
+      {
+        at: "2026-12-04T00:00:00.000Z",
+        phase: "direct",
+        outcome: "ok",
+        durationMs: 12,
+        addresses: ["/ip4/10.0.0.5/tcp/4001/p2p/12D3KooWEnv1"],
+        remoteAddr: "/ip4/10.0.0.5/tcp/4001/p2p/12D3KooWEnv1",
+      },
+    ],
+  };
+
+  const tunnels = createEnvironmentTunnels({
+    verifyPeer: async () => {},
+    open: () => pendingOpen.promise,
+  });
+
+  const listener = vi.fn();
+  const unsubscribe = tunnels.subscribe(listener);
+
+  const preparePromise = tunnels.prepare("env-1", {
+    providerKind: "libp2p_tunnel",
+    httpBaseUrl: "https://relay.example.test/t/env-1/",
+    wsBaseUrl: "wss://relay.example.test/t/env-1/ws",
+    libp2pPeerId: "12D3KooWEnv1",
+    libp2pDirectMultiaddrs: ["/ip4/10.0.0.5/tcp/4001/p2p/12D3KooWEnv1"],
+    libp2pRelayMultiaddrs: ["/dns4/relay.example.test/tcp/443/wss/p2p/12D3KooWRelay"],
+  });
+
+  expect(listener).toHaveBeenCalledTimes(1);
+  const connecting = await tunnels.snapshot();
+  expect(connecting).toHaveLength(1);
+  expect(connecting[0]).toMatchObject({
+    key: "managed:env-1",
+    kind: "managed",
+    environmentId: "env-1",
+    peerId: "12D3KooWEnv1",
+    state: "connecting",
+    connectedAt: null,
+    lastError: null,
+    live: null,
+  });
+  expect("httpBaseUrl" in connecting[0]!).toBe(false);
+  expect("wsBaseUrl" in connecting[0]!).toBe(false);
+
+  pendingOpen.resolve({
+    httpBaseUrl: "http://127.0.0.1:41234/.cove-tunnel/secret-cap",
+    wsBaseUrl: "ws://127.0.0.1:41234/.cove-tunnel/secret-cap/ws",
+    close: closeSpy,
+    updateAddresses: () => {},
+    inspect: async () => liveInspection,
+  });
+  await preparePromise;
+
+  expect(listener).toHaveBeenCalledTimes(2);
+  const connected = await tunnels.snapshot();
+  expect(connected[0]).toMatchObject({
+    key: "managed:env-1",
+    state: "connected",
+    live: liveInspection,
+  });
+  expect(connected[0]?.connectedAt).not.toBeNull();
+  expect(JSON.stringify(connected)).not.toContain("secret-cap");
+
+  tunnels.clear();
+  expect(listener).toHaveBeenCalledTimes(3);
+  const closed = await tunnels.snapshot();
+  expect(closed[0]).toMatchObject({
+    key: "managed:env-1",
+    state: "closed",
+    live: null,
+  });
+  await Promise.resolve();
+  expect(closeSpy).toHaveBeenCalledTimes(1);
+
+  unsubscribe();
+  tunnels.lan.release("12D3KooWEnv1");
+  expect(listener).toHaveBeenCalledTimes(3);
+});
+
+it("falls back to null live inspection when inspect throws and records dial failures", async () => {
+  const tunnels = createEnvironmentTunnels({
+    verifyPeer: async () => {},
+    open: async (input) => {
+      if (input.peerId === "12D3KooWFail") {
+        throw new Error("All relays unreachable");
+      }
+      return {
+        httpBaseUrl: "http://127.0.0.1:45678/",
+        wsBaseUrl: "ws://127.0.0.1:45678/ws",
+        close: () => {},
+        updateAddresses: () => {},
+        inspect: async () => {
+          throw new Error("IPC window gone");
+        },
+      };
+    },
+  });
+
+  const pairing = await tunnels.lan.openPairing({
+    peerId: "12D3KooWLan",
+    direct: ["/ip4/192.168.1.20/tcp/4001/p2p/12D3KooWLan"],
+    discoveryBaseUrl: "http://192.168.1.20:3773",
+  });
+
+  await expect(
+    tunnels.prepare("env-fail", {
+      providerKind: "libp2p_tunnel",
+      httpBaseUrl: "https://relay.example.test/t/env-fail/",
+      wsBaseUrl: "wss://relay.example.test/t/env-fail/ws",
+      libp2pPeerId: "12D3KooWFail",
+      libp2pRelayMultiaddrs: ["/dns4/relay.example.test/tcp/443/wss/p2p/12D3KooWRelay"],
+    }),
+  ).rejects.toThrow("All relays unreachable");
+
+  const records = await tunnels.snapshot();
+  expect(records).toEqual([
+    expect.objectContaining({
+      key: "managed:env-fail",
+      kind: "managed",
+      state: "failed",
+      lastError: "All relays unreachable",
+      live: null,
+    }),
+    expect.objectContaining({
+      key: "lan-pairing:12D3KooWLan",
+      kind: "lan",
+      state: "connected",
+      discoveryBaseUrl: "http://192.168.1.20:3773",
+      live: null,
+    }),
+  ]);
+
+  pairing.close();
+  const afterClose = await tunnels.snapshot();
+  expect(afterClose.find((entry) => entry.key === "lan-pairing:12D3KooWLan")).toMatchObject({
+    state: "closed",
+  });
+});
+
+it("caps retained inactive tunnel records at 20 while preserving active tunnels", async () => {
+  const tunnels = createEnvironmentTunnels({
+    verifyPeer: async () => {},
+    open: async (input) => {
+      if (input.peerId.startsWith("12D3KooWFail")) {
+        throw new Error("dial error");
+      }
+      return {
+        httpBaseUrl: "http://127.0.0.1:45679/",
+        wsBaseUrl: "ws://127.0.0.1:45679/ws",
+        close: () => {},
+        updateAddresses: () => {},
+      };
+    },
+  });
+
+  await tunnels.lan.prepare({
+    peerId: "12D3KooWActiveLan",
+    direct: ["/ip4/192.168.1.50/tcp/4001/p2p/12D3KooWActiveLan"],
+    discoveryBaseUrl: "http://192.168.1.50:3773",
+  });
+
+  for (let index = 0; index < 25; index += 1) {
+    await expect(
+      tunnels.prepare(`env-${index}`, {
+        providerKind: "libp2p_tunnel",
+        httpBaseUrl: `https://relay.example.test/t/env-${index}/`,
+        wsBaseUrl: `wss://relay.example.test/t/env-${index}/ws`,
+        libp2pPeerId: `12D3KooWFail${index}`,
+        libp2pRelayMultiaddrs: ["/dns4/relay.example.test/tcp/443/wss/p2p/12D3KooWRelay"],
+      }),
+    ).rejects.toThrow("dial error");
+  }
+
+  const records = await tunnels.snapshot();
+  expect(records).toHaveLength(21);
+  expect(records.some((entry) => entry.key === "lan:12D3KooWActiveLan")).toBe(true);
+  expect(records.some((entry) => entry.key === "managed:env-0")).toBe(false);
+  expect(records.some((entry) => entry.key === "managed:env-24")).toBe(true);
 });

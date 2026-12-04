@@ -66,6 +66,7 @@ export const OPEN_ENVIRONMENT_TUNNEL_CHANNEL = "desktop:open-environment-tunnel"
 export const ENVIRONMENT_TUNNEL_FRAME_CHANNEL = "desktop:environment-tunnel-frame";
 export const UPDATE_ENVIRONMENT_TUNNEL_CHANNEL = "desktop:update-environment-tunnel";
 export const CLOSE_ENVIRONMENT_TUNNEL_CHANNEL = "desktop:close-environment-tunnel";
+export const INSPECT_ENVIRONMENT_TUNNEL_CHANNEL = "desktop:inspect-environment-tunnel";
 export const GET_CONNECTION_CATALOG_CHANNEL = "desktop:get-connection-catalog";
 export const SET_CONNECTION_CATALOG_CHANNEL = "desktop:set-connection-catalog";
 export const DISCOVER_SSH_HOSTS_CHANNEL = "desktop:discover-ssh-hosts";
