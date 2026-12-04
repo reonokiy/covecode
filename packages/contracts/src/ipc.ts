@@ -1126,6 +1126,46 @@ export const DesktopAppleSpeechTranscribeInputSchema = Schema.Struct({
 export const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);
 export type SystemSettingsPane = typeof SystemSettingsPaneSchema.Type;
 
+export const DesktopEnvironmentTunnelConnectionSchema = Schema.Struct({
+  id: Schema.String,
+  remotePeer: Schema.String,
+  remoteAddr: Schema.String,
+  status: Schema.String,
+  direction: Schema.Literals(["inbound", "outbound"]),
+  direct: Schema.Boolean,
+  limited: Schema.Boolean,
+  streams: Schema.Number,
+});
+export type DesktopEnvironmentTunnelConnection =
+  typeof DesktopEnvironmentTunnelConnectionSchema.Type;
+
+export const DesktopEnvironmentTunnelDialAttemptSchema = Schema.Struct({
+  at: Schema.String,
+  phase: Schema.Literals(["direct", "refresh-direct", "mdns", "relay", "upgrade-direct"]),
+  outcome: Schema.Literals(["ok", "error"]),
+  durationMs: Schema.Number,
+  addresses: Schema.Array(Schema.String),
+  remoteAddr: Schema.optionalKey(Schema.String),
+  error: Schema.optionalKey(Schema.String),
+});
+export type DesktopEnvironmentTunnelDialAttempt =
+  typeof DesktopEnvironmentTunnelDialAttemptSchema.Type;
+
+export const DesktopEnvironmentTunnelDiagnosticsSchema = Schema.Struct({
+  localPeerId: Schema.String,
+  targetPeerId: Schema.String,
+  transport: Schema.Literals(["direct", "relay", "disconnected"]),
+  mode: Schema.Literals(["p2p", "relay", "lan"]),
+  connections: Schema.Array(DesktopEnvironmentTunnelConnectionSchema),
+  directMultiaddrs: Schema.Array(Schema.String),
+  relayMultiaddrs: Schema.Array(Schema.String),
+  discoveredMultiaddrs: Schema.optionalKey(Schema.Array(Schema.String)),
+  attempts: Schema.Array(DesktopEnvironmentTunnelDialAttemptSchema),
+  lastError: Schema.optionalKey(Schema.String),
+});
+export type DesktopEnvironmentTunnelDiagnostics =
+  typeof DesktopEnvironmentTunnelDiagnosticsSchema.Type;
+
 export interface DesktopBridge {
   getAppBranding: () => DesktopAppBranding | null;
   getDatabaseMigrationProgress?: () => Promise<DatabaseMigrationProgress | null>;
@@ -1173,6 +1213,7 @@ export interface DesktopBridge {
     addresses: typeof DesktopTunnelAddresses.Type,
   ) => Promise<void>;
   closeEnvironmentTunnel?: (id: string) => Promise<void>;
+  inspectEnvironmentTunnel?: (id: string) => Promise<DesktopEnvironmentTunnelDiagnostics | null>;
   exchangeEnvironmentFrame?: (
     operation: typeof DesktopTunnelOperation.Type,
   ) => Promise<typeof DesktopTunnelFrame.Type | null>;

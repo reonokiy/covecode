@@ -2,6 +2,7 @@ import type { TunnelFrame } from "./browserProtocol.ts";
 import type { openEnvironmentPeer } from "./environmentPeer.ts";
 
 export { openEnvironmentPeer } from "./environmentPeer.ts";
+export type { ClientP2pTunnelDiagnostics } from "./diagnostics.ts";
 
 export function openDesktopStream(peer: Awaited<ReturnType<typeof openEnvironmentPeer>>) {
   const lifetime = new AbortController();

@@ -17,6 +17,7 @@ import multicastDns from "multicast-dns";
 
 import { serveBrowserStream } from "./browserBridge.ts";
 import { COVE_TUNNEL_PROTOCOL } from "./browserProtocol.ts";
+import { snapshotConnections, type EnvironmentTunnelDiagnostics } from "./diagnostics.ts";
 import { environmentHttpIngress, type EnvironmentHttpTarget } from "./environmentHttp.ts";
 import {
   COVE_TUNNEL_REGISTER_PROTOCOL,
@@ -60,6 +61,7 @@ export interface EnvironmentLibp2pTunnel {
   getCircuitMultiaddrs: () => string[];
   isConnected: () => boolean;
   waitForRelayReservation: (timeoutMs?: number) => Promise<string[]>;
+  getDiagnostics: () => EnvironmentTunnelDiagnostics;
   stop: () => Promise<void>;
 }
 
@@ -291,10 +293,17 @@ export async function createEnvironmentLibp2pHost(
     }
 
     let stopped = false;
+    let currentState: EnvironmentTunnelState = "connecting";
+    let lastError: string | undefined;
     const activePeers = new Set<string>();
     const relayConnectionIds = new Set<string>();
     const timers = new Set<ReturnType<typeof setTimeout>>();
     const closeHandlers = new Set<() => void>();
+
+    const getDirectMultiaddrs = (): string[] =>
+      enableP2p
+        ? node.getMultiaddrs().map(String).filter(isDirectAdvertisedMultiaddr).slice(0, 16)
+        : [];
 
     const getCircuitMultiaddrs = (): string[] =>
       node
@@ -303,6 +312,12 @@ export async function createEnvironmentLibp2pHost(
         .filter((addr) => addr.includes("/p2p-circuit"));
 
     const emitStatus = (state: EnvironmentTunnelState, error?: string) => {
+      currentState = state;
+      if (state === "connected") {
+        lastError = undefined;
+      } else if (error !== undefined) {
+        lastError = error;
+      }
       relayOptions.onStatusChange?.({
         state,
         readyConnections: activePeers.size,
@@ -343,9 +358,7 @@ export async function createEnvironmentLibp2pHost(
         endpointId: relayOptions.endpointId,
         endpointKey: relayOptions.endpointKey,
         connectorToken: relayOptions.connectorToken,
-        directMultiaddrs: enableP2p
-          ? node.getMultiaddrs().map(String).filter(isDirectAdvertisedMultiaddr).slice(0, 16)
-          : [],
+        directMultiaddrs: getDirectMultiaddrs(),
       });
       const ack = await readBoundedJsonLine<RegisterResponsePayload>(regStream);
       if (ack.ok !== true) {
@@ -508,6 +521,20 @@ export async function createEnvironmentLibp2pHost(
       getCircuitMultiaddrs,
       isConnected: () => activePeers.size > 0,
       waitForRelayReservation,
+      getDiagnostics: (): EnvironmentTunnelDiagnostics => {
+        const nodeStopped = stopped && !options.lan;
+        return {
+          peerId: node.peerId.toString(),
+          state: currentState,
+          enableP2p,
+          readyConnections: activePeers.size,
+          configuredRelays: [...relayOptions.relayMultiaddrs],
+          directMultiaddrs: nodeStopped ? [] : getDirectMultiaddrs(),
+          circuitMultiaddrs: nodeStopped ? [] : getCircuitMultiaddrs(),
+          connections: nodeStopped ? [] : snapshotConnections(node.getConnections()),
+          ...(lastError !== undefined ? { lastError } : {}),
+        };
+      },
       stop: () => cleanupSession(true),
     };
   };

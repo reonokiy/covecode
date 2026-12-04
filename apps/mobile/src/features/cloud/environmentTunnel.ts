@@ -10,9 +10,35 @@ interface NativeTunnel {
   close(url: string): void;
 }
 
+export interface VerifiedPeerPin {
+  readonly environmentId: string;
+  readonly peerId: string;
+}
+
+function peerPinKey(environmentId: string): string {
+  return `cove.peer.${environmentId}`;
+}
+
+export async function listVerifiedPeers(
+  environmentIds: readonly string[],
+): Promise<readonly VerifiedPeerPin[]> {
+  const uniqueIds = [...new Set(environmentIds)];
+  const results = await Promise.all(
+    uniqueIds.map(async (environmentId) => {
+      const peerId = await SecureStore.getItemAsync(peerPinKey(environmentId));
+      return peerId === null ? null : { environmentId, peerId };
+    }),
+  );
+  return results.filter((pin): pin is VerifiedPeerPin => pin !== null);
+}
+
+export async function clearVerifiedPeer(environmentId: string): Promise<void> {
+  await SecureStore.deleteItemAsync(peerPinKey(environmentId));
+}
+
 export const environmentTunnels = createEnvironmentTunnels({
   async verifyPeer(environmentId, peerId) {
-    const key = `cove.peer.${environmentId}`;
+    const key = peerPinKey(environmentId);
     const saved = await SecureStore.getItemAsync(key);
     if (saved === peerId) return;
     const { Alert } = await import("react-native");

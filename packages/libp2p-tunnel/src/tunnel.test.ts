@@ -570,6 +570,15 @@ describe("libp2p-tunnel", () => {
     });
     cleanups.push(() => browser.close());
     expect(browser.getActiveTransport()).toBe("direct");
+    const browserDiag = browser.getDiagnostics();
+    expect(browserDiag.transport).toBe("direct");
+    expect(browserDiag.mode).toBe("p2p");
+    expect(browserDiag.connections.length).toBeGreaterThan(0);
+    expect(
+      browserDiag.attempts.some(
+        (attempt) => attempt.phase === "direct" && attempt.outcome === "ok",
+      ),
+    ).toBe(true);
     const response = await browser.fetch(new Request("https://client.invalid/healthz"));
     const bodyText = await response.text();
     expect(response.headers.get("content-length")).toBe(String(Buffer.byteLength(bodyText)));
@@ -647,6 +656,16 @@ describe("libp2p-tunnel", () => {
     cleanups.push(relayPeer.stop);
 
     expect(await relayPeer.connect()).toBe("relay");
+    expect(tunnel.getDiagnostics()).toMatchObject({
+      peerId: tunnel.peerId,
+      state: "connected",
+      enableP2p: true,
+    });
+    expect(relayPeer.getDiagnostics()).toMatchObject({
+      targetPeerId: tunnel.peerId,
+      transport: "relay",
+      mode: "relay",
+    });
     const relayRes = await desktopHttpClient(relayPeer).fetch(
       new Request("https://cove.invalid/healthz"),
     );
@@ -680,5 +699,42 @@ describe("libp2p-tunnel", () => {
       };
     });
     expect(p2pWsReply).toBe("echo:hello-dcutr");
+  });
+
+  it("records direct dial failures before falling back to relay diagnostics", async () => {
+    const origin = await startOriginFixture();
+    cleanups.push(() => origin.close());
+
+    const relay = await createRelayLibp2pNode({
+      listenMultiaddrs: ["/ip4/127.0.0.1/tcp/0/ws", "/ip4/127.0.0.1/tcp/0"],
+      validateRegistration: () => true,
+    });
+    cleanups.push(() => relay.stop());
+
+    const tunnel = await createEnvironmentLibp2pTunnel({
+      relayMultiaddrs: relay.getMultiaddrs(),
+      endpointId: "env-fallback",
+      endpointKey: "fallback-key",
+      connectorToken: "token",
+      localHost: "127.0.0.1",
+      localPort: origin.port,
+      enableP2p: true,
+    });
+    cleanups.push(() => tunnel.stop());
+    await tunnel.waitForRelayReservation(10_000);
+
+    const peer = await openEnvironmentPeer({
+      relayMultiaddrs: relay.getMultiaddrs(),
+      targetPeerId: tunnel.peerId,
+      directMultiaddrs: [`/ip4/127.0.0.1/tcp/1/p2p/${tunnel.peerId}`],
+      mode: "p2p",
+    });
+    cleanups.push(peer.stop);
+
+    expect(await peer.connect()).toBe("relay");
+    const diag = peer.getDiagnostics();
+    expect(diag.transport).toBe("relay");
+    expect(diag.attempts.some((a) => a.phase === "direct" && a.outcome === "error")).toBe(true);
+    expect(diag.attempts.some((a) => a.phase === "relay" && a.outcome === "ok")).toBe(true);
   });
 });

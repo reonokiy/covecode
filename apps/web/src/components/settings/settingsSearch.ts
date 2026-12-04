@@ -1017,10 +1017,20 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("OTel OTLP telemetry export endpoints logs traces metrics Grafana")],
   },
   {
+    id: "p2p-diagnostics",
+    title: msg("P2P connections"),
+    to: "/settings/diagnostics",
+    targetId: "p2p-diagnostics",
+    scope: "connections",
+    searchTerms: [msg("p2p libp2p relay direct tunnel peerId multiaddr lan cove connect")],
+  },
+  {
     id: "diagnostics",
     title: msg("Diagnostics"),
     to: "/settings/maintenance",
-    searchTerms: [msg("logs traces processes resource history failures spans cpu memory")],
+    searchTerms: [
+      msg("logs traces processes resource history failures spans cpu memory p2p libp2p tunnel"),
+    ],
   },
   {
     id: "agent-feedback",

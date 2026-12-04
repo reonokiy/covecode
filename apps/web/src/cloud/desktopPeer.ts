@@ -6,6 +6,7 @@ export async function openDesktopPeer(input: EnvironmentTunnelDial) {
     openEnvironmentTunnel,
     closeEnvironmentTunnel,
     updateEnvironmentTunnel,
+    inspectEnvironmentTunnel,
     exchangeEnvironmentFrame: exchange,
   } = window.desktopBridge!;
   if (!openEnvironmentTunnel || !closeEnvironmentTunnel || !updateEnvironmentTunnel || !exchange)
@@ -49,6 +50,10 @@ export async function openDesktopPeer(input: EnvironmentTunnelDial) {
     }),
     updateAddresses: ({ direct, relays }: EnvironmentTunnelDial) =>
       updateEnvironmentTunnel(tunnel, { direct, relays }),
+    inspect: () =>
+      closed || !inspectEnvironmentTunnel
+        ? Promise.resolve(null)
+        : inspectEnvironmentTunnel(tunnel),
     async close() {
       if (closed) return;
       closed = true;

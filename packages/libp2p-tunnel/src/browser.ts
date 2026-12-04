@@ -8,6 +8,12 @@ import { webSockets } from "@libp2p/websockets";
 import { CODE_P2P, multiaddr } from "@multiformats/multiaddr";
 import { createLibp2p } from "libp2p";
 import { COVE_TUNNEL_PROTOCOL, framedStream } from "./browserProtocol.ts";
+import {
+  createDialAttemptLog,
+  runTimedDial,
+  snapshotConnections,
+  type ClientP2pTunnelDiagnostics,
+} from "./diagnostics.ts";
 import { createPeerConnector } from "./peerConnector.ts";
 import { peerHttpClient } from "./peerHttpClient.ts";
 
@@ -56,13 +62,21 @@ export async function openBrowserTunnel(input: {
     services: { identify: identify() },
   });
 
+  const attempts = createDialAttemptLog();
   let lastDirectAttempt = 0;
-  function tryDirect(signal: AbortSignal) {
+  function tryDirect(signal: AbortSignal, phase: "direct" | "upgrade-direct" = "direct") {
     lastDirectAttempt = Date.now();
-    return node.dial(direct, {
-      force: true,
-      signal: AbortSignal.any([signal, AbortSignal.timeout(3500)]),
-    });
+    return runTimedDial(
+      attempts,
+      phase,
+      direct.map(String),
+      () =>
+        node.dial(direct, {
+          force: true,
+          signal: AbortSignal.any([signal, AbortSignal.timeout(3500)]),
+        }),
+      (conn) => conn.remoteAddr.toString(),
+    );
   }
 
   const connector = createPeerConnector({
@@ -70,12 +84,12 @@ export async function openBrowserTunnel(input: {
     peer,
     preferDirect: true,
     canUpgrade: () => direct.length > 0 && Date.now() - lastDirectAttempt > 30_000,
-    upgradeDirect: tryDirect,
+    upgradeDirect: (signal) => tryDirect(signal, "upgrade-direct"),
     upgradeIntervalMs: 0,
     dial: async (signal) => {
       if (direct.length > 0) {
         try {
-          return await tryDirect(signal);
+          return await tryDirect(signal, "direct");
         } catch (error) {
           if (relayed.length === 0 && !input.refreshDirect) throw error;
         }
@@ -83,14 +97,24 @@ export async function openBrowserTunnel(input: {
       if (relayed.length === 0 && input.refreshDirect) {
         const refreshSignal = AbortSignal.any([signal, AbortSignal.timeout(4000)]);
         const previous = direct;
-        const discovered = await input.refreshDirect(refreshSignal);
+        const refreshDirectFn = input.refreshDirect;
+        const discovered = await runTimedDial(attempts, "refresh-direct", [], () =>
+          refreshDirectFn(refreshSignal),
+        );
         if (direct === previous) direct = browserAddresses(discovered);
         if (!direct.length) throw new Error("No browser-accessible address for the paired peer");
-        return tryDirect(signal);
+        return tryDirect(signal, "direct");
       }
-      return node.dial(relayed, {
-        signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
-      });
+      return runTimedDial(
+        attempts,
+        "relay",
+        relayed.map(String),
+        () =>
+          node.dial(relayed, {
+            signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+          }),
+        (conn) => conn.remoteAddr.toString(),
+      );
     },
   });
 
@@ -106,6 +130,20 @@ export async function openBrowserTunnel(input: {
       ({ direct, relayed, relayNodes } = addresses(hints));
     },
     getActiveTransport: connector.getActiveTransport,
+    getDiagnostics(): ClientP2pTunnelDiagnostics {
+      const lastError = attempts.lastError();
+      return {
+        localPeerId: node.peerId.toString(),
+        targetPeerId: peer.toString(),
+        transport: connector.getActiveTransport(),
+        mode: input.relays.length === 0 ? "lan" : "p2p",
+        connections: snapshotConnections(node.getConnections(peer)),
+        directMultiaddrs: direct.map(String),
+        relayMultiaddrs: relayed.map(String),
+        attempts: attempts.list(),
+        ...(lastError !== undefined ? { lastError } : {}),
+      };
+    },
     ...peerHttpClient(async (signal) => {
       const { stream, transport } = await connector.openStream(COVE_TUNNEL_PROTOCOL, signal);
       return {

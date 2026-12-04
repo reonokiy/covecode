@@ -170,6 +170,11 @@ const SETTINGS_SEARCH_TERMS = {
   SettingsAbout: [
     msg("version", { $context: "settings search keyword" }),
     msg("diagnostics", { $context: "settings search keyword" }),
+    "p2p",
+    "libp2p",
+    "cove connect",
+    msg("relay", { $context: "settings search keyword" }),
+    msg("tunnel", { $context: "settings search keyword" }),
     msg("client storage", { $context: "settings search keyword" }),
     msg("cache", { $context: "settings search keyword" }),
     msg("legal", { $context: "settings search keyword" }),

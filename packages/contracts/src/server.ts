@@ -6,6 +6,7 @@ import {
   ExecutionEnvironmentDescriptor,
   ServerSelfUpdateMethod,
 } from "./environment.ts";
+import { EnvironmentConnectReachability } from "./environmentHttp.ts";
 import { AuthClientPresentationMetadata, ServerAuthDescriptor } from "./auth.ts";
 import {
   ForwardCompatibleArray,
@@ -576,6 +577,61 @@ export const ServerProcessDiagnosticsResult = Schema.Struct({
   ),
 });
 export type ServerProcessDiagnosticsResult = typeof ServerProcessDiagnosticsResult.Type;
+
+export const ServerP2pConnectionEntry = Schema.Struct({
+  id: Schema.String,
+  remotePeer: Schema.String,
+  remoteAddr: Schema.String,
+  status: Schema.String,
+  direction: Schema.Literals(["inbound", "outbound"]),
+  direct: Schema.Boolean,
+  limited: Schema.Boolean,
+  streams: NonNegativeInt,
+});
+export type ServerP2pConnectionEntry = typeof ServerP2pConnectionEntry.Type;
+
+export const ServerP2pManagedTunnelState = Schema.Literals([
+  "disabled",
+  "connecting",
+  "connected",
+  "reconnecting",
+  "stopped",
+  "failed",
+]);
+export type ServerP2pManagedTunnelState = typeof ServerP2pManagedTunnelState.Type;
+
+export const ServerP2pManagedTunnelDiagnostics = Schema.Struct({
+  configured: Schema.Boolean,
+  running: Schema.Boolean,
+  state: ServerP2pManagedTunnelState,
+  enableP2p: Schema.Boolean,
+  peerId: Schema.NullOr(Schema.String),
+  readyConnections: Schema.NullOr(NonNegativeInt),
+  relayUrl: Schema.NullOr(Schema.String),
+  publicHttpBaseUrl: Schema.NullOr(Schema.String),
+  localOrigin: Schema.NullOr(Schema.String),
+  configuredRelays: Schema.Array(Schema.String),
+  directMultiaddrs: Schema.Array(Schema.String),
+  circuitMultiaddrs: Schema.Array(Schema.String),
+  connections: Schema.Array(ServerP2pConnectionEntry),
+  lastError: Schema.NullOr(Schema.String),
+});
+export type ServerP2pManagedTunnelDiagnostics = typeof ServerP2pManagedTunnelDiagnostics.Type;
+
+export const ServerP2pLanHostDiagnostics = Schema.Struct({
+  enabled: Schema.Boolean,
+  peerId: Schema.NullOr(Schema.String),
+  directMultiaddrs: Schema.Array(Schema.String),
+});
+export type ServerP2pLanHostDiagnostics = typeof ServerP2pLanHostDiagnostics.Type;
+
+export const ServerP2pDiagnosticsResult = Schema.Struct({
+  readAt: Schema.DateTimeUtc,
+  managedTunnel: ServerP2pManagedTunnelDiagnostics,
+  lanHost: ServerP2pLanHostDiagnostics,
+  reachability: Schema.Option(EnvironmentConnectReachability),
+});
+export type ServerP2pDiagnosticsResult = typeof ServerP2pDiagnosticsResult.Type;
 
 export const ServerProcessResourceHistoryInput = Schema.Struct({
   windowMs: NonNegativeInt,

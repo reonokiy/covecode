@@ -189,6 +189,8 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     ipcRenderer.invoke(IpcChannels.UPDATE_ENVIRONMENT_TUNNEL_CHANNEL, { id, addresses }),
   closeEnvironmentTunnel: (url) =>
     ipcRenderer.invoke(IpcChannels.CLOSE_ENVIRONMENT_TUNNEL_CHANNEL, url),
+  inspectEnvironmentTunnel: (id) =>
+    ipcRenderer.invoke(IpcChannels.INSPECT_ENVIRONMENT_TUNNEL_CHANNEL, id),
   getConnectionCatalog: () => ipcRenderer.invoke(IpcChannels.GET_CONNECTION_CATALOG_CHANNEL),
   setConnectionCatalog: (catalog) =>
     ipcRenderer.invoke(IpcChannels.SET_CONNECTION_CATALOG_CHANNEL, catalog),

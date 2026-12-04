@@ -31,6 +31,7 @@ import {
   parseStartupCrashRecords,
   type StartupCrashRecord,
 } from "./crash-log-model";
+import { MobileP2pDiagnosticsSection } from "./MobileP2pDiagnosticsSection";
 
 // expo-updates retains only seven days of logs.
 const LOG_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
@@ -136,6 +137,8 @@ export function SettingsDiagnosticsRouteScreen() {
             ))
           )}
         </SettingsSection>
+
+        <MobileP2pDiagnosticsSection app={appIdentity()} />
 
         <View className="gap-3">
           <SettingsSection title={gt("Actions")}>

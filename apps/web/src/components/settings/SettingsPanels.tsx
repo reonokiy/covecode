@@ -2503,8 +2503,12 @@ export function MaintenanceSettingsPanel() {
           {...setting("diagnostics")}
           description={
             isEnvironmentScope
-              ? gt("Inspect processes, resource use, and logs on this environment.")
-              : gt("Inspect processes, resource use, and logs on one environment at a time.")
+              ? gt(
+                  "Inspect P2P connections, processes, resource use, and logs on this environment.",
+                )
+              : gt(
+                  "Inspect P2P connections, plus processes, resource use, and logs on one environment at a time.",
+                )
           }
           control={
             <Button
