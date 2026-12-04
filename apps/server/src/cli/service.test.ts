@@ -12,6 +12,10 @@ import { afterEach, vi } from "vite-plus/test";
 
 import packageJson from "../../package.json" with { type: "json" };
 import * as BootService from "../cloud/bootService.ts";
+import {
+  makePersistedServerRuntimeState,
+  persistServerRuntimeState,
+} from "../serverRuntimeState.ts";
 import { resolveHostCliCommand } from "./invocation.ts";
 import { serviceCommand } from "./service.ts";
 
@@ -274,6 +278,55 @@ it.layer(Layer.mergeAll(NodeServices.layer, NetService.layer))("service commands
         ),
       );
       expect(lines.join("\n")).toContain(`\`${next.command}\``);
+    }),
+  );
+
+  it.effect.each([
+    { label: "an unmanaged server", serviceManaged: false, blocked: true },
+    { label: "a service-managed server", serviceManaged: true, blocked: false },
+  ])("status shows whether the service is waiting on $label", ({ serviceManaged, blocked }) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-cli-test-" });
+      const state = yield* makePersistedServerRuntimeState({
+        config: { host: "127.0.0.1", devUrl: undefined },
+        port: 3777,
+        serviceManaged,
+      });
+      yield* persistServerRuntimeState({
+        path: `${baseDir}/userdata/server-runtime.json`,
+        state: { ...state, pid: process.pid },
+      });
+      vi.spyOn(BootService, "layer").mockReturnValue(
+        Layer.succeed(BootService.BootService, makeTestService(status).service),
+      );
+
+      const [lines, restart] = yield* Command.runWith(serviceCommand, {
+        version: packageJson.version,
+      })(["status", "--base-dir", baseDir]).pipe(
+        Effect.andThen(
+          Effect.all([
+            TestConsole.logLines,
+            resolveHostCliCommand("service restart", ["--base-dir", baseDir]),
+          ]),
+        ),
+        Effect.provideService(HostProcess.Environment, {}),
+        Effect.provide(
+          Layer.mergeAll(
+            ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })),
+            Layer.fresh(TestConsole.layer),
+          ),
+        ),
+      );
+      const output = lines.join("\n");
+      if (blocked) {
+        expect(output).toContain(`waiting for pid ${process.pid} to stop`);
+        expect(output).toContain(`Waiting on: http://127.0.0.1:3777 (pid ${process.pid}`);
+        expect(output).toContain(`\`${restart.command}\``);
+      } else {
+        expect(output).not.toContain("waiting for pid");
+        expect(output).not.toContain("Waiting on:");
+      }
     }),
   );
 

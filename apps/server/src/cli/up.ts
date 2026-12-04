@@ -24,6 +24,8 @@ import { compareExactServiceVersions } from "../cloud/serviceProtocol.ts";
 import * as ServerConfig from "../config.ts";
 import * as ManagedLimits from "../policy/managedLimits.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
+import * as ProcessRunner from "../processRunner.ts";
+import { type PersistedServerRuntimeState } from "../serverRuntimeState.ts";
 import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
 import {
   connectSubcommands,
@@ -33,6 +35,7 @@ import {
   linkEnvironmentForConnect,
   parseControlPlaneFlag,
   rejectControlPlaneSwitchIfLinked,
+  reportBlockingForegroundServer,
   requireConnectAllowed,
   resolveControlPlaneUrl,
   runCloudCommand,
@@ -51,11 +54,13 @@ interface Setup {
   readonly connect: boolean;
   /** Cove Connect revoked the link; `cove connect` links again. */
   readonly connectRevoked: boolean;
+  readonly managedTunnelProvisioned: boolean;
   readonly relayUrl: string | null;
   readonly lan: boolean;
   /** An installed service with no T3CODE_LAN or T3CODE_HOST keeps the old default: on. */
   readonly lanFromOldDefault: boolean;
   readonly host: string | undefined;
+  readonly foregroundServer: PersistedServerRuntimeState | undefined;
 }
 
 /**
@@ -82,7 +87,7 @@ const readSecretRelayUrl = (secrets: ServerSecretStore.ServerSecretStore["Servic
   );
 
 const readSetup = Effect.fn("cli.up.read_setup")(function* () {
-  const { baseDir } = yield* ServerConfig.ServerConfig;
+  const { baseDir, serverRuntimeStatePath } = yield* ServerConfig.ServerConfig;
   const service = yield* (yield* BootService.BootService).status;
   const { entries } = yield* CliService.readServiceEnv(baseDir);
   // Parsed as the server parses it.
@@ -91,10 +96,11 @@ const readSetup = Effect.fn("cli.up.read_setup")(function* () {
     .parse(ConfigProvider.fromEnv({ env: entries }));
   const secrets = yield* ServerSecretStore.ServerSecretStore;
   const connectRevoked = Option.isSome(yield* secrets.get(CLOUD_LINK_REVOKED));
+  const managedTunnelProvisioned = Option.isSome(yield* secrets.get(CLOUD_ENDPOINT_RUNTIME_CONFIG));
   const connect = connectEnabled({
     cliDesired: yield* CliState.readCliDesiredCloudLink,
     cliMode: yield* CliState.readCliDesiredLinkMode,
-    managedTunnel: Option.isSome(yield* secrets.get(CLOUD_ENDPOINT_RUNTIME_CONFIG)),
+    managedTunnel: managedTunnelProvisioned,
     revoked: connectRevoked,
   });
   const relayUrl =
@@ -105,14 +111,22 @@ const readSetup = Effect.fn("cli.up.read_setup")(function* () {
     Option.getOrNull(yield* optionalRelayUrlConfig.pipe(Effect.orElseSucceed(() => Option.none())));
   // Another home's service doesn't read this home's service.env.
   const servesThisHome = service.installed && service.otherBaseDir === undefined;
+  const foregroundServer = servesThisHome
+    ? yield* CliService.findForegroundServer({
+        serverRuntimeStatePath,
+        serviceInstalled: true,
+      })
+    : undefined;
   return {
     service,
     connect,
     connectRevoked,
+    managedTunnelProvisioned,
     relayUrl,
     lan: Option.getOrElse(lan, () => servesThisHome),
     lanFromOldDefault: Option.isNone(lan) && servesThisHome && entries.T3CODE_HOST === undefined,
     host: entries.T3CODE_HOST,
+    foregroundServer,
   } satisfies Setup;
 });
 
@@ -185,7 +199,7 @@ const formatSetup = (setup: Setup, hints: Hints) => {
       !service.supported
         ? "unavailable"
         : service.installed
-          ? `installed · cove@${service.installedVersion ?? packageJson.version}`
+          ? `installed · cove@${service.installedVersion ?? packageJson.version}${setup.foregroundServer !== undefined ? ` · waiting for pid ${setup.foregroundServer.pid} to stop` : ""}`
           : "not installed",
     ],
     [
@@ -210,6 +224,11 @@ const formatSetup = (setup: Setup, hints: Hints) => {
     ],
   ];
   const notes = [
+    ...(setup.foregroundServer !== undefined
+      ? [
+          `Another server started outside the background service owns this Cove home: ${CliService.formatForegroundServer(setup.foregroundServer)}. Stop it so the background service can take over.`,
+        ]
+      : []),
     ...(setup.host === undefined && setup.lan
       ? ["Anyone on your LAN or tailnet can reach the port. A pairing code is the only lock."]
       : []),
@@ -257,7 +276,7 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
   readonly yes: boolean;
   readonly headless: boolean;
 }) {
-  const { baseDir } = yield* ServerConfig.ServerConfig;
+  const { baseDir, serverRuntimeStatePath } = yield* ServerConfig.ServerConfig;
   const service = yield* BootService.BootService;
   const baseDirArgs = Option.match(flags.baseDir, {
     onNone: () => [],
@@ -491,7 +510,33 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
       }
     }
   }
-  if (started && routes.connect && !current.connect) yield* waitForReachability();
+  const serviceServesThisHome =
+    (before.service.installed || started) && before.service.otherBaseDir === undefined;
+  const blockingServer = serviceServesThisHome
+    ? yield* CliService.findForegroundServer({
+        serverRuntimeStatePath,
+        serviceInstalled: true,
+      })
+    : undefined;
+  if (blockingServer !== undefined) {
+    if (routes.connect && (started || !before.managedTunnelProvisioned)) {
+      yield* reportBlockingForegroundServer(blockingServer, flags.baseDir);
+    } else if (started) {
+      const platform = yield* HostProcess.Platform;
+      const { command: restartCommand } = yield* resolveHostCliCommand(
+        "service restart",
+        baseDirArgs,
+      );
+      yield* Console.warn(
+        `Another server started outside the background service owns this Cove home: ${CliService.formatForegroundServer(blockingServer)}. ${CliService.formatStopForegroundServerHint(blockingServer.pid, platform)}, then run \`${restartCommand}\` so the background service can take over.`,
+      );
+    }
+  } else if (started && routes.connect && !current.connect) {
+    yield* waitForReachability({
+      baseDir: flags.baseDir,
+      serviceInstalled: serviceServesThisHome,
+    });
+  }
 
   const after = yield* readSetup();
   yield* Console.log(
@@ -569,6 +614,15 @@ const setupJson = (setup: Setup) =>
         installed: setup.service.installed,
         installedVersion: setup.service.installedVersion ?? null,
         otherBaseDir: setup.service.otherBaseDir ?? null,
+        ...(setup.foregroundServer === undefined
+          ? {}
+          : {
+              waitingOn: {
+                pid: setup.foregroundServer.pid,
+                origin: setup.foregroundServer.origin,
+                serverVersion: setup.foregroundServer.serverVersion ?? null,
+              },
+            }),
       },
       connect: {
         enabled: setup.connect,
@@ -605,9 +659,11 @@ export const statusCommand = Command.make("status", {
       // Only what readSetup reads: no database, unlike the Cove Connect commands.
       const setup = yield* readSetup().pipe(
         Effect.provide(
-          Layer.merge(CliService.layer(config), ServerSecretStore.layer).pipe(
-            Layer.provideMerge(ServerConfig.layer(config)),
-          ),
+          Layer.mergeAll(
+            CliService.layer(config),
+            ServerSecretStore.layer,
+            ProcessRunner.layer,
+          ).pipe(Layer.provideMerge(ServerConfig.layer(config))),
         ),
       );
       if (flags.json) return yield* Console.log(setupJson(setup));

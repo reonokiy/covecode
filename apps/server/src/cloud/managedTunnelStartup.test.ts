@@ -5,6 +5,7 @@ import * as TestClock from "effect/testing/TestClock";
 
 import {
   retryManagedTunnelRegistration,
+  shouldJitterFirstManagedTunnelRegistration,
   watchManagedTunnelOrigin,
 } from "./managedTunnelStartup.ts";
 
@@ -103,4 +104,53 @@ describe("watchManagedTunnelOrigin", () => {
       expect(result.registeredAtMinute).toEqual([1, 5, 9]);
     }),
   );
+});
+
+describe("shouldJitterFirstManagedTunnelRegistration", () => {
+  it.each([
+    {
+      label: "a fresh CLI link with no stored managed tunnel",
+      hasStoredManagedTunnel: false,
+      startedConfirmed: false,
+      desiredCliLinkMode: "managed" as const,
+      expected: false,
+    },
+    {
+      label: "an unlinked startup with no stored managed tunnel",
+      hasStoredManagedTunnel: false,
+      startedConfirmed: false,
+      desiredCliLinkMode: null,
+      expected: false,
+    },
+    {
+      label: "an already confirmed tunnel",
+      hasStoredManagedTunnel: true,
+      startedConfirmed: true,
+      desiredCliLinkMode: "managed" as const,
+      expected: false,
+    },
+    {
+      label: "a publish-only link",
+      hasStoredManagedTunnel: true,
+      startedConfirmed: false,
+      desiredCliLinkMode: "publish_only" as const,
+      expected: false,
+    },
+    {
+      label: "a stored managed tunnel not yet confirmed at startup",
+      hasStoredManagedTunnel: true,
+      startedConfirmed: false,
+      desiredCliLinkMode: "managed" as const,
+      expected: true,
+    },
+    {
+      label: "an app-linked stored managed tunnel not yet confirmed at startup",
+      hasStoredManagedTunnel: true,
+      startedConfirmed: false,
+      desiredCliLinkMode: null,
+      expected: true,
+    },
+  ])("returns $expected for $label", ({ label: _, expected, ...input }) => {
+    expect(shouldJitterFirstManagedTunnelRegistration(input)).toBe(expected);
+  });
 });

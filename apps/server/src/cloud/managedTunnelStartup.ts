@@ -165,6 +165,18 @@ function nextManagedTunnelRecoveryCooldown(input: {
 // registration so the relay sees a ramp instead of a spike.
 export const MANAGED_TUNNEL_FIRST_REGISTRATION_JITTER = Duration.seconds(30);
 
+export function shouldJitterFirstManagedTunnelRegistration(input: {
+  readonly hasStoredManagedTunnel: boolean;
+  readonly startedConfirmed: boolean;
+  readonly desiredCliLinkMode: "managed" | "publish_only" | null;
+}): boolean {
+  return (
+    input.hasStoredManagedTunnel &&
+    !input.startedConfirmed &&
+    input.desiredCliLinkMode !== "publish_only"
+  );
+}
+
 /**
  * Runs one recovery per request, one at a time: waits out the current
  * cooldown, then calls the relay, retrying it while it stays unavailable.

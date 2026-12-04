@@ -67,13 +67,13 @@ export function classifyReachability(
     fix: string,
     hint: string | null = null,
   ): Unreachable => ({ status: "unreachable", checkedAt, cause, reason, hint, fix });
-  const restart = "Restart Cove Code. If it stays, run `t3 connect` again.";
+  const restart = "Restart Cove Code. If it stays, run `cove connect` again.";
 
   if (!facts.managedTunnelConfigured) {
     return fail(
       "not_linked",
       "The server has not set up a Cove Connect tunnel.",
-      "Run `t3 connect`, then restart Cove Code so it applies the link.",
+      "Run `cove connect`, then restart Cove Code so it applies the link.",
     );
   }
   if (connector === null) {
@@ -122,7 +122,7 @@ export function classifyReachability(
   if (status === 502) {
     return fail(
       "origin_unreachable",
-      "The tunnel is up, but it cannot reach the T3 server on this machine.",
+      "The tunnel is up, but it cannot reach the Cove Code server on this machine.",
       "Restart Cove Code so the tunnel uses the port the server listens on.",
     );
   }

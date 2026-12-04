@@ -2,9 +2,11 @@ import * as NodeUtil from "node:util";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Console from "effect/Console";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import { Command, Flag, GlobalFlag, Prompt } from "effect/cli";
 import { FetchHttpClient } from "effect/http";
@@ -15,6 +17,11 @@ import * as ServiceProtection from "../cloud/serviceProtection.ts";
 import { compareExactServiceVersions, SERVICE_ENV_FILE } from "../cloud/serviceProtocol.ts";
 import * as ServerConfig from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
+import {
+  isProcessAlive,
+  readPersistedServerRuntimeState,
+  type PersistedServerRuntimeState,
+} from "../serverRuntimeState.ts";
 import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
 import { resolveEntryPath, resolveHostCliHint } from "./invocation.ts";
 
@@ -176,11 +183,68 @@ function formatProtection(
   ];
 }
 
+const belongsToBootService = Effect.fn("cli.service.belongs_to_boot_service")(function* (
+  pid: number,
+) {
+  const platform = yield* HostProcess.Platform;
+  const fs = yield* FileSystem.FileSystem;
+  const runner = yield* ProcessRunner.ProcessRunner;
+  if (platform === "linux") {
+    const cgroup = yield* fs.readFileString(`/proc/${pid}/cgroup`).pipe(Effect.option);
+    return Option.isSome(cgroup) && cgroup.value.includes(`/${BootService.BOOT_SERVICE_UNIT_FILE}`);
+  }
+  if (platform === "darwin") {
+    const parent = yield* runner
+      .run({
+        command: "ps",
+        args: ["-o", "ppid=", "-p", String(pid)],
+        timeout: Duration.seconds(5),
+      })
+      .pipe(Effect.option);
+    const ppid = Option.isSome(parent) && parent.value.code === 0 ? parent.value.stdout.trim() : "";
+    if (!/^\d+$/.test(ppid)) return false;
+    const command = yield* runner
+      .run({ command: "ps", args: ["-o", "command=", "-p", ppid], timeout: Duration.seconds(5) })
+      .pipe(
+        Effect.map((result) => (result.code === 0 ? result.stdout : "")),
+        Effect.orElseSucceed(() => ""),
+      );
+    return /__service-launcher/.test(command);
+  }
+  return false;
+});
+
+export const findForegroundServer = Effect.fn("cli.service.find_foreground_server")(
+  function* (input: {
+    readonly serverRuntimeStatePath: string;
+    readonly serviceInstalled: boolean;
+  }) {
+    const state = yield* readPersistedServerRuntimeState(input.serverRuntimeStatePath);
+    if (Option.isNone(state) || state.value.serviceManaged || !isProcessAlive(state.value.pid)) {
+      return undefined;
+    }
+    if (input.serviceInstalled && (yield* belongsToBootService(state.value.pid))) return undefined;
+    return state.value;
+  },
+);
+
+export function formatForegroundServer(server: PersistedServerRuntimeState): string {
+  return `${server.origin} (pid ${server.pid}${server.serverVersion ? `, cove@${server.serverVersion}` : ""})`;
+}
+
+export function formatStopForegroundServerHint(pid: number, platform: NodeJS.Platform): string {
+  return platform === "win32"
+    ? `Stop pid ${pid} (or quit the Cove Code app)`
+    : `Stop pid ${pid} (e.g. \`kill ${pid}\` or quit the Cove Code app)`;
+}
+
 function formatServiceStatus(
   status: BootService.BootServiceStatus,
   cliVersion: string,
   commands: { readonly install: string; readonly restart: string; readonly update: string },
-  protection?: ServiceProtection.ServiceProtectionState,
+  protection: ServiceProtection.ServiceProtectionState | undefined,
+  foregroundServer: PersistedServerRuntimeState | undefined,
+  platform: NodeJS.Platform,
 ): string {
   if (!status.supported) {
     return "Cove Code service\n  Status: unavailable on this machine\n  Supported on: Linux with systemd, macOS with launchd, Windows with Task Scheduler";
@@ -200,6 +264,12 @@ function formatServiceStatus(
   const problems = (status.problems ?? []).map(
     (problem) => `  [${problem}] ${BootService.formatBootServiceProblem(problem, commands)}`,
   );
+  const waitingSuffix =
+    foregroundServer === undefined ? "" : ` (waiting for pid ${foregroundServer.pid} to stop)`;
+  const waitingLines =
+    foregroundServer === undefined
+      ? []
+      : [`  Waiting on: ${formatForegroundServer(foregroundServer)}`];
   if (
     !status.current &&
     status.installedVersion !== undefined &&
@@ -207,22 +277,30 @@ function formatServiceStatus(
   ) {
     return [
       "Cove Code service",
-      `  Status: installed · cove@${installedVersion} (newer than this cove@${cliVersion} CLI)`,
+      `  Status: installed · cove@${installedVersion} (newer than this cove@${cliVersion} CLI)${waitingSuffix}`,
       `  Unit: ${status.unitPath}`,
       `  Logs: ${status.logPath}`,
       ...formatProtection(protection),
+      ...waitingLines,
       ...problems,
       `  Next: Run \`${commands.update}\` to match it, or pass \`--allow-downgrade\` to \`${commands.install}\` explicitly.`,
     ].join("\n");
   }
   return [
     "Cove Code service",
-    `  Status: ${status.current ? `installed · cove@${installedVersion}` : "needs an update or repair"}`,
+    `  Status: ${status.current ? `installed · cove@${installedVersion}${waitingSuffix}` : "needs an update or repair"}`,
     `  Unit: ${status.unitPath}`,
     `  Logs: ${status.logPath}`,
     ...formatProtection(protection),
+    ...waitingLines,
     ...problems,
-    ...(status.current ? [] : [`  Next: Run \`${commands.install}\` to repair it.`]),
+    ...(status.current
+      ? foregroundServer === undefined
+        ? []
+        : [
+            `  Next: ${formatStopForegroundServerHint(foregroundServer.pid, platform)}, then run \`${commands.restart}\` (or wait ~1 min for the service to take over automatically).`,
+          ]
+      : [`  Next: Run \`${commands.install}\` to repair it.`]),
   ].join("\n");
 }
 
@@ -232,7 +310,9 @@ const runServiceCommand = Effect.fn("cli.service.run")(function* <A, E, R>(
 ) {
   const logLevel = yield* GlobalFlag.LogLevel;
   const config = yield* resolveCliAuthConfig(flags, logLevel);
-  return yield* run.pipe(Effect.provide(Layer.merge(layer(config), ServerConfig.layer(config))));
+  return yield* run.pipe(
+    Effect.provide(Layer.mergeAll(layer(config), ServerConfig.layer(config), ProcessRunner.layer)),
+  );
 });
 
 const serviceReconcileFlags = {
@@ -353,12 +433,21 @@ const serviceStatusCommand = Command.make("status", projectLocationFlags).pipe(
       Effect.gen(function* () {
         const service = yield* BootService.BootService;
         const path = yield* Path.Path;
+        const config = yield* ServerConfig.ServerConfig;
+        const platform = yield* HostProcess.Platform;
         const status = yield* service.status;
         const protection =
-          status.installed && (yield* HostProcess.Platform) === "linux"
-            ? yield* ServiceProtection.readProtection(path.dirname(status.unitPath)).pipe(
-                Effect.provide(ProcessRunner.layer),
-              )
+          status.installed && platform === "linux"
+            ? yield* ServiceProtection.readProtection(path.dirname(status.unitPath))
+            : undefined;
+        const foregroundServer =
+          status.installed &&
+          status.otherBaseDir === undefined &&
+          !status.problems?.includes("service-stopped")
+            ? yield* findForegroundServer({
+                serverRuntimeStatePath: config.serverRuntimeStatePath,
+                serviceInstalled: true,
+              })
             : undefined;
         const commands = {
           install: yield* resolveHostCliHint("service install", flags.baseDir),
@@ -367,7 +456,16 @@ const serviceStatusCommand = Command.make("status", projectLocationFlags).pipe(
             status.installedVersion ?? packageJson.version,
           ]),
         };
-        yield* Console.log(formatServiceStatus(status, packageJson.version, commands, protection));
+        yield* Console.log(
+          formatServiceStatus(
+            status,
+            packageJson.version,
+            commands,
+            protection,
+            foregroundServer,
+            platform,
+          ),
+        );
       }),
     ),
   ),
@@ -482,7 +580,7 @@ const serviceProtectCommand = Command.make("protect", {
               ? "Protected Cove Code. Memory protection applies now; the server takes its OOM score after `cove service restart`. Undo with `cove service protect --undo`."
               : "Protected Cove Code's OOM score; the server takes it after `cove service restart`. Memory protection applies once the kernel's memory controller is enabled. Undo with `cove service protect --undo`.",
           );
-        }).pipe(Effect.provide(ProcessRunner.layer)),
+        }).pipe(Effect.asVoid),
       );
     }),
   ),

@@ -47,7 +47,6 @@ import { runStagedServicePreflight } from "../cloud/servicePreflight.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import { managedUpdateMirror, managedUpdateRefusal } from "../policy/managedUpdates.ts";
 import * as ProcessRunner from "../processRunner.ts";
-import { isProcessAlive, readPersistedServerRuntimeState } from "../serverRuntimeState.ts";
 import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
 import { createUpdateProgress } from "./updateProgress.ts";
 import * as CliService from "./service.ts";
@@ -308,49 +307,6 @@ export const updateCommand = Command.make("update", {
   ),
 );
 
-const findForegroundServer = Effect.fn("cli.update.find_foreground_server")(function* (input: {
-  readonly serverRuntimeStatePath: string;
-  readonly serviceInstalled: boolean;
-}) {
-  const state = yield* readPersistedServerRuntimeState(input.serverRuntimeStatePath);
-  if (Option.isNone(state) || state.value.serviceManaged || !isProcessAlive(state.value.pid)) {
-    return undefined;
-  }
-  if (input.serviceInstalled && (yield* belongsToBootService(state.value.pid))) return undefined;
-  return state.value;
-});
-
-const belongsToBootService = Effect.fn("cli.update.belongs_to_boot_service")(function* (
-  pid: number,
-) {
-  const platform = yield* HostProcess.Platform;
-  const fs = yield* FileSystem.FileSystem;
-  const runner = yield* ProcessRunner.ProcessRunner;
-  if (platform === "linux") {
-    const cgroup = yield* fs.readFileString(`/proc/${pid}/cgroup`).pipe(Effect.option);
-    return Option.isSome(cgroup) && cgroup.value.includes(`/${BootService.BOOT_SERVICE_UNIT_FILE}`);
-  }
-  if (platform === "darwin") {
-    const parent = yield* runner
-      .run({
-        command: "ps",
-        args: ["-o", "ppid=", "-p", String(pid)],
-        timeout: Duration.seconds(5),
-      })
-      .pipe(Effect.option);
-    const ppid = Option.isSome(parent) && parent.value.code === 0 ? parent.value.stdout.trim() : "";
-    if (!/^\d+$/.test(ppid)) return false;
-    const command = yield* runner
-      .run({ command: "ps", args: ["-o", "command=", "-p", ppid], timeout: Duration.seconds(5) })
-      .pipe(
-        Effect.map((result) => (result.code === 0 ? result.stdout : "")),
-        Effect.orElseSucceed(() => ""),
-      );
-    return /__service-launcher/.test(command);
-  }
-  return false;
-});
-
 export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
   readonly baseDir: string;
   readonly logsDir: string;
@@ -426,7 +382,7 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
   // Service names are per user, so another home's unit belongs to a different install.
   const servesThisHome = status.installedBaseDir !== undefined && status.otherBaseDir === undefined;
   const serviceInstalled = status.supported && status.installed && servesThisHome;
-  const foreground = yield* findForegroundServer({
+  const foreground = yield* CliService.findForegroundServer({
     serverRuntimeStatePath: input.serverRuntimeStatePath,
     serviceInstalled,
   });

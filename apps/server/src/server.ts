@@ -207,6 +207,7 @@ import {
   managedTunnelStartupAction,
   retryDesiredLinkReconcile,
   retryManagedTunnelRegistration,
+  shouldJitterFirstManagedTunnelRegistration,
   watchManagedTunnelOrigin,
 } from "./cloud/managedTunnelStartup.ts";
 import * as CloudCliTokenManager from "./cloud/CliTokenManager.ts";
@@ -1300,8 +1301,20 @@ const layerMakeServer = Layer.unwrap(
                     }).pipe(Effect.as({ status: "unavailable" as const })),
               ),
             );
+            const hasStoredManagedTunnel = yield* (yield* ServerSecretStore.ServerSecretStore)
+              .get(CLOUD_ENDPOINT_RUNTIME_CONFIG)
+              .pipe(
+                Effect.map(Option.isSome),
+                Effect.orElseSucceed(() => false),
+              );
             // Jitter registrations so update waves do not hit the relay simultaneously.
-            if (!startedConfirmed && desiredCliLinkMode !== "publish_only") {
+            if (
+              shouldJitterFirstManagedTunnelRegistration({
+                hasStoredManagedTunnel,
+                startedConfirmed,
+                desiredCliLinkMode,
+              })
+            ) {
               const jitter = yield* Random.nextIntBetween(
                 0,
                 Duration.toMillis(MANAGED_TUNNEL_FIRST_REGISTRATION_JITTER),
