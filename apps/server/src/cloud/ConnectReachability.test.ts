@@ -84,12 +84,14 @@ describe("classifyReachability", () => {
   });
 
   it("keeps the endpoint cause when the connector is connected", () => {
-    expect(
-      classifyReachability(
-        facts({ endpoint: { kind: "status", status: 502 }, edgeReachable: false }),
-        checkedAt,
-      ),
-    ).toMatchObject({ cause: "origin_unreachable" });
+    const unreachableOrigin = classifyReachability(
+      facts({ endpoint: { kind: "status", status: 502 }, edgeReachable: false }),
+      checkedAt,
+    );
+    expect(unreachableOrigin).toMatchObject({ cause: "origin_unreachable" });
+    expect(unreachableOrigin.status === "unreachable" && unreachableOrigin.reason).toContain(
+      "Cove Code server",
+    );
     expect(
       classifyReachability(
         facts({
@@ -117,7 +119,9 @@ describe("classifyReachability", () => {
   it("does not point an unlinked server at a background service it may not have", () => {
     const result = classifyReachability(facts({ managedTunnelConfigured: false }), checkedAt);
     expect(result).toMatchObject({ cause: "not_linked" });
+    expect(result.status === "unreachable" && result.fix).toContain("cove connect");
     expect(result.status === "unreachable" && result.fix).not.toContain("t3 service");
+    expect(result.status === "unreachable" && result.fix).not.toContain("cove service");
   });
 });
 

@@ -11,10 +11,13 @@ import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as TestConsole from "effect/testing/TestConsole";
 import { Command } from "effect/cli";
+import { afterEach, vi } from "vite-plus/test";
 
 import { makeCli } from "../binCli.ts";
+import * as BootService from "../cloud/bootService.ts";
 import { CLOUD_CLI_DESIRED_LINK_SECRET } from "../cloud/CliState.ts";
 import {
   CLOUD_ENDPOINT_RUNTIME_CONFIG,
@@ -26,6 +29,7 @@ import {
   makePersistedServerRuntimeState,
   persistServerRuntimeState,
 } from "../serverRuntimeState.ts";
+import { runCloudCommand, waitForReachability } from "./connect.ts";
 import { resolveHostCliCommand } from "./invocation.ts";
 
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))(
@@ -371,6 +375,171 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
           Effect.provideService(HostProcess.Environment, {}),
           Effect.provide(Layer.fresh(TestConsole.layer)),
         ),
+    );
+  },
+);
+
+it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))(
+  "cove connect blocking foreground server",
+  (it) => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it.effect(
+      "waitForReachability aborts immediately when an unmanaged server blocks the service",
+      () =>
+        Effect.gen(function* () {
+          yield* Effect.acquireRelease(
+            Effect.sync(() => process.exitCode),
+            (previous) =>
+              Effect.sync(() => {
+                process.exitCode = previous;
+              }),
+          );
+          process.exitCode = undefined;
+
+          const requests: Array<string> = [];
+          const server = yield* Effect.acquireRelease(
+            Effect.callback<NodeHttp.Server>((resume) => {
+              const listening = NodeHttp.createServer((request, response) => {
+                requests.push(`${request.method} ${request.url}`);
+                response.writeHead(200, { "content-type": "application/json" });
+                response.end(JSON.stringify({ status: "reachable" }));
+              });
+              listening.listen(0, "127.0.0.1", () => resume(Effect.succeed(listening)));
+            }),
+            (listening) => Effect.sync(() => listening.close()),
+          );
+          const address = server.address();
+          if (address === null || typeof address === "string") {
+            return yield* Effect.die(new Error("Expected a TCP address"));
+          }
+
+          const fs = yield* FileSystem.FileSystem;
+          const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-connect-blocker-" });
+          const state = yield* makePersistedServerRuntimeState({
+            config: { host: "127.0.0.1", devUrl: undefined },
+            port: address.port,
+          });
+          yield* persistServerRuntimeState({
+            path: `${baseDir}/userdata/server-runtime.json`,
+            state: { ...state, pid: process.pid },
+          });
+
+          yield* Command.runWith(
+            Command.make("wait", {}).pipe(
+              Command.withHandler(() =>
+                runCloudCommand(
+                  { baseDir: Option.some(baseDir) },
+                  waitForReachability({ serviceInstalled: true, baseDir: Option.some(baseDir) }),
+                  { quietLogs: true },
+                ),
+              ),
+            ),
+            { version: "0.0.0" },
+          )([]);
+
+          assert.deepEqual(requests, []);
+          assert.equal(process.exitCode, 1);
+          const errors = (yield* TestConsole.errorLines).join("\n");
+          assert.include(errors, "Cove Connect is waiting for another Cove Code server to stop");
+          assert.include(errors, `http://127.0.0.1:${address.port} (pid ${process.pid}`);
+        }).pipe(
+          Effect.scoped,
+          Effect.provideService(HostProcess.Environment, {}),
+          Effect.provide(
+            Layer.mergeAll(
+              ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })),
+              Layer.fresh(TestConsole.layer),
+            ),
+          ),
+        ),
+    );
+
+    it.effect("connect status reports the blocking unmanaged server instead of not_linked", () =>
+      Effect.gen(function* () {
+        const requests: Array<string> = [];
+        const server = yield* Effect.acquireRelease(
+          Effect.callback<NodeHttp.Server>((resume) => {
+            const listening = NodeHttp.createServer((request, response) => {
+              requests.push(`${request.method} ${request.url}`);
+              response.writeHead(200, { "content-type": "application/json" });
+              response.end(
+                JSON.stringify({
+                  status: "unreachable",
+                  checkedAt: "2026-10-19T00:00:00.000Z",
+                  cause: "not_linked",
+                  reason: "The server has not set up a Cove Connect tunnel.",
+                  hint: null,
+                  fix: "Run `cove connect`, then restart Cove Code so it applies the link.",
+                }),
+              );
+            });
+            listening.listen(0, "127.0.0.1", () => resume(Effect.succeed(listening)));
+          }),
+          (listening) => Effect.sync(() => listening.close()),
+        );
+        const address = server.address();
+        if (address === null || typeof address === "string") {
+          return yield* Effect.die(new Error("Expected a TCP address"));
+        }
+
+        const fs = yield* FileSystem.FileSystem;
+        const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-connect-status-blk-" });
+        yield* fs.makeDirectory(`${baseDir}/userdata/secrets`, { recursive: true });
+        yield* fs.writeFileString(
+          `${baseDir}/userdata/secrets/${CLOUD_CLI_DESIRED_LINK_SECRET}.bin`,
+          "managed",
+        );
+        const state = yield* makePersistedServerRuntimeState({
+          config: { host: "127.0.0.1", devUrl: undefined },
+          port: address.port,
+        });
+        yield* persistServerRuntimeState({
+          path: `${baseDir}/userdata/server-runtime.json`,
+          state: { ...state, pid: process.pid },
+        });
+        vi.spyOn(BootService, "layer").mockReturnValue(
+          Layer.succeed(
+            BootService.BootService,
+            BootService.BootService.of({
+              status: Effect.succeed({
+                supported: true,
+                installed: true,
+                current: true,
+                unitPath: "/home/me/.config/systemd/user/cove.service",
+                logPath: "/home/me/.cove/userdata/logs/boot-service.log",
+              }),
+              withStopped: (operation) => operation,
+              restart: Effect.succeed("restarted" as const),
+              install: () => Effect.die("unused"),
+              uninstall: Effect.succeed(false),
+            }),
+          ),
+        );
+
+        yield* Command.runWith(makeCli(), { version: "0.0.0" })([
+          "connect",
+          "status",
+          "--base-dir",
+          baseDir,
+        ]);
+
+        assert.deepEqual(requests, ["POST /api/connect/reachability"]);
+        const printed = (yield* TestConsole.logLines).join("\n");
+        assert.include(printed, "Cove Connect is waiting for another Cove Code server to stop");
+        assert.include(printed, `http://127.0.0.1:${address.port} (pid ${process.pid}`);
+        assert.notInclude(printed, "The server has not set up a Cove Connect tunnel.");
+        assert.notInclude(printed, "Start Cove to provision");
+      }).pipe(
+        Effect.scoped,
+        Effect.provideService(HostProcess.Environment, {}),
+        Effect.provide(
+          Layer.mergeAll(
+            ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })),
+            Layer.fresh(TestConsole.layer),
+          ),
+        ),
+      ),
     );
   },
 );

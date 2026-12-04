@@ -18,6 +18,10 @@ import { afterEach, vi } from "vite-plus/test";
 import packageJson from "../../package.json" with { type: "json" };
 import * as BootService from "../cloud/bootService.ts";
 import { CLOUD_LINKED_USER_ID, RELAY_URL_SECRET } from "../cloud/config.ts";
+import {
+  makePersistedServerRuntimeState,
+  persistServerRuntimeState,
+} from "../serverRuntimeState.ts";
 import { upCommand } from "./up.ts";
 
 const events = vi.hoisted((): Array<string> => []);
@@ -60,7 +64,10 @@ vi.mock("./connect.ts", async (importOriginal) => {
         link.desired = false;
         return { status: "succeeded" } as const;
       }),
-    waitForReachability: () => Effect.void,
+    waitForReachability: () =>
+      Effect.sync(() => {
+        events.push("waitForReachability");
+      }),
   };
 });
 
@@ -485,6 +492,92 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
           expect(restarts).toBe(0);
           expect(yield* fs.readFileString(`${baseDir}/service.env`)).toBe("T3CODE_LAN=false\n");
         }),
+    );
+
+    it.effect.each([
+      { label: "first-run --connect", installed: false },
+      { label: "rerun --connect before tunnel is provisioned", installed: true },
+    ])(
+      "$label reports a blocking unmanaged server and skips waitForReachability",
+      ({ installed }) =>
+        Effect.gen(function* () {
+          yield* Effect.acquireRelease(
+            Effect.sync(() => process.exitCode),
+            (previous) =>
+              Effect.sync(() => {
+                process.exitCode = previous;
+              }),
+          );
+          process.exitCode = undefined;
+
+          link.desired = installed;
+          link.mode = "managed";
+          const fs = yield* FileSystem.FileSystem;
+          const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-up-connect-blocker-" });
+          const state = yield* makePersistedServerRuntimeState({
+            config: { host: "127.0.0.1", devUrl: undefined },
+            port: 3777,
+          });
+          yield* persistServerRuntimeState({
+            path: `${baseDir}/userdata/server-runtime.json`,
+            state: { ...state, pid: process.pid },
+          });
+          let serviceInstalled = installed;
+          vi.spyOn(BootService, "layer").mockReturnValue(
+            Layer.succeed(
+              BootService.BootService,
+              BootService.BootService.of({
+                status: Effect.sync(() => ({
+                  supported: true,
+                  installed: serviceInstalled,
+                  current: serviceInstalled,
+                  unitPath: "/home/me/.config/systemd/user/cove.service",
+                  logPath: "/home/me/.t3/userdata/logs/boot-service.log",
+                })),
+                withStopped: (operation) => operation,
+                restart: Effect.succeed("restarted" as const),
+                install: () =>
+                  Effect.sync(() => {
+                    serviceInstalled = true;
+                    return {
+                      program: ["cove"],
+                      baseDir,
+                      unitPath: "/home/me/.config/systemd/user/cove.service",
+                      logPath: "/home/me/.t3/userdata/logs/boot-service.log",
+                    };
+                  }),
+                uninstall: Effect.succeed(false),
+              }),
+            ),
+          );
+
+          const [errorLines, logLines] = yield* Command.runWith(upCommand, {
+            version: packageJson.version,
+          })([
+            "--base-dir",
+            baseDir,
+            "--connect",
+            "--control-plane",
+            "https://cp.example.test",
+          ]).pipe(
+            Effect.andThen(Effect.all([TestConsole.errorLines, TestConsole.logLines])),
+            Effect.provideService(HostProcess.Environment, {}),
+            Effect.provide(
+              Layer.mergeAll(
+                ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })),
+                Layer.fresh(TestConsole.layer),
+              ),
+            ),
+          );
+
+          expect(events).not.toContain("waitForReachability");
+          expect(process.exitCode).toBe(1);
+          const errors = errorLines.join("\n");
+          const logs = logLines.join("\n");
+          expect(errors).toContain("Cove Connect is waiting for another Cove Code server to stop");
+          expect(errors).toContain(`http://127.0.0.1:3777 (pid ${process.pid}`);
+          expect(logs).toContain(`waiting for pid ${process.pid} to stop`);
+        }).pipe(Effect.scoped),
     );
   },
 );

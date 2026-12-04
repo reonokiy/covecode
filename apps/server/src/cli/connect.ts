@@ -1,3 +1,4 @@
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
   AuthRelayReadScope,
   AuthRelayWriteScope,
@@ -48,10 +49,12 @@ import * as RelayTracing from "../cloud/relayTracing.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ExternalLauncher from "../process/externalLauncher.ts";
+import * as ProcessRunner from "../processRunner.ts";
 import {
   isProcessAlive,
   readLiveServerRuntimeState,
   readPersistedServerRuntimeState,
+  type PersistedServerRuntimeState,
 } from "../serverRuntimeState.ts";
 import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
 import * as RunningServer from "./runningServer.ts";
@@ -274,8 +277,17 @@ interface CloudCliStatus {
 
 function formatCloudStatus(
   status: CloudCliStatus,
-  commands: { readonly link: string; readonly serviceStatus: string },
-  options?: { readonly json?: boolean },
+  commands: {
+    readonly link: string;
+    readonly serviceStatus: string;
+    readonly serviceRestart: string;
+    readonly connectStatus: string;
+  },
+  options?: {
+    readonly json?: boolean;
+    readonly blockingAlert?: string;
+    readonly serviceServesThisHome?: boolean;
+  },
 ): string {
   if (options?.json) {
     return JSON.stringify(status, null, 2);
@@ -289,9 +301,15 @@ function formatCloudStatus(
         ? "pending server startup"
         : "not provisioned";
   const publishOnly = status.desired && status.linkMode === "publish_only";
+  const blockedByForeground =
+    options?.blockingAlert !== undefined &&
+    status.desired &&
+    !publishOnly &&
+    !status.linked &&
+    !status.revoked;
   // An app-made link needs no CLI credential once provisioned.
   const nextStep =
-    status.desired && status.linked && !status.revoked
+    (status.desired && status.linked && !status.revoked) || blockedByForeground
       ? undefined
       : !status.authenticated
         ? `Run \`${commands.link}\` to authorize and enable Cove Connect.`
@@ -301,7 +319,12 @@ function formatCloudStatus(
             ? `Run \`${commands.link}\` to enable Cove Connect.`
             : publishOnly
               ? "Start Cove to provision the environment link."
-              : "Start Cove to provision the environment link and launch its managed tunnel.";
+              : status.reachability?.status === "unreachable" &&
+                  status.reachability.cause === "not_linked"
+                ? options?.serviceServesThisHome
+                  ? `If Cove Code just started, wait a few seconds and run \`${commands.connectStatus}\`. Otherwise restart it with \`${commands.serviceRestart}\` to apply the link.`
+                  : `If Cove Code just started, wait a few seconds and run \`${commands.connectStatus}\`. Otherwise stop and start the server again to apply the link.`
+                : "Start Cove to provision the environment link and launch its managed tunnel.";
 
   return [
     "Cove Connect",
@@ -317,17 +340,19 @@ function formatCloudStatus(
             "",
             "This link only publishes agent activity. Remote access through Cove Connect is off, so other devices need their own route to this machine, such as LAN or Tailscale.",
           ]
-        : status.reachability === null
-          ? [
-              "",
-              `No running server answered, so reachability was not checked. Check the background service with \`${commands.serviceStatus}\`.`,
-            ]
-          : status.reachability.status === "reachable"
+        : blockedByForeground
+          ? ["", options.blockingAlert]
+          : status.reachability === null
             ? [
                 "",
-                `✓ Other devices can reach this machine · ${formatConnectReachable(status.reachability)}`,
+                `No running server answered, so reachability was not checked. Check the background service with \`${commands.serviceStatus}\`.`,
               ]
-            : ["", formatReachabilityFailure(status.reachability)]),
+            : status.reachability.status === "reachable"
+              ? [
+                  "",
+                  `✓ Other devices can reach this machine · ${formatConnectReachable(status.reachability)}`,
+                ]
+              : ["", formatReachabilityFailure(status.reachability)]),
     ...(nextStep ? ["", `Next: ${nextStep}`] : []),
   ].join("\n");
 }
@@ -395,35 +420,87 @@ function formatAlertBox(text: string): string {
     .join("\n");
 }
 
-/**
- * Waits for the server that `cove connect` just started to prove other devices
- * can reach it, so a broken tunnel fails setup instead of looking green.
- */
-export const waitForReachability = Effect.fn("cloud.cli.wait_for_reachability")(function* () {
-  yield* Console.log("Checking Cove Connect...");
-  const deadline =
-    (yield* Clock.currentTimeMillis) + Duration.toMillis(CLOUD_CLI_REACHABILITY_WAIT);
-  let last: EnvironmentConnectReachability | null = null;
-  while (true) {
-    last = (yield* checkLiveReachability()) ?? last;
-    if (last?.status === "reachable") {
-      yield* Console.log("✓ Cove Connect is reachable.");
-      return;
-    }
-    if ((yield* Clock.currentTimeMillis) >= deadline) break;
-    yield* Effect.sleep(CLOUD_CLI_REACHABILITY_RETRY);
-  }
-  yield* Console.error(
-    formatAlertBox(
-      last === null
-        ? "✕ Could not check Cove Connect\n  The Cove server on this machine did not answer.\n  Fix: run `cove service status`, then `cove connect status`."
-        : formatReachabilityFailure(last),
-    ),
-  );
+const formatBlockingForegroundServerAlert = Effect.fn(
+  "cloud.cli.format_blocking_foreground_server_alert",
+)(function* (server: PersistedServerRuntimeState, baseDir: Option.Option<string>) {
+  const platform = yield* HostProcess.Platform;
+  const [restartCommand, statusCommand] = yield* Effect.all([
+    resolveHostCliHint("service restart", baseDir),
+    resolveHostCliHint("connect status", baseDir),
+  ]);
+  const stopHint = CliService.formatStopForegroundServerHint(server.pid, platform);
+  return [
+    "✕ Cove Connect is waiting for another Cove Code server to stop",
+    `  Another server started outside the background service owns this Cove home: ${CliService.formatForegroundServer(server)}.`,
+    "  The background service stays idle until that server stops, so it has not set up Cove Connect yet.",
+    `  Fix: ${stopHint}, then run \`${restartCommand}\` and \`${statusCommand}\`.`,
+  ].join("\n");
+});
+
+export const reportBlockingForegroundServer = Effect.fn(
+  "cloud.cli.report_blocking_foreground_server",
+)(function* (server: PersistedServerRuntimeState, baseDir: Option.Option<string>) {
+  const alert = yield* formatBlockingForegroundServerAlert(server, baseDir);
+  yield* Console.error(formatAlertBox(alert));
   yield* Effect.sync(() => {
     process.exitCode = 1;
   });
 });
+
+/**
+ * Waits for the server that `cove connect` just started to prove other devices
+ * can reach it, so a broken tunnel fails setup instead of looking green.
+ */
+export const waitForReachability = Effect.fn("cloud.cli.wait_for_reachability")(
+  function* (options?: {
+    readonly baseDir?: Option.Option<string>;
+    readonly serviceInstalled?: boolean;
+  }) {
+    const baseDir = options?.baseDir ?? Option.none<string>();
+    const serviceInstalled = options?.serviceInstalled === true;
+    const config = yield* ServerConfig.ServerConfig;
+    const readBlocker = () =>
+      serviceInstalled
+        ? CliService.findForegroundServer({
+            serverRuntimeStatePath: config.serverRuntimeStatePath,
+            serviceInstalled: true,
+          })
+        : Effect.undefined;
+    const initialBlocker = yield* readBlocker();
+    if (initialBlocker !== undefined) {
+      yield* reportBlockingForegroundServer(initialBlocker, baseDir);
+      return;
+    }
+    yield* Console.log("Checking Cove Connect...");
+    const deadline =
+      (yield* Clock.currentTimeMillis) + Duration.toMillis(CLOUD_CLI_REACHABILITY_WAIT);
+    let last: EnvironmentConnectReachability | null = null;
+    while (true) {
+      const blocker = yield* readBlocker();
+      if (blocker !== undefined) {
+        yield* reportBlockingForegroundServer(blocker, baseDir);
+        return;
+      }
+      last = (yield* checkLiveReachability()) ?? last;
+      if (last?.status === "reachable") {
+        yield* Console.log("✓ Cove Connect is reachable.");
+        return;
+      }
+      if ((yield* Clock.currentTimeMillis) >= deadline) break;
+      yield* Effect.sleep(CLOUD_CLI_REACHABILITY_RETRY);
+    }
+    yield* Console.error(
+      formatAlertBox(
+        last === null
+          ? "✕ Could not check Cove Connect\n  The Cove server on this machine did not answer.\n  Fix: run `cove service status`, then `cove connect status`."
+          : formatReachabilityFailure(last),
+      ),
+    );
+    yield* Effect.sync(() => {
+      process.exitCode = 1;
+    });
+  },
+);
 
 type RelayUnlinkResult =
   | { readonly status: "not-authenticated" }
@@ -570,6 +647,7 @@ export const runCloudCommand = Effect.fn("cloud.cli.run_cloud_command")(function
     | ServerConfig.ServerConfig
     | ServerEnvironment.ServerEnvironmentIdentity
     | ManagedPolicy.ManagedPolicy
+    | ProcessRunner.ProcessRunner
   >,
   options?: {
     readonly quietLogs?: boolean;
@@ -586,6 +664,7 @@ export const runCloudCommand = Effect.fn("cloud.cli.run_cloud_command")(function
     ),
     EnvironmentAuth.layerRuntime,
     CliService.layer(config),
+    ProcessRunner.layer,
     RelayTracing.layerHeadlessRelayClient.pipe(Layer.provide(ManagedPolicy.layer)),
   ).pipe(
     Layer.provideMerge(FetchHttpClient.layer),
@@ -718,6 +797,8 @@ const connectStatusCommand = Command.make("status", {
       Effect.gen(function* () {
         const secrets = yield* ServerSecretStore.ServerSecretStore;
         const tokens = yield* CliTokenManager.CloudCliTokenManager;
+        const config = yield* ServerConfig.ServerConfig;
+        const bootService = yield* BootService.BootService;
         const [
           cliDesired,
           managedTunnel,
@@ -729,6 +810,7 @@ const connectStatusCommand = Command.make("status", {
           publishAgentActivity,
           revoked,
           linkMode,
+          serviceStatus,
         ] = yield* Effect.all(
           [
             CliState.readCliDesiredCloudLink,
@@ -741,6 +823,7 @@ const connectStatusCommand = Command.make("status", {
             secrets.get(PUBLISH_AGENT_ACTIVITY_SECRET),
             secrets.get(CLOUD_LINK_REVOKED),
             CliState.readCliDesiredLinkMode,
+            bootService.status.pipe(Effect.orElseSucceed(() => undefined)),
           ],
           { concurrency: "unbounded" },
         );
@@ -749,6 +832,14 @@ const connectStatusCommand = Command.make("status", {
         // Such a link authorizes the environment with its relay credential, not a CLI sign-in.
         const authenticated = cliAuthenticated || Option.isSome(relayCredential);
         // A publish-only link has no tunnel for other devices to reach.
+        const serviceServesThisHome =
+          serviceStatus?.installed === true && serviceStatus.otherBaseDir === undefined;
+        const foregroundServer = serviceServesThisHome
+          ? yield* CliService.findForegroundServer({
+              serverRuntimeStatePath: config.serverRuntimeStatePath,
+              serviceInstalled: true,
+            })
+          : undefined;
         const reachability =
           desired && linkMode === "managed" ? yield* checkLiveReachability() : null;
         const status: CloudCliStatus = {
@@ -766,11 +857,28 @@ const connectStatusCommand = Command.make("status", {
           linkMode,
           reachability,
         };
+        const blockingAlert =
+          !flags.json &&
+          foregroundServer !== undefined &&
+          status.desired &&
+          status.linkMode !== "publish_only" &&
+          !status.linked &&
+          !status.revoked
+            ? yield* formatBlockingForegroundServerAlert(foregroundServer, flags.baseDir)
+            : undefined;
         const commands = {
           link: yield* resolveHostCliHint("connect link", flags.baseDir),
           serviceStatus: yield* resolveHostCliHint("service status", flags.baseDir),
+          serviceRestart: yield* resolveHostCliHint("service restart", flags.baseDir),
+          connectStatus: yield* resolveHostCliHint("connect status", flags.baseDir),
         };
-        yield* Console.log(formatCloudStatus(status, commands, { json: flags.json }));
+        yield* Console.log(
+          formatCloudStatus(status, commands, {
+            json: flags.json,
+            ...(blockingAlert === undefined ? {} : { blockingAlert }),
+            serviceServesThisHome,
+          }),
+        );
       }),
       {
         quietLogs: flags.json,
