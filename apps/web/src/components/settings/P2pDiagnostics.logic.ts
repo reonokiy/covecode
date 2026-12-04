@@ -11,6 +11,40 @@ import * as Option from "effect/Option";
 import type { BrowserTunnelRuntimeInfo } from "../../cloud/browserTunnel";
 import type { VerifiedPeerPin } from "../../cloud/environmentTunnel";
 
+export type MultiaddrProtocolTag = "RELAY" | "WS" | "QUIC" | "TCP" | "ADDR";
+
+export interface HostMultiaddrEntry {
+  readonly address: string;
+  readonly protocol: MultiaddrProtocolTag;
+  readonly source: "circuit" | "direct" | "lan";
+}
+
+export interface UnifiedP2pPeerRow {
+  readonly key: string;
+  readonly source: "route" | "tunnel-only";
+  readonly environmentId: string | null;
+  readonly label: string;
+  readonly routeKind: "managed" | "lan" | "both";
+  readonly enabled: boolean;
+  readonly connectionPhase: string;
+  readonly discoveryAvailability: Discovery.RelayEnvironmentAvailability | null;
+  readonly discoveryOfflineReason: string | null;
+  readonly discoveryEndpointFailure: string | null;
+  readonly discoveryError: string | null;
+  readonly peerId: string | null;
+  readonly pinnedPeerId: string | null;
+  readonly pinMatches: boolean | null;
+  readonly transportMode: "p2p" | "relay" | "lan" | null;
+  readonly directMultiaddrs: readonly string[];
+  readonly relayMultiaddrs: readonly string[];
+  readonly discoveredMultiaddrs: readonly string[];
+  readonly discoveryBaseUrl: string | null;
+  readonly primaryTunnel: ClientTunnelRecord | null;
+  readonly tunnels: readonly ClientTunnelRecord[];
+  readonly openConnectionCount: number;
+  readonly lastError: string | null;
+}
+
 export interface ClientTunnelSummary {
   readonly total: number;
   readonly active: number;
@@ -272,4 +306,271 @@ export function buildSanitizedP2pDiagnosticsReport(input: {
   };
 
   return JSON.stringify(report, null, 2);
+}
+
+/** Classifies a multiaddr into a short protocol badge tag. */
+export function detectMultiaddrProtocol(addr: string): MultiaddrProtocolTag {
+  if (addr.includes("/p2p-circuit")) return "RELAY";
+  if (addr.includes("/wss") || addr.includes("/ws")) return "WS";
+  if (addr.includes("/quic")) return "QUIC";
+  if (addr.includes("/tcp")) return "TCP";
+  return "ADDR";
+}
+
+/** Extracts an actionable CLI command from a reachability fix string when present. */
+export function extractReachabilityCommand(fix: string): string | null {
+  const backtickMatch = /`([^`]+)`/.exec(fix);
+  if (backtickMatch?.[1]) {
+    const trimmed = backtickMatch[1].trim();
+    if (trimmed.length > 0) return trimmed;
+  }
+  const trimmedFix = fix.trim();
+  if (trimmedFix.startsWith("tailscale ")) {
+    const beforeParen = trimmedFix.split("(")[0]?.trim() ?? "";
+    return beforeParen.length > 0 ? beforeParen : null;
+  }
+  return null;
+}
+
+/** Returns "HTTPS" or "HTTP" for valid HTTP(S) URLs, otherwise null. */
+export function formatUrlProtocolBadge(url: string | null): "HTTPS" | "HTTP" | null {
+  if (!url) return null;
+  try {
+    const protocol = new URL(url).protocol;
+    if (protocol === "https:") return "HTTPS";
+    if (protocol === "http:") return "HTTP";
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/** Collects deduplicated host multiaddrs tagged with protocol and origin source. */
+export function buildHostMultiaddrEntries(
+  hostData: ServerP2pDiagnosticsResult,
+): ReadonlyArray<HostMultiaddrEntry> {
+  const seen = new Set<string>();
+  const entries: HostMultiaddrEntry[] = [];
+  const groups: ReadonlyArray<readonly [HostMultiaddrEntry["source"], readonly string[]]> = [
+    ["circuit", hostData.managedTunnel.circuitMultiaddrs],
+    ["direct", hostData.managedTunnel.directMultiaddrs],
+    ["lan", hostData.lanHost.directMultiaddrs],
+  ];
+
+  for (const [source, addresses] of groups) {
+    for (const address of addresses) {
+      if (address.length === 0 || seen.has(address)) continue;
+      seen.add(address);
+      entries.push({
+        address,
+        protocol: detectMultiaddrProtocol(address),
+        source,
+      });
+    }
+  }
+
+  return entries;
+}
+
+function tunnelPriorityRank(tunnel: ClientTunnelRecord): number {
+  switch (tunnel.state) {
+    case "connected":
+      if (tunnel.live?.transport === "direct") return 0;
+      if (tunnel.live?.transport === "relay") return 1;
+      return 2;
+    case "connecting":
+      return 3;
+    case "failed":
+      return 4;
+    case "closed":
+      return 5;
+  }
+}
+
+function compareTunnelsByPriority(left: ClientTunnelRecord, right: ClientTunnelRecord): number {
+  const rankDiff = tunnelPriorityRank(left) - tunnelPriorityRank(right);
+  if (rankDiff !== 0) return rankDiff;
+  return right.updatedAt.localeCompare(left.updatedAt);
+}
+
+function countOpenConnections(tunnels: readonly ClientTunnelRecord[]): number {
+  let total = 0;
+  for (const tunnel of tunnels) {
+    if (!tunnel.live) continue;
+    for (const connection of tunnel.live.connections) {
+      if (connection.status === "open") total += 1;
+    }
+  }
+  return total;
+}
+
+function unifiedPeerSortRank(row: UnifiedP2pPeerRow): number {
+  if (row.primaryTunnel?.state === "connected") {
+    return row.primaryTunnel.live?.transport === "direct" ? 0 : 1;
+  }
+  if (
+    row.primaryTunnel?.state === "connecting" ||
+    row.connectionPhase === "connecting" ||
+    row.connectionPhase === "reconnecting"
+  ) {
+    return 2;
+  }
+  if (
+    row.primaryTunnel?.state === "failed" ||
+    row.connectionPhase === "error" ||
+    row.pinMatches === false ||
+    (row.enabled && row.discoveryAvailability === "error")
+  ) {
+    return 3;
+  }
+  if (
+    row.source === "route" &&
+    row.enabled &&
+    row.connectionPhase !== "unadded" &&
+    row.primaryTunnel?.state !== "closed"
+  ) {
+    return 4;
+  }
+  return 5;
+}
+
+/** Merges configured P2P routes with live/recent client tunnels into one deduplicated peer list. */
+export function buildUnifiedP2pPeers(
+  routes: readonly ConfiguredP2pRouteRow[],
+  tunnels: readonly ClientTunnelRecord[],
+  environmentLabelById: ReadonlyMap<string, string>,
+): ReadonlyArray<UnifiedP2pPeerRow> {
+  const tunnelsByEnvironment = new Map<string, ClientTunnelRecord[]>();
+  const orphanTunnels: ClientTunnelRecord[] = [];
+
+  for (const tunnel of tunnels) {
+    if (tunnel.environmentId !== null) {
+      const list = tunnelsByEnvironment.get(tunnel.environmentId);
+      if (list) list.push(tunnel);
+      else tunnelsByEnvironment.set(tunnel.environmentId, [tunnel]);
+    } else {
+      orphanTunnels.push(tunnel);
+    }
+  }
+
+  const matchedEnvironmentIds = new Set<string>();
+  const rows: UnifiedP2pPeerRow[] = [];
+
+  for (const route of routes) {
+    matchedEnvironmentIds.add(route.environmentId);
+    const matchedTunnels = (tunnelsByEnvironment.get(route.environmentId) ?? []).toSorted(
+      compareTunnelsByPriority,
+    );
+    const primaryTunnel = matchedTunnels[0] ?? null;
+    const directMultiaddrs = uniqueStrings([
+      route.directMultiaddrs,
+      ...matchedTunnels.flatMap((tunnel) => [
+        tunnel.live?.directMultiaddrs,
+        tunnel.directMultiaddrs,
+      ]),
+    ]);
+    const relayMultiaddrs = uniqueStrings([
+      route.relayMultiaddrs,
+      ...matchedTunnels.flatMap((tunnel) => [tunnel.live?.relayMultiaddrs, tunnel.relayMultiaddrs]),
+    ]);
+    const discoveredMultiaddrs = uniqueStrings(
+      matchedTunnels.map((tunnel) => tunnel.live?.discoveredMultiaddrs),
+    );
+    const lastError =
+      primaryTunnel?.lastError ?? primaryTunnel?.live?.lastError ?? route.discoveryError;
+
+    rows.push({
+      key: `route:${route.environmentId}`,
+      source: "route",
+      environmentId: route.environmentId,
+      label: route.label,
+      routeKind: route.routeKind,
+      enabled: route.enabled,
+      connectionPhase: route.connectionPhase,
+      discoveryAvailability: route.discoveryAvailability,
+      discoveryOfflineReason: route.discoveryOfflineReason,
+      discoveryEndpointFailure: route.discoveryEndpointFailure,
+      discoveryError: route.discoveryError,
+      peerId: route.peerId ?? primaryTunnel?.peerId ?? null,
+      pinnedPeerId: route.pinnedPeerId,
+      pinMatches: route.pinMatches,
+      transportMode: primaryTunnel?.live?.mode ?? route.transportMode,
+      directMultiaddrs,
+      relayMultiaddrs,
+      discoveredMultiaddrs,
+      discoveryBaseUrl:
+        route.discoveryBaseUrl ?? sanitizeOriginUrl(primaryTunnel?.discoveryBaseUrl),
+      primaryTunnel,
+      tunnels: matchedTunnels,
+      openConnectionCount: countOpenConnections(matchedTunnels),
+      lastError,
+    });
+  }
+
+  const tunnelOnlyGroups: Array<{ key: string; tunnels: ClientTunnelRecord[] }> = [];
+  for (const [envId, group] of tunnelsByEnvironment.entries()) {
+    if (matchedEnvironmentIds.has(envId)) continue;
+    tunnelOnlyGroups.push({
+      key: `tunnel-env:${envId}`,
+      tunnels: group.toSorted(compareTunnelsByPriority),
+    });
+  }
+  for (const tunnel of orphanTunnels) {
+    tunnelOnlyGroups.push({
+      key: `tunnel:${tunnel.key}`,
+      tunnels: [tunnel],
+    });
+  }
+
+  for (const group of tunnelOnlyGroups) {
+    const primaryTunnel = group.tunnels[0]!;
+    const label =
+      primaryTunnel.environmentId !== null
+        ? (environmentLabelById.get(primaryTunnel.environmentId) ?? primaryTunnel.environmentId)
+        : shortenPeerId(primaryTunnel.peerId);
+    const hasManaged = group.tunnels.some((tunnel) => tunnel.kind === "managed");
+    const hasLan = group.tunnels.some((tunnel) => tunnel.kind === "lan");
+    const routeKind: UnifiedP2pPeerRow["routeKind"] =
+      hasManaged && hasLan ? "both" : hasManaged ? "managed" : "lan";
+
+    rows.push({
+      key: group.key,
+      source: "tunnel-only",
+      environmentId: primaryTunnel.environmentId,
+      label,
+      routeKind,
+      enabled: primaryTunnel.state === "connected" || primaryTunnel.state === "connecting",
+      connectionPhase: primaryTunnel.state,
+      discoveryAvailability: null,
+      discoveryOfflineReason: null,
+      discoveryEndpointFailure: null,
+      discoveryError: null,
+      peerId: primaryTunnel.peerId,
+      pinnedPeerId: null,
+      pinMatches: null,
+      transportMode: primaryTunnel.live?.mode ?? (primaryTunnel.kind === "lan" ? "lan" : "p2p"),
+      directMultiaddrs: uniqueStrings(
+        group.tunnels.flatMap((tunnel) => [tunnel.live?.directMultiaddrs, tunnel.directMultiaddrs]),
+      ),
+      relayMultiaddrs: uniqueStrings(
+        group.tunnels.flatMap((tunnel) => [tunnel.live?.relayMultiaddrs, tunnel.relayMultiaddrs]),
+      ),
+      discoveredMultiaddrs: uniqueStrings(
+        group.tunnels.map((tunnel) => tunnel.live?.discoveredMultiaddrs),
+      ),
+      discoveryBaseUrl: sanitizeOriginUrl(primaryTunnel.discoveryBaseUrl),
+      primaryTunnel,
+      tunnels: group.tunnels,
+      openConnectionCount: countOpenConnections(group.tunnels),
+      lastError: primaryTunnel.lastError ?? primaryTunnel.live?.lastError ?? null,
+    });
+  }
+
+  return rows.toSorted((left, right) => {
+    const rankDiff = unifiedPeerSortRank(left) - unifiedPeerSortRank(right);
+    if (rankDiff !== 0) return rankDiff;
+    const labelDiff = left.label.localeCompare(right.label);
+    if (labelDiff !== 0) return labelDiff;
+    return left.key.localeCompare(right.key);
+  });
 }
