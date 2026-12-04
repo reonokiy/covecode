@@ -110,6 +110,8 @@ function headline(
       return resolve(msg("This device is still loading its Cove Connect sign-in"));
     case "approval_pending":
       return resolve(msg("{host} is waiting for someone to approve this device", { host }));
+    case "peer_unverified":
+      return resolve(msg("{host}'s peer ID was not verified", { host }));
     case "outdated":
       return resolve(msg("{host} runs an older Cove Code", { host }));
     case "clock_skew":
@@ -206,6 +208,15 @@ function steps(
         ),
       ];
     }
+    case "peer_unverified":
+      return [
+        resolve(
+          msg(
+            "On {host}, run `cove connect peer-id` to check its peer ID, then reconnect and confirm it.",
+            { host },
+          ),
+        ),
+      ];
     case "outdated":
       return [resolve(msg("Update Cove Code on {host}.", { host }))];
     case "clock_skew":
@@ -317,6 +328,7 @@ function helpSection(
       return "the-clock-is-off";
     case "session_pending":
     case "approval_pending":
+    case "peer_unverified":
     case "not_linked":
     case "tunnel_not_enabled":
       return "sign-in-account-or-link-problems";

@@ -1,8 +1,10 @@
 import { requireNativeModule } from "expo";
 import * as SecureStore from "expo-secure-store";
-import { msg } from "gt-react-native";
-import { createEnvironmentTunnels } from "@t3tools/client-runtime/relay";
-import { m } from "../../i18n/messages";
+import {
+  createEnvironmentTunnels,
+  peerIdentityNotVerifiedError,
+} from "@t3tools/client-runtime/relay";
+import { requestPeerVerification } from "./peerVerification";
 
 interface NativeTunnel {
   open(endpoint: string): Promise<string>;
@@ -37,27 +39,20 @@ export async function clearVerifiedPeer(environmentId: string): Promise<void> {
 }
 
 export const environmentTunnels = createEnvironmentTunnels({
-  async verifyPeer(environmentId, peerId) {
+  async verifyPeer(environmentId, peerId, context) {
     const key = peerPinKey(environmentId);
     const saved = await SecureStore.getItemAsync(key);
     if (saved === peerId) return;
-    const { Alert } = await import("react-native");
-    const confirmed = await new Promise<boolean>((resolve) =>
-      Alert.alert(
-        m(msg("Verify environment identity")),
-        m(
-          msg("Run cove connect peer-id on your computer. Confirm only if it shows {peerId}.", {
-            peerId,
-          }),
-        ),
-        [
-          { text: m(msg("Cancel")), style: "cancel", onPress: () => resolve(false) },
-          { text: m(msg("Confirm")), onPress: () => resolve(true) },
-        ],
-        { cancelable: true, onDismiss: () => resolve(false) },
-      ),
-    );
-    if (!confirmed) throw new Error("Environment identity was not verified");
+    const confirmed = await requestPeerVerification({
+      environmentId,
+      peerId,
+      previousPeerId: saved,
+      environmentLabel: context?.environmentLabel,
+      signal: context?.signal,
+    });
+    if (!confirmed || context?.signal?.aborted) {
+      throw peerIdentityNotVerifiedError();
+    }
     await SecureStore.setItemAsync(key, peerId);
   },
   async open(input) {

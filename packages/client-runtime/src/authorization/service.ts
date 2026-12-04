@@ -371,7 +371,7 @@ export const make = Effect.gen(function* () {
   const prepareEndpoint = Effect.fn("environment.tunnel.prepare")(function* (
     id: EnvironmentId,
     endpoint: RelayManagedEndpoint,
-    cached = false,
+    options?: { readonly cached?: boolean; readonly environmentLabel?: string },
   ) {
     const tunnels = relay.tunnels;
     if (!tunnels || endpoint.providerKind !== "libp2p_tunnel")
@@ -389,7 +389,11 @@ export const make = Effect.gen(function* () {
         failureCause: "tunnel_down",
       });
     const route = yield* Effect.tryPromise({
-      try: () => tunnels.prepare(id, endpoint, { cached }),
+      try: () =>
+        tunnels.prepare(id, endpoint, {
+          cached: options?.cached ?? false,
+          ...(options?.environmentLabel ? { environmentLabel: options.environmentLabel } : {}),
+        }),
       catch: (cause) =>
         isConnectionBlockedError(cause)
           ? cause
@@ -590,7 +594,10 @@ export const make = Effect.gen(function* () {
   ) {
     let issued = yield* readDpopToken(input);
     const prepare = () =>
-      prepareEndpoint(input.expectedEnvironmentId, issued.token.endpoint, issued.fromCache);
+      prepareEndpoint(input.expectedEnvironmentId, issued.token.endpoint, {
+        cached: issued.fromCache,
+        environmentLabel: issued.token.label,
+      });
     let route = yield* prepare().pipe(Effect.result);
     if (
       Result.isFailure(route) &&

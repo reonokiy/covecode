@@ -1,4 +1,5 @@
 import { ControlPlaneDialog } from "./cloud/ControlPlaneDialog";
+import { PeerVerificationDialog } from "./cloud/PeerVerificationDialog";
 import { RouterProvider } from "@tanstack/react-router";
 
 import { ElectronBrowserHost } from "./browser/ElectronBrowserHost";
@@ -16,6 +17,7 @@ export function AppRoot({ router }: { readonly router: AppRouter }) {
         <ElectronBrowserHost />
         <QuitHoldOverlay />
         <ControlPlaneDialog />
+        <PeerVerificationDialog />
       </AppAtomRegistryProvider>
     </I18nProvider>
   );
