@@ -19,6 +19,8 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       channel: ${{ steps.version.outputs.channel }}
+      npm_dist_tag: ${{ steps.version.outputs.npm_dist_tag }}
+      npm_launcher_artifact_id: ${{ steps.npm_launcher.outputs.artifact-id }}
       dependency_verification_uploaded: ${{ steps.dependency_verification.outputs.artifact-id != '' }}
     steps:
       # The vendored gitlinks have no .gitmodules entries for checkout's auth cleanup.
@@ -36,8 +38,10 @@ jobs:
           version="v${number}[.]${number}[.]${number}"
           if [[ "$GITHUB_REF_NAME" =~ ^${version}$ ]]; then
             channel=stable
+            npm_dist_tag=latest
           elif [[ "$GITHUB_REF_NAME" =~ ^${version}-nightly[.][0-9]{8}[.]${number}$ ]]; then
             channel=nightly
+            npm_dist_tag=nightly
           else
             echo "::error::Expected vX.Y.Z or vX.Y.Z-nightly.YYYYMMDD.N"
             exit 1
@@ -45,6 +49,7 @@ jobs:
           git merge-base --is-ancestor HEAD origin/main
           echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
           echo "channel=$channel" >> "$GITHUB_OUTPUT"
+          echo "npm_dist_tag=$npm_dist_tag" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/setup-ci-deps
       - name: Upload dependency verification
         id: dependency_verification
@@ -73,6 +78,16 @@ jobs:
             apps/desktop/dist-electron
           if-no-files-found: error
           retention-days: 1
+      - name: Build the npm launcher
+        run: node scripts/build-npm-launcher.ts --version "${{ steps.version.outputs.version }}" --output-dir npm-packages
+      - name: Upload the npm launcher
+        id: npm_launcher
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: npm-launcher
+          path: npm-packages/covecode.tgz
+          if-no-files-found: error
+          retention-days: 30
 
   desktop:
     needs: bundle
@@ -251,3 +266,71 @@ jobs:
           [[ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" == true ]]
           gh release upload "$GITHUB_REF_NAME" release-assets/* --clobber
           gh release edit "$GITHUB_REF_NAME" --draft=false "${flags[@]}"
+
+  # `covecode` downloads this version's CLI archive from the GitHub Release, so
+  # it publishes only after `publish` flips the release public.
+  publish_cli:
+    name: Publish CLI to npm
+    needs: [bundle, publish]
+    if: github.repository == 'reonokiy/covecode' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout
+        run: |
+          git init .
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags --depth=1 --filter=blob:none origin "$GITHUB_SHA"
+          git sparse-checkout set --no-cone '/.github/actions/setup-ci-deps/' '/package.json' '/pnpm-workspace.yaml'
+          git checkout --detach FETCH_HEAD
+      - name: Setup Node.js
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install: "false"
+      - name: Check the npm launcher artifact ID
+        env:
+          ARTIFACT_ID: ${{ needs.bundle.outputs.npm_launcher_artifact_id }}
+        run: |
+          if [[ ! "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::bundle gave no valid npm-launcher artifact ID: '$ARTIFACT_ID'." >&2
+            exit 1
+          fi
+      - name: Download the npm launcher
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.bundle.outputs.npm_launcher_artifact_id }}
+          path: npm-packages
+          digest-mismatch: error
+      - name: Check the npm launcher manifest
+        env:
+          RELEASE_VERSION: ${{ needs.bundle.outputs.version }}
+          DIST_TAG: ${{ needs.bundle.outputs.npm_dist_tag }}
+        run: |
+          manifest="$(tar -xzOf npm-packages/covecode.tgz package/package.json)"
+          built_name="$(jq -r .name <<<"$manifest")"
+          built_version="$(jq -r .version <<<"$manifest")"
+          built_migration="$(jq -r '.t3code.databaseMigration // empty' <<<"$manifest")"
+          if [[ "$built_name" != "covecode" || "$built_version" != "$RELEASE_VERSION" ]]; then
+            echo "::error::npm-launcher holds ${built_name}@${built_version}, expected covecode@${RELEASE_VERSION}." >&2
+            exit 1
+          fi
+          if [[ ! "$built_migration" =~ ^[0-9]+$ ]]; then
+            echo "::error::npm-launcher is missing numeric t3code.databaseMigration." >&2
+            exit 1
+          fi
+          if [[ "$DIST_TAG" != "latest" && "$DIST_TAG" != "nightly" ]]; then
+            echo "::error::Unexpected npm dist-tag '$DIST_TAG'." >&2
+            exit 1
+          fi
+      - name: Publish the npm launcher
+        env:
+          DIST_TAG: ${{ needs.bundle.outputs.npm_dist_tag }}
+        run: |
+          # The ./ keeps npm from reading the path as a GitHub owner/repo spec.
+          if ! npm publish --access public --tag "$DIST_TAG" --provenance ./npm-packages/covecode.tgz; then
+            echo "::error::npm publish failed. Make sure package covecode has a trusted publisher registered for .github/workflows/cove-release.yml (see docs/operations/03_release.md)." >&2
+            exit 1
+          fi

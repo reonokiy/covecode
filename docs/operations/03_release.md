@@ -4,14 +4,15 @@ Unified release workflow: `.github/workflows/cove-release.yml`. Beta is a produc
 
 ## Channels and triggers
 
-- **Stable (`vX.Y.Z` tag):** Builds that exact commit, signs and launch-checks every desktop target, publishes the `latest` updater manifests, and publishes the `control-panel` and `web` container images for that version.
-- **Nightly (`vX.Y.Z-nightly.YYYYMMDD.N` tag):** The same jobs on the `nightly` updater channel, published as a GitHub prerelease that is never marked latest.
-- The workflow rejects any other tag, and any commit that is not an ancestor of `covecode`. There is no dispatch input and no preview channel: validate a branch with normal CI, and release only by tagging. Do not push a tag to test the workflow.
+- **Stable (`vX.Y.Z` tag):** Builds that exact commit, signs and launch-checks every desktop target, publishes the `latest` updater manifests, publishes the `control-panel` and `web` container images for that version, and publishes `covecode` to npm under `latest`.
+- **Nightly (`vX.Y.Z-nightly.YYYYMMDD.N` tag):** The same jobs on the `nightly` updater channel, published as a GitHub prerelease that is never marked latest, and published to npm as `covecode` under `nightly`.
+- The workflow rejects any other tag, and any commit that is not an ancestor of `main`. There is no dispatch input and no preview channel: validate a branch with normal CI, and release only by tagging. Do not push a tag to test the workflow.
 - **PR macOS previews:** Applying the `preview:mac` label builds the PR's JS bundle with no secrets, then packages and signs it from `main` and publishes to the rolling `desktop-preview` prerelease. One-shot per commit; the label is removed automatically.
 
 ## Critical release invariants
 
 - **Self-update ordering:** Connected servers and the desktop updater download the GitHub Release CLI archive (`cove-<version>-<platform>-<arch>.tar.gz`, `.zip` on Windows) for the exact client version. The publish job uploads every asset to a draft and flips it public only after `SHA256SUMS`, the installers, and the merged update manifests are attached; never publish the draft by hand in between.
+- **npm launcher ordering:** `publish_cli` publishes `covecode` to npm only after `publish` flips the GitHub Release public, so `npx covecode` finds the release's `SHA256SUMS` and CLI archives immediately, and in-app track switching can read `t3code.databaseMigration` from the published manifest.
 - **Standalone CLI archives and Node pin:** `engines.node` in root `package.json` must stay exact (Node SEA builds reject mismatches). There is no macOS x64 CLI archive: SEA is unsupported there, and the x64 desktop app is Electron.
 - **Smoke fixture:** `scripts/fixtures/desktop-launch` is intentionally an old SQLite snapshot to verify forward migrations on packaged builds—never regenerate it on schema changes.
 - **macOS signing is optional.** With the Developer ID secrets present the packager signs and notarizes; with none configured it writes an ad hoc signature instead. Every native macOS target installs the packaged app against the seeded database and opens a thread before the release publishes.
@@ -53,9 +54,19 @@ Windows packages the bundled server and its unpacked native modules in `resource
 
 Set secrets `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TRUSTED_SIGNING_ENDPOINT`, `AZURE_TRUSTED_SIGNING_ACCOUNT_NAME`, `AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE_NAME`, and `AZURE_TRUSTED_SIGNING_PUBLISHER_NAME` with an Entra service principal granted Trusted Signing permissions.
 
+### npm Trusted Publisher (`covecode`)
+
+npm requires the package to exist on the registry before Trusted Publishing can be configured, so bootstrap `covecode` once with a manual `npm publish --access public --tag latest <tarball>`. Afterward, configure **Package Settings → Trusted Publisher → GitHub Actions** on npmjs.com with:
+
+- **Organization or user:** `reonokiy`
+- **Repository:** `covecode`
+- **Workflow filename:** `cove-release.yml`
+- **Environment name:** leave blank
+- **Allowed actions:** check **Allow npm publish** (leave **Allow npm dist-tag** unchecked)
+
 ## Ongoing stable release checklist
 
 1. Verify the latest nightly: install it, launch every desktop target, and check the nightly updater channel for regressions.
 2. Push the `vX.Y.Z` tag for the commit you verified.
-3. Confirm the run reports `stable` and that `bundle` → `desktop` → `control_panel`/`web` → `publish` all succeed.
+3. Confirm the run reports `stable` and that `bundle` → `desktop` → `control_panel`/`web` → `publish` → `publish_cli` all succeed.
 4. Smoke-test the published artifacts, including a server update from the previous version that applies migrations and reconnects.
