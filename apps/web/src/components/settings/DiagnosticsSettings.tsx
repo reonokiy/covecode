@@ -18,7 +18,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { useRef, useState } from "react";
-import { msg, T, useGT, useMessages, Var } from "gt-react";
+import { msg, T, useGT, useMessages } from "gt-react";
 import type { MessageResolver } from "../../i18n/messages";
 import type {
   ServerProcessDiagnosticsEntry,
@@ -46,6 +46,7 @@ import {
   formatShortProcessName,
 } from "./DiagnosticsSettings.logic";
 import {
+  DiagnosticsLastChecked,
   DiagnosticsRefreshButton,
   DiagnosticsTable,
   EmptyRows,
@@ -559,43 +560,6 @@ function ProcessResourceHistoryTable({
         </table>
       </ScrollArea>
     </div>
-  );
-}
-
-function DiagnosticsLastChecked({ checkedAt }: { checkedAt: DateTime.Utc | null }) {
-  const gt = useGT();
-  const relative = useRelativeTimeState(checkedAt ? DateTime.formatIso(checkedAt) : null);
-
-  if (relative.status === "missing") {
-    return (
-      <span className="text-2xs text-muted-foreground/50">
-        <T>Checking</T>
-      </span>
-    );
-  }
-
-  if (relative.status === "invalid") {
-    return (
-      <span className="text-2xs text-muted-foreground/50">
-        <T>Checked unavailable</T>
-      </span>
-    );
-  }
-
-  return (
-    <span className="text-2xs text-muted-foreground/60">
-      {relative.suffix ? (
-        <T context="the time is an elapsed time such as 5m">
-          Checked{" "}
-          <span className="font-mono tabular-nums">
-            <Var>{relative.value}</Var>
-          </span>{" "}
-          ago
-        </T>
-      ) : (
-        gt("Checked {time}", { time: relative.value })
-      )}
-    </span>
   );
 }
 

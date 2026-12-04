@@ -13,9 +13,15 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   buildConfiguredP2pRoutes,
+  buildHostMultiaddrEntries,
   buildSanitizedP2pDiagnosticsReport,
+  buildUnifiedP2pPeers,
+  detectMultiaddrProtocol,
+  extractReachabilityCommand,
+  formatUrlProtocolBadge,
   shortenPeerId,
   summarizeClientTunnels,
+  type ConfiguredP2pRouteRow,
 } from "./P2pDiagnostics.logic";
 
 function makeRelayEntry(environmentId: EnvironmentId, label: string): ConnectionCatalogEntry {
@@ -331,5 +337,256 @@ describe("P2pDiagnostics.logic", () => {
         },
       },
     });
+  });
+
+  it("classifies multiaddr protocols, URL badges, and reachability commands", () => {
+    expect(
+      detectMultiaddrProtocol(
+        "/dns4/relay.example.test/tcp/443/wss/p2p/12D3KooWRelay/p2p-circuit/p2p/12D3KooWPeer",
+      ),
+    ).toBe("RELAY");
+    expect(detectMultiaddrProtocol("/ip4/192.168.1.44/tcp/4101/ws/p2p/12D3KooWPeer")).toBe("WS");
+    expect(detectMultiaddrProtocol("/dns4/host.test/tcp/443/wss/p2p/12D3KooWPeer")).toBe("WS");
+    expect(detectMultiaddrProtocol("/ip4/192.168.1.44/udp/4102/quic-v1/p2p/12D3KooWPeer")).toBe(
+      "QUIC",
+    );
+    expect(detectMultiaddrProtocol("/ip4/192.168.1.44/tcp/4100/p2p/12D3KooWPeer")).toBe("TCP");
+    expect(detectMultiaddrProtocol("/ip4/127.0.0.1/p2p/12D3KooWPeer")).toBe("ADDR");
+
+    expect(extractReachabilityCommand("Run `t3 connect`, then restart Cove Code.")).toBe(
+      "t3 connect",
+    );
+    expect(
+      extractReachabilityCommand(
+        "tailscale set --exit-node=   (or allow outbound connections to the control plane)",
+      ),
+    ).toBe("tailscale set --exit-node=");
+    expect(extractReachabilityCommand("Check the DNS settings on this machine.")).toBeNull();
+
+    expect(formatUrlProtocolBadge("https://console.cove.nokiy.net")).toBe("HTTPS");
+    expect(formatUrlProtocolBadge("http://127.0.0.1:3773")).toBe("HTTP");
+    expect(formatUrlProtocolBadge("ws://127.0.0.1:3773")).toBeNull();
+    expect(formatUrlProtocolBadge("not-a-url")).toBeNull();
+    expect(formatUrlProtocolBadge(null)).toBeNull();
+  });
+
+  it("deduplicates and tags advertised host multiaddrs", () => {
+    const sharedTcp = "/ip4/192.168.1.12/tcp/4100/p2p/12D3KooWHost";
+    const entries = buildHostMultiaddrEntries({
+      readAt: DateTime.makeUnsafe("2026-12-04T03:00:00.000Z"),
+      managedTunnel: {
+        configured: true,
+        running: true,
+        state: "connected",
+        enableP2p: true,
+        peerId: "12D3KooWHost",
+        readyConnections: 1,
+        relayUrl: "https://cp.example.test",
+        publicHttpBaseUrl: null,
+        localOrigin: "http://127.0.0.1:3774",
+        configuredRelays: [],
+        directMultiaddrs: [sharedTcp],
+        circuitMultiaddrs: [
+          "/dns4/relay.example.test/tcp/443/wss/p2p/12D3KooWRelay/p2p-circuit/p2p/12D3KooWHost",
+        ],
+        connections: [],
+        lastError: null,
+      },
+      lanHost: {
+        enabled: true,
+        peerId: "12D3KooWHost",
+        directMultiaddrs: [sharedTcp, "/ip4/192.168.1.12/tcp/4101/ws/p2p/12D3KooWHost"],
+      },
+      reachability: Option.none(),
+    });
+
+    expect(entries).toEqual([
+      {
+        address:
+          "/dns4/relay.example.test/tcp/443/wss/p2p/12D3KooWRelay/p2p-circuit/p2p/12D3KooWHost",
+        protocol: "RELAY",
+        source: "circuit",
+      },
+      {
+        address: sharedTcp,
+        protocol: "TCP",
+        source: "direct",
+      },
+      {
+        address: "/ip4/192.168.1.12/tcp/4101/ws/p2p/12D3KooWHost",
+        protocol: "WS",
+        source: "lan",
+      },
+    ]);
+  });
+
+  it("merges routes and tunnels into one deduplicated, deterministically sorted peer list", () => {
+    const makeRoute = (
+      overrides: Partial<ConfiguredP2pRouteRow> & { environmentId: string; label: string },
+    ): ConfiguredP2pRouteRow => ({
+      routeKind: "managed",
+      enabled: true,
+      connectionPhase: "available",
+      discoveryAvailability: "online",
+      discoveryOfflineReason: null,
+      discoveryEndpointFailure: null,
+      discoveryError: null,
+      peerId: `peer-${overrides.environmentId}`,
+      pinnedPeerId: null,
+      pinMatches: null,
+      transportMode: "p2p",
+      directMultiaddrs: [],
+      relayMultiaddrs: [],
+      discoveryBaseUrl: null,
+      ...overrides,
+    });
+
+    const baseTunnel: Omit<
+      ClientTunnelRecord,
+      "key" | "environmentId" | "peerId" | "state" | "live" | "updatedAt"
+    > = {
+      kind: "managed",
+      discoveryBaseUrl: null,
+      directMultiaddrs: [],
+      relayMultiaddrs: [],
+      startedAt: "2026-12-04T00:00:00.000Z",
+      connectedAt: "2026-12-04T00:00:01.000Z",
+      lastError: null,
+    };
+
+    const routes: ConfiguredP2pRouteRow[] = [
+      makeRoute({
+        environmentId: "env-unadded",
+        label: "mine",
+        enabled: false,
+        connectionPhase: "unadded",
+        directMultiaddrs: ["/ip4/192.168.1.44/tcp/4100/p2p/peer-env-unadded"],
+      }),
+      makeRoute({
+        environmentId: "env-idle",
+        label: "alpha-idle",
+        enabled: true,
+        connectionPhase: "available",
+      }),
+      makeRoute({
+        environmentId: "env-failed",
+        label: "broken-box",
+        enabled: true,
+        connectionPhase: "error",
+        discoveryError: "relay down",
+      }),
+      makeRoute({
+        environmentId: "env-relay",
+        label: "linux-gpu",
+        enabled: true,
+        connectionPhase: "connected",
+        directMultiaddrs: ["/ip4/10.0.0.9/tcp/4100/p2p/peer-env-relay"],
+      }),
+      makeRoute({
+        environmentId: "env-direct",
+        label: "mac-studio",
+        enabled: true,
+        connectionPhase: "connected",
+        directMultiaddrs: ["/ip4/192.168.1.20/tcp/4100/p2p/peer-env-direct"],
+      }),
+    ];
+
+    const tunnels: ClientTunnelRecord[] = [
+      // Closed older tunnel + active direct tunnel for the same environment must pick direct.
+      {
+        ...baseTunnel,
+        key: "managed:env-direct:old",
+        environmentId: "env-direct",
+        peerId: "peer-env-direct",
+        state: "closed",
+        updatedAt: "2026-12-04T01:00:00.000Z",
+        live: null,
+      },
+      {
+        ...baseTunnel,
+        key: "managed:env-direct:live",
+        environmentId: "env-direct",
+        peerId: "peer-env-direct",
+        state: "connected",
+        updatedAt: "2026-12-04T00:59:00.000Z",
+        directMultiaddrs: [
+          "/ip4/192.168.1.20/tcp/4100/p2p/peer-env-direct",
+          "/ip4/192.168.1.20/tcp/4101/ws/p2p/peer-env-direct",
+        ],
+        live: {
+          localPeerId: "12D3KooWLocal",
+          targetPeerId: "peer-env-direct",
+          transport: "direct",
+          mode: "p2p",
+          connections: [
+            {
+              id: "c1",
+              remotePeer: "peer-env-direct",
+              remoteAddr: "/ip4/192.168.1.20/tcp/4100",
+              status: "open",
+              direction: "outbound",
+              direct: true,
+              limited: false,
+              streams: 3,
+            },
+          ],
+          directMultiaddrs: ["/ip4/192.168.1.20/tcp/4100/p2p/peer-env-direct"],
+          relayMultiaddrs: [],
+          discoveredMultiaddrs: ["/ip4/192.168.1.20/tcp/4100/p2p/peer-env-direct"],
+          attempts: [],
+        },
+      },
+      {
+        ...baseTunnel,
+        key: "managed:env-relay",
+        environmentId: "env-relay",
+        peerId: "peer-env-relay",
+        state: "connected",
+        updatedAt: "2026-12-04T01:00:00.000Z",
+        live: {
+          localPeerId: "12D3KooWLocal",
+          targetPeerId: "peer-env-relay",
+          transport: "relay",
+          mode: "p2p",
+          connections: [],
+          directMultiaddrs: [],
+          relayMultiaddrs: ["/dns4/relay.example.test/tcp/443/wss/p2p/12D3KooWRelay"],
+          attempts: [],
+        },
+      },
+      {
+        ...baseTunnel,
+        key: "lan:adhoc",
+        kind: "lan",
+        environmentId: null,
+        peerId: "12D3KooWAdhocLanPeerIdentifierLong",
+        state: "connecting",
+        updatedAt: "2026-12-04T01:00:00.000Z",
+        live: null,
+      },
+    ];
+
+    const unified = buildUnifiedP2pPeers(routes, tunnels, new Map());
+    expect(unified.map((row) => [row.environmentId ?? row.key, row.source])).toEqual([
+      ["env-direct", "route"],
+      ["env-relay", "route"],
+      ["tunnel:lan:adhoc", "tunnel-only"],
+      ["env-failed", "route"],
+      ["env-idle", "route"],
+      ["env-unadded", "route"],
+    ]);
+
+    expect(unified[0]).toMatchObject({
+      label: "mac-studio",
+      openConnectionCount: 1,
+      directMultiaddrs: [
+        "/ip4/192.168.1.20/tcp/4100/p2p/peer-env-direct",
+        "/ip4/192.168.1.20/tcp/4101/ws/p2p/peer-env-direct",
+      ],
+      discoveredMultiaddrs: ["/ip4/192.168.1.20/tcp/4100/p2p/peer-env-direct"],
+    });
+    expect(unified[0]?.primaryTunnel?.key).toBe("managed:env-direct:live");
+    expect(unified[0]?.tunnels).toHaveLength(2);
+    expect(unified[2]?.label).toBe("12D3KooWAd…fierLong");
   });
 });

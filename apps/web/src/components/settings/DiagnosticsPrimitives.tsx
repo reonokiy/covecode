@@ -1,7 +1,10 @@
 import type { ReactNode } from "react";
+import * as DateTime from "effect/DateTime";
+import { T, useGT, Var } from "gt-react";
 import { InfoIcon } from "lucide-react";
 
 import { RefreshIcon } from "~/components/ui/refresh-icon";
+import { useRelativeTimeState } from "../../hooks/useRelativeTimeState";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { ScrollArea } from "../ui/scroll-area";
@@ -152,5 +155,42 @@ export function DiagnosticsRefreshButton({
       }
       label={label}
     />
+  );
+}
+
+export function DiagnosticsLastChecked({ checkedAt }: { checkedAt: DateTime.Utc | null }) {
+  const gt = useGT();
+  const relative = useRelativeTimeState(checkedAt ? DateTime.formatIso(checkedAt) : null);
+
+  if (relative.status === "missing") {
+    return (
+      <span className="text-2xs text-muted-foreground/50">
+        <T>Checking</T>
+      </span>
+    );
+  }
+
+  if (relative.status === "invalid") {
+    return (
+      <span className="text-2xs text-muted-foreground/50">
+        <T>Checked unavailable</T>
+      </span>
+    );
+  }
+
+  return (
+    <span className="text-2xs text-muted-foreground/60">
+      {relative.suffix ? (
+        <T context="the time is an elapsed time such as 5m">
+          Checked{" "}
+          <span className="font-mono tabular-nums">
+            <Var>{relative.value}</Var>
+          </span>{" "}
+          ago
+        </T>
+      ) : (
+        gt("Checked {time}", { time: relative.value })
+      )}
+    </span>
   );
 }
