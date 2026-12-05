@@ -48,3 +48,202 @@ async fn shares_one_failed_dial_and_drops_cancelled_open_requests() {
         assert_eq!(reply.await.unwrap().unwrap_err().to_string(), "dial failed");
     }
 }
+
+#[tokio::test]
+async fn ios_transport_filters_multiaddrs_correctly() {
+    use libp2p::core::{
+        Endpoint, Transport,
+        transport::{DialOpts, PortUse, TransportError},
+    };
+    let mut transport = transport::IosTcpTransport::new();
+    let opts = DialOpts {
+        role: Endpoint::Dialer,
+        port_use: PortUse::Reuse,
+    };
+    let peer = libp2p::PeerId::random();
+
+    for unsupported in [
+        "/ip4/127.0.0.1/tcp/4001/ws",
+        "/dns4/relay.example.test/tcp/443/wss",
+        &format!("/dns4/relay.example.test/tcp/443/wss/p2p/{peer}"),
+        &format!("/ip4/127.0.0.1/tcp/4001/p2p/{peer}/p2p-circuit/p2p/{peer}"),
+        "/ip4/127.0.0.1/udp/4001/quic-v1",
+        "/ip4/127.0.0.1/tcp/4001/tls",
+    ] {
+        let addr: Multiaddr = unsupported.parse().unwrap();
+        assert!(
+            matches!(
+                transport.dial(addr, opts),
+                Err(TransportError::MultiaddrNotSupported(_))
+            ),
+            "expected MultiaddrNotSupported for {unsupported}"
+        );
+    }
+
+    for supported in [
+        "/ip4/127.0.0.1/tcp/4001".to_string(),
+        "/ip6/::1/tcp/4001".to_string(),
+        "/dns/example.test/tcp/4001".to_string(),
+        "/dns4/example.test/tcp/4001".to_string(),
+        "/dns6/example.test/tcp/4001".to_string(),
+        format!("/ip4/127.0.0.1/tcp/4001/p2p/{peer}"),
+        format!("/dns4/example.test/tcp/4001/p2p/{peer}"),
+    ] {
+        let addr: Multiaddr = supported.parse().unwrap();
+        assert!(
+            transport.dial(addr, opts).is_ok(),
+            "expected dial future for {supported}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn ios_transport_listens_dials_and_closes_cleanly() {
+    use futures::{AsyncReadExt, AsyncWriteExt};
+    use libp2p::core::{
+        Endpoint, Transport,
+        transport::{DialOpts, ListenerId, PortUse, TransportEvent},
+    };
+    use std::pin::Pin;
+
+    let mut listener = transport::IosTcpTransport::new();
+    let id = ListenerId::next();
+    listener
+        .listen_on(id, "/ip4/127.0.0.1/tcp/0".parse().unwrap())
+        .unwrap();
+
+    let listen_addr = match futures::future::poll_fn(|cx| Pin::new(&mut listener).poll(cx)).await {
+        TransportEvent::NewAddress {
+            listener_id,
+            listen_addr,
+        } if listener_id == id => listen_addr,
+        other => panic!("unexpected event: {other:?}"),
+    };
+    let port = listen_addr
+        .iter()
+        .find_map(|p| match p {
+            Protocol::Tcp(port) => Some(port),
+            _ => None,
+        })
+        .unwrap();
+
+    let opts = DialOpts {
+        role: Endpoint::Dialer,
+        port_use: PortUse::Reuse,
+    };
+    for target in [
+        listen_addr.clone(),
+        format!("/dns4/localhost/tcp/{port}").parse().unwrap(),
+    ] {
+        let mut dialer = transport::IosTcpTransport::new();
+        let dial_fut = dialer.dial(target, opts).unwrap();
+        let accept_fut = async {
+            loop {
+                if let TransportEvent::Incoming { upgrade, .. } =
+                    futures::future::poll_fn(|cx| Pin::new(&mut listener).poll(cx)).await
+                {
+                    break upgrade.await.unwrap();
+                }
+            }
+        };
+        let (client, server) = tokio::join!(dial_fut, accept_fut);
+        let (mut client, mut server) = (client.unwrap(), server);
+        client.write_all(b"ping").await.unwrap();
+        client.flush().await.unwrap();
+        let mut buf = [0u8; 4];
+        server.read_exact(&mut buf).await.unwrap();
+        assert_eq!(&buf, b"ping");
+        server.write_all(b"pong").await.unwrap();
+        server.flush().await.unwrap();
+        client.read_exact(&mut buf).await.unwrap();
+        assert_eq!(&buf, b"pong");
+    }
+
+    assert!(listener.remove_listener(id));
+    assert!(!listener.remove_listener(id));
+    match futures::future::poll_fn(|cx| Pin::new(&mut listener).poll(cx)).await {
+        TransportEvent::ListenerClosed {
+            listener_id,
+            reason: Ok(()),
+        } if listener_id == id => {}
+        other => panic!("expected ListenerClosed, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn ios_swarm_transport_pipeline_connects_tcp_and_ws() {
+    fn build_test_swarm() -> Swarm<crate::behaviour::Behaviour> {
+        SwarmBuilder::with_new_identity()
+            .with_tokio()
+            .with_other_transport(transport::build_transport)
+            .unwrap()
+            .with_relay_client(noise::Config::new, yamux::Config::default)
+            .unwrap()
+            .with_behaviour(|key, relay| {
+                Ok::<_, Error>(crate::behaviour::Behaviour {
+                    #[cfg(not(target_os = "ios"))]
+                    mdns: None.into(),
+                    relay,
+                    streams: streams::Streams::default(),
+                    identify: identify::Behaviour::new(identify::Config::new(
+                        "/cove/1".into(),
+                        key.public(),
+                    )),
+                    dcutr: dcutr::Behaviour::new(key.public().to_peer_id()),
+                })
+            })
+            .unwrap()
+            .build()
+    }
+
+    let mut server = build_test_swarm();
+    let server_peer = *server.local_peer_id();
+    server
+        .listen_on("/ip4/127.0.0.1/tcp/0".parse().unwrap())
+        .unwrap();
+    server
+        .listen_on("/ip4/127.0.0.1/tcp/0/ws".parse().unwrap())
+        .unwrap();
+
+    let mut tcp_addr = None;
+    let mut ws_addr = None;
+    while tcp_addr.is_none() || ws_addr.is_none() {
+        if let SwarmEvent::NewListenAddr { address, .. } = server.select_next_some().await {
+            if address.iter().any(|p| matches!(p, Protocol::Ws(_))) {
+                ws_addr = Some(address.with(Protocol::P2p(server_peer)));
+            } else {
+                tcp_addr = Some(address.with(Protocol::P2p(server_peer)));
+            }
+        }
+    }
+
+    for target in [tcp_addr.unwrap(), ws_addr.unwrap()] {
+        let mut client = build_test_swarm();
+        client.dial(target).unwrap();
+
+        timeout(Duration::from_secs(5), async {
+            let mut client_connected = false;
+            let mut server_connected = false;
+            while !client_connected || !server_connected {
+                tokio::select! {
+                    ev = client.select_next_some() => {
+                        if let SwarmEvent::ConnectionEstablished { peer_id, .. } = ev
+                            && peer_id == server_peer
+                        {
+                            client_connected = true;
+                        }
+                    }
+                    ev = server.select_next_some() => {
+                        if let SwarmEvent::ConnectionEstablished { peer_id, .. } = ev
+                            && peer_id == *client.local_peer_id()
+                        {
+                            server_connected = true;
+                        }
+                    }
+                }
+            }
+        })
+        .await
+        .unwrap();
+    }
+}

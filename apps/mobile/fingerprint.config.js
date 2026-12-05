@@ -25,10 +25,15 @@ module.exports = {
     ...[
       "Cargo.toml",
       "Cargo.lock",
-      "src/lib.rs",
+      "build.rs",
+      "src/bonjour.c",
+      "src/bonjour.rs",
       "src/bridge.rs",
+      "src/frame.rs",
+      "src/lib.rs",
       "src/proxy.rs",
       "src/streams.rs",
+      "src/transport.rs",
     ].map((name) => ({
       type: "file",
       filePath: "../../native/cove-p2p/" + name,

@@ -237,7 +237,35 @@ jobs:
           # Use a real path without /var -> /private/var symlink, which breaks expo-widgets bundling.
           eas_build_root="$(cd "$RUNNER_TEMP" && pwd -P)"
           export EAS_LOCAL_BUILD_WORKINGDIR="$eas_build_root/eas-build"
+          export EAS_LOCAL_BUILD_SKIP_CLEANUP=1
           eas build --local --platform ios --profile "$PROFILE" --non-interactive --output "$RUNNER_TEMP/covecode.ipa"
+
+      - name: Print Xcode build logs on failure
+        if: failure()
+        run: |
+          eas_build_root="$(cd "$RUNNER_TEMP" && pwd -P)"
+          log_dir="$eas_build_root/eas-build/logs"
+          shopt -s nullglob
+          logs=("$log_dir"/*.log)
+          if [ "${#logs[@]}" -eq 0 ]; then
+            echo "No EAS build logs found under $log_dir"
+            exit 0
+          fi
+          for log in "${logs[@]}"; do
+            echo "=== Error lines in $log ==="
+            grep -nE "error:|fatal error:|Undefined symbols|ld:|ARCHIVE FAILED|Command PhaseScriptExecution failed" "$log" | tail -n 100 || true
+            echo "=== Tail of $log ==="
+            tail -n 250 "$log" || true
+          done
+
+      - name: Upload Xcode build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cove-mobile-ios-logs-${{ inputs.profile }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/eas-build/logs
+          retention-days: 3
+          if-no-files-found: ignore
 
       - id: upload_ipa
         name: Upload IPA artifact

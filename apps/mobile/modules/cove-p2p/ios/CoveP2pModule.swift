@@ -8,7 +8,7 @@ public final class CoveP2pModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("CoveP2p")
-    AsyncFunction("open") { (endpoint: String) -> String in
+    AsyncFunction("open") { (endpoint: String) throws -> String in
       guard let result = endpoint.withCString({ cove_tunnel_open($0) }) else {
         throw NSError(domain: "CoveP2p", code: 1, userInfo: [NSLocalizedDescriptionKey: "Could not connect to the environment peer"])
       }
@@ -23,7 +23,7 @@ public final class CoveP2pModule: Module {
       self.tunnels.insert(url)
       return url
     }
-    Function("update") { (url: String, endpoint: String) in
+    Function("update") { (url: String, endpoint: String) throws in
       self.lock.lock()
       defer { self.lock.unlock() }
       guard self.tunnels.contains(url),
