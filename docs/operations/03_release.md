@@ -35,7 +35,7 @@ Relay-client tracing is optional. Set `T3CODE_RELAY_CLIENT_OTLP_TRACES_URL` and 
 
 ## Mobile releases
 
-- **Cove Code iOS TestFlight:** `.github/workflows/cove-mobile-testflight.yml` (**Cove Mobile TestFlight**) runs automatically via `.github/workflows/cove-release.yml` on every stable and nightly release tag in parallel with desktop, control-panel, and web jobs (without blocking release publication), building `net.nokiy.cove` (plus `net.nokiy.cove.widgets` and `net.nokiy.cove.sharing` under App Group `group.net.nokiy.cove`) on GitHub's `xcode-27` runner via `eas build --local` (with Rust `aarch64-apple-ios` for `native/cove-p2p`) and submitting the `testflight` (`3.0.0`) IPA via `eas submit` with the release tag in `what_to_test`. It also supports manual `workflow_dispatch`.
+- **Cove Code iOS TestFlight:** `.github/workflows/cove-mobile-testflight.yml` (**Cove Mobile TestFlight**) runs via `.github/workflows/cove-release.yml` in two phases: `mobile_ios` builds `net.nokiy.cove` (plus `net.nokiy.cove.widgets` and `net.nokiy.cove.sharing` under App Group `group.net.nokiy.cove`) on GitHub's `xcode-27` runner via `eas build --local` (`submit: false`, with Rust `aarch64-apple-ios` for `native/cove-p2p`) as a build dependency of `publish`, and once `publish` completes, `publish_mobile_ios` submits the `testflight` (`3.0.0`) IPA artifact on `ubuntu-24.04` (in parallel with `publish_cli`) with the release tag in `what_to_test`. Standalone manual `workflow_dispatch` on **Cove Mobile TestFlight** still builds and submits in one run.
 - **iOS TestFlight / App Store (upstream `pingdotgg/t3code` workflow):** Merges to `main` in the upstream **Mobile EAS Production** workflow publish compatible OTAs and build TestFlight prereleases (`testflight` profile at `3.0.0`). To cut an App Store build, dispatch **Mobile EAS Production** (`mode=build`, `profile=production`, `platform=ios`, explicit version). Before shipping `3.0.0` to the App Store, advance `build.testflight.env.T3CODE_MOBILE_VERSION` in `apps/mobile/eas.json` to the next unreleased major.
 - **Android APK mirror:** `.github/workflows/mobile-android-apk.yml` polls Google Play Alpha hourly and mirrors new Play-signed universal APKs to `android-beta-<build-number>` prereleases (`GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`). Nightlies attach the latest internal-testing APK when available.
 
@@ -75,5 +75,5 @@ npm requires the package to exist on the registry before Trusted Publishing can 
 
 1. Verify the latest nightly: install it, launch every desktop target, and check the nightly updater channel for regressions.
 2. Dispatch **Release Cove Code** from `main` with `channel=stable` (or push a `vX.Y.Z` tag for the specific commit you verified).
-3. Confirm the run reports `stable` and that `bundle` → `desktop` → `control_panel`/`web` → `publish` → `publish_cli` all succeed.
+3. Confirm the run reports `stable` and that `bundle` → `desktop` / `control_panel` / `web` / `mobile_ios` → `publish` → `publish_cli` / `publish_mobile_ios` all succeed.
 4. Smoke-test the published artifacts, including a server update from the previous version that applies migrations and reconnects.
