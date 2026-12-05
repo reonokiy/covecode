@@ -405,3 +405,37 @@ it("passes environmentLabel and aborts verifyPeer signal on clear or identity ch
     httpBaseUrl: "http://127.0.0.1:45680/",
   });
 });
+
+it("closes a managed tunnel on release so the next prepare opens a fresh one", async () => {
+  const closed: string[] = [];
+  let openedCount = 0;
+  const tunnels = createEnvironmentTunnels({
+    verifyPeer: async () => {},
+    open: async () => {
+      const id = ++openedCount;
+      return {
+        httpBaseUrl: `http://127.0.0.1:${45680 + id}/`,
+        wsBaseUrl: `ws://127.0.0.1:${45680 + id}/ws`,
+        close: () => closed.push(`closed-${id}`),
+        updateAddresses: () => {},
+      };
+    },
+  });
+
+  const endpoint = {
+    providerKind: "libp2p_tunnel" as const,
+    httpBaseUrl: "https://relay.example.test/t/env-1/",
+    wsBaseUrl: "wss://relay.example.test/t/env-1/ws",
+    libp2pPeerId: "12D3KooWEnv1",
+    libp2pRelayMultiaddrs: ["/dns4/relay.example.test/tcp/443/wss/p2p/12D3KooWRelay"],
+  };
+
+  const first = await tunnels.prepare("env", endpoint);
+  expect(first.httpBaseUrl).toBe("http://127.0.0.1:45681/");
+  tunnels.release("env");
+  await vi.waitFor(() => expect(closed).toEqual(["closed-1"]));
+
+  const second = await tunnels.prepare("env", endpoint);
+  expect(second.httpBaseUrl).toBe("http://127.0.0.1:45682/");
+  expect(openedCount).toBe(2);
+});

@@ -407,6 +407,12 @@ export const make = Effect.gen(function* () {
     return { ...endpoint, httpBaseUrl: route.httpBaseUrl, wsBaseUrl: route.wsBaseUrl };
   });
 
+  const releaseBrokenTunnel = (environmentId: EnvironmentId, error: ConnectionAttemptError) => {
+    if (error._tag === "ConnectionTransientError" && error.reason === "network") {
+      relay.tunnels?.release?.(environmentId);
+    }
+  };
+
   const exchangeDpopToken = Effect.fn("clientRuntime.connection.remote.exchangeDpopToken")(
     function* (
       environmentId: EnvironmentId,
@@ -416,6 +422,7 @@ export const make = Effect.gen(function* () {
       const bootstrap = yield* obtainBootstrap(environmentId, identity);
       const route = yield* prepareEndpoint(environmentId, bootstrap.endpoint);
       const descriptor = yield* fetchDescriptor(route.httpBaseUrl, "relay").pipe(
+        Effect.tapError((error) => Effect.sync(() => releaseBrokenTunnel(environmentId, error))),
         Effect.provideService(HttpClient.HttpClient, httpClient),
         Effect.withSpan("environment.authorization.descriptor"),
       );
@@ -451,6 +458,7 @@ export const make = Effect.gen(function* () {
             ? approvalPendingError(descriptor.label, thumbprint, error.traceId)
             : mapRemoteDpopEnvironmentError(error),
         ),
+        Effect.tapError((error) => Effect.sync(() => releaseBrokenTunnel(environmentId, error))),
         Effect.provideService(HttpClient.HttpClient, httpClient),
         Effect.withSpan("environment.authorization.accessToken.exchange"),
       );
@@ -781,6 +789,13 @@ export const make = Effect.gen(function* () {
       if (cachedSocket.failure._tag === "ConnectionBlockedError") {
         return yield* mapDpopSocketError(cachedSocket.failure);
       }
+      if (
+        cachedSocket.failure._tag === "RemoteEnvironmentAuthFetchError" ||
+        (cachedSocket.failure._tag === "ConnectionTransientError" &&
+          cachedSocket.failure.reason === "network")
+      ) {
+        relay.tunnels?.release?.(input.expectedEnvironmentId);
+      }
       yield* assertSession(selected.identity);
       selected = yield* getDpopToken({
         ...input,
@@ -792,7 +807,9 @@ export const make = Effect.gen(function* () {
       yield* tokenLock.withPermits(1)(
         removeRejectedToken(input.expectedEnvironmentId, selected.token.accessToken),
       );
-      return yield* mapDpopSocketError(socket.failure);
+      const mapped = mapDpopSocketError(socket.failure);
+      releaseBrokenTunnel(input.expectedEnvironmentId, mapped);
+      return yield* mapped;
     }
     yield* assertSession(selected.identity);
     return socket.success;

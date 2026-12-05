@@ -6,7 +6,7 @@ use std::{
 use tokio::runtime::Runtime;
 
 // The opaque capability URL is also the handle for releasing this listener.
-static TUNNELS: LazyLock<Mutex<HashMap<String, Tunnel>>> = LazyLock::new(Mutex::default);
+pub(crate) static TUNNELS: LazyLock<Mutex<HashMap<String, Tunnel>>> = LazyLock::new(Mutex::default);
 static RUNTIME: OnceLock<std::io::Result<Runtime>> = OnceLock::new();
 
 fn start(json: &str) -> Result<String, Error> {
@@ -29,10 +29,15 @@ fn start(json: &str) -> Result<String, Error> {
     Ok(url)
 }
 
-fn update(url: &str, json: &str) -> Result<(), Error> {
+pub(crate) fn update(url: &str, json: &str) -> Result<(), Error> {
     let endpoint: super::Endpoint = serde_json::from_str(json)?;
     let tunnels = TUNNELS.lock().map_err(|_| "tunnel registry unavailable")?;
     let tunnel = tunnels.get(url).ok_or("tunnel closed")?;
+    if tunnel.task.is_finished() {
+        drop(tunnels);
+        stop(url);
+        return Err("tunnel listener stopped".into());
+    }
     if endpoint.peer_id.parse::<libp2p::PeerId>()? != tunnel.peer {
         return Err("peer identity changed".into());
     }

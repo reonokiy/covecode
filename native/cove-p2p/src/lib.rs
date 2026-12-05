@@ -290,21 +290,36 @@ pub async fn open(endpoint: Endpoint) -> Result<Tunnel, Error> {
     }
     connect(&mut swarm, peer, &addresses, discover_lan).await?;
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
-    let authority = listener.local_addr()?.to_string();
+    let local_addr = listener.local_addr()?;
+    let authority = local_addr.to_string();
     let prefix = format!("/.cove-tunnel/{}", Uuid::new_v4().simple());
     let base_url = format!("http://{authority}{prefix}/");
     let (hints, latest) = watch::channel(addresses);
     let task = tokio::spawn(async move {
+        let mut listener = Some(listener);
+        let mut consecutive_accept_errors: u8 = 0;
         let mut discovered = Vec::new();
         let mut jobs = JoinSet::new();
         let (tx, mut rx) = mpsc::channel::<Open>(OPEN_QUEUE_CAPACITY);
         let (_lifetime, lifetime) = watch::channel(());
         loop {
+            let mut needs_rebind = false;
             tokio::select! {
                 Some(_) = jobs.join_next(), if !jobs.is_empty() => {}
-                accepted = listener.accept(), if jobs.len() < 256 => {
-                    let Ok((socket, _)) = accepted else { break; };
-                    jobs.spawn(proxy::serve(socket, tx.clone(), authority.clone(), prefix.clone(), lifetime.clone()));
+                accepted = async { listener.as_ref().expect("listener present").accept().await }, if jobs.len() < 256 => {
+                    match accepted {
+                        Ok((socket, _)) => {
+                            consecutive_accept_errors = 0;
+                            jobs.spawn(proxy::serve(socket, tx.clone(), authority.clone(), prefix.clone(), lifetime.clone()));
+                        }
+                        Err(err) if matches!(err.kind(), io::ErrorKind::Interrupted | io::ErrorKind::WouldBlock) => {}
+                        Err(err) if matches!(err.kind(), io::ErrorKind::ConnectionAborted | io::ErrorKind::ConnectionReset) && consecutive_accept_errors < 2 => {
+                            consecutive_accept_errors += 1;
+                        }
+                        Err(_) => {
+                            needs_rebind = true;
+                        }
+                    }
                 }
                 Some(reply) = rx.recv() => {
                     if reply.is_closed() { continue; }
@@ -341,6 +356,17 @@ pub async fn open(endpoint: Endpoint) -> Result<Tunnel, Error> {
                         }
                         _ => {}
                     }
+                }
+            }
+            // Reclaim the loopback listener socket after iOS background suspension invalidates it.
+            if needs_rebind {
+                drop(listener.take());
+                match TcpListener::bind(local_addr).await {
+                    Ok(rebound) => {
+                        listener = Some(rebound);
+                        consecutive_accept_errors = 0;
+                    }
+                    Err(_) => break,
                 }
             }
         }

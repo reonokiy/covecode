@@ -203,33 +203,44 @@ impl Transport for IosTcpTransport {
         if let Some(event) = self.pending.pop_front() {
             return Poll::Ready(event);
         }
-        for (listener_id, listener) in &self.listeners {
+        let mut index = 0;
+        while index < self.listeners.len() {
+            let (listener_id, listener) = &self.listeners[index];
+            let listener_id = *listener_id;
             match listener.poll_accept(cx) {
                 Poll::Ready(Ok((stream, remote_addr))) => {
                     let _ = stream.set_nodelay(true);
                     let local_addr = match stream.local_addr().or_else(|_| listener.local_addr()) {
                         Ok(addr) => addr,
                         Err(error) => {
-                            return Poll::Ready(TransportEvent::ListenerError {
-                                listener_id: *listener_id,
-                                error,
-                            });
+                            return Poll::Ready(TransportEvent::ListenerError { listener_id, error });
                         }
                     };
                     return Poll::Ready(TransportEvent::Incoming {
-                        listener_id: *listener_id,
+                        listener_id,
                         upgrade: ready(Ok(stream.compat())),
                         local_addr: ip_to_multiaddr(local_addr),
                         send_back_addr: ip_to_multiaddr(remote_addr),
                     });
                 }
                 Poll::Ready(Err(error)) => {
-                    return Poll::Ready(TransportEvent::ListenerError {
-                        listener_id: *listener_id,
-                        error,
+                    if matches!(
+                        error.kind(),
+                        io::ErrorKind::Interrupted
+                            | io::ErrorKind::WouldBlock
+                            | io::ErrorKind::ConnectionReset
+                    ) {
+                        return Poll::Ready(TransportEvent::ListenerError { listener_id, error });
+                    }
+                    self.listeners.swap_remove(index);
+                    return Poll::Ready(TransportEvent::ListenerClosed {
+                        listener_id,
+                        reason: Err(error),
                     });
                 }
-                Poll::Pending => {}
+                Poll::Pending => {
+                    index += 1;
+                }
             }
         }
         Poll::Pending

@@ -1470,4 +1470,52 @@ describe("RemoteEnvironmentAuthorization", () => {
       expect(yield* Ref.get(harness.bootstrapCalls)).toBe(1);
     }),
   );
+
+  it.effect(
+    "releases a broken managed tunnel on local transport failure so the next attempt opens a fresh one",
+    () =>
+      Effect.gen(function* () {
+        let openCount = 0;
+        const closed: number[] = [];
+        const tunnels = createEnvironmentTunnels({
+          verifyPeer: async () => {},
+          open: async () => {
+            const index = ++openCount;
+            return {
+              httpBaseUrl: `http://127.0.0.1:${49200 + index}/.cove-tunnel/0123456789abcdef0123456789abcdef/`,
+              wsBaseUrl: `ws://127.0.0.1:${49200 + index}/.cove-tunnel/0123456789abcdef0123456789abcdef/ws`,
+              close: () => {
+                closed.push(index);
+              },
+              updateAddresses: () => {},
+            };
+          },
+        });
+        const harness = yield* makeHarness({
+          tunnels,
+          responses: [
+            () => Promise.reject(new TypeError("Transport error")),
+            Response.json(DESCRIPTOR),
+            accessToken("recovered-token"),
+            websocketTicket("recovered-ticket"),
+          ],
+        });
+        yield* Effect.gen(function* () {
+          const remote = yield* RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization;
+          const firstFailure = yield* remote
+            .authorizeDpop({ expectedEnvironmentId: ENVIRONMENT_ID })
+            .pipe(Effect.flip);
+          expect(firstFailure).toMatchObject({
+            _tag: "ConnectionTransientError",
+            reason: "network",
+          });
+          yield* Effect.promise(() => Promise.resolve());
+          expect(closed).toEqual([1]);
+
+          const recovered = yield* remote.authorizeDpop({ expectedEnvironmentId: ENVIRONMENT_ID });
+          expect(recovered.socketUrl).toContain("ws://127.0.0.1:49202/");
+        }).pipe(Effect.provide(harness.layer));
+        expect(openCount).toBe(2);
+      }),
+  );
 });
