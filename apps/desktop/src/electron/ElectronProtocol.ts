@@ -94,6 +94,7 @@ function makeDesktopContentSecurityPolicy(input: DesktopProtocolRegistrationInpu
     "frame-src 'self' blob: http: https:",
     "object-src 'self' blob: http: https:",
     "form-action 'self'",
+    "frame-ancestors 'none'",
   ].join("; ");
 }
 
@@ -220,6 +221,9 @@ const serveDesktopAsset = Effect.fn("desktop.protocol.serveAsset")(function* (
   }
   const pathname = Option.getOrNull(Option.liftThrowable(decodeURIComponent)(url.pathname));
   if (pathname === null || pathname.includes("\0")) return new Response(null, { status: 400 });
+  if (pathname === "/.cove-assets" || pathname.startsWith("/.cove-assets/")) {
+    return new Response(null, { status: 404 });
+  }
   const root = path.resolve(assetDirectory);
   const assetPath = path.resolve(root, `.${pathname}`);
   if (assetPath !== root && !assetPath.startsWith(root + path.sep)) {

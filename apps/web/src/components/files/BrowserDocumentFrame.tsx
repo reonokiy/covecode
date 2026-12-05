@@ -30,13 +30,16 @@ import {
 import {
   lazy,
   type ReactNode,
+  type RefObject,
   Suspense,
+  type SyntheticEvent,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
+import { useSandboxedFrameSrc } from "~/assets/sandboxedFrameSrc";
 import { isElectron } from "~/env";
 import { FileSurfaceLoading } from "./fileSurfaceChrome";
 import type { PdfViewState } from "./PdfViewer";
@@ -211,6 +214,36 @@ const showRevision =
 // A page whose load never fires (a stalled subresource) must not pin the previous revision.
 const FILE_DOCUMENT_SWAP_TIMEOUT_MS = 5_000;
 
+function FileDocumentFrame({
+  revision,
+  isNext,
+  ref,
+  title,
+  onLoad,
+}: {
+  readonly revision: FileDocumentRevision;
+  readonly isNext: boolean;
+  readonly ref: RefObject<HTMLIFrameElement | null>;
+  readonly title: string;
+  readonly onLoad?: ((event: SyntheticEvent<HTMLIFrameElement>) => void) | undefined;
+}) {
+  const resolved = useSandboxedFrameSrc(revision.src);
+  if (resolved.status !== "ready") return null;
+  return (
+    <iframe
+      ref={ref}
+      src={resolved.src}
+      title={title}
+      className="absolute inset-0 size-full border-0"
+      style={{ backgroundColor: "Canvas" }}
+      sandbox="allow-scripts allow-forms allow-popups allow-downloads"
+      inert={isNext}
+      aria-hidden={isNext ? true : undefined}
+      onLoad={onLoad}
+    />
+  );
+}
+
 // URL renewals keep a revision's first URL, so they do not discard form input or scroll. A new
 // revision loads beneath the page on screen, takes its scroll position and replaces it once
 // painted, so no blank frame shows and the reader keeps their place.
@@ -268,16 +301,12 @@ function FileDocument(props: {
     <div className="relative min-h-0 flex-1">
       {[next, frames.shown].map((revision) =>
         revision === null ? null : (
-          <iframe
+          <FileDocumentFrame
             key={revision.key}
+            revision={revision}
+            isNext={revision === next}
             ref={revision === next ? nextFrame : shownFrame}
-            src={revision.src}
             title={props.title}
-            className="absolute inset-0 size-full border-0"
-            style={{ backgroundColor: "Canvas" }}
-            sandbox="allow-scripts allow-forms allow-popups allow-downloads"
-            inert={revision === next}
-            aria-hidden={revision === next ? true : undefined}
             onLoad={
               revision === next
                 ? (event) => {
@@ -317,6 +346,8 @@ export function HtmlRenderDocument(props: {
     () =>
       `${props.src.split("#", 1)[0]}${htmlRenderThemeFragment(theme)}${props.containScroll ? HTML_RENDER_CONTAIN_SCROLL_FRAGMENT : ""}`,
   );
+  const resolvedSrc = useSandboxedFrameSrc(src);
+  const frameSrc = resolvedSrc.status === "ready" ? resolvedSrc.src : null;
   const [loaded, setLoaded] = useState(false);
   const [expandedImage, setExpandedImage] = useState<ExpandedImagePreview | null>(null);
   const postTheme = () => {
@@ -439,6 +470,7 @@ export function HtmlRenderDocument(props: {
   // Attach at commit because a fast page may post its initial height before passive effects run.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- attaches a window message listener for the iframe at commit, before its first height post
   useLayoutEffect(() => {
+    if (frameSrc === null) return;
     const frame = frameRef.current;
     if (frame === null) return;
     const onMessage = (event: MessageEvent) => {
@@ -446,28 +478,30 @@ export function HtmlRenderDocument(props: {
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, []);
+  }, [frameSrc]);
   return (
     <>
-      <iframe
-        ref={frameRef}
-        src={src}
-        title={props.title}
-        // Never allow-same-origin: the opaque origin keeps the page out of the app's session.
-        sandbox="allow-scripts allow-forms"
-        // Lets a page's video or image viewer take the screen.
-        allow="fullscreen"
-        loading="lazy"
-        onLoad={() => {
-          setLoaded(true);
-          // Covers a theme change that landed while the page was loading.
-          postTheme();
-          postShortcuts();
-        }}
-        // Match the blank document's scheme to avoid dark-mode white flashes, then follow the app after load.
-        className={cn("border-0 scheme-light", props.className)}
-        style={loaded ? { colorScheme: theme.appearance } : undefined}
-      />
+      {frameSrc !== null ? (
+        <iframe
+          ref={frameRef}
+          src={frameSrc}
+          title={props.title}
+          // Never allow-same-origin: the opaque origin keeps the page out of the app's session.
+          sandbox="allow-scripts allow-forms"
+          // Lets a page's video or image viewer take the screen.
+          allow="fullscreen"
+          loading="lazy"
+          onLoad={() => {
+            setLoaded(true);
+            // Covers a theme change that landed while the page was loading.
+            postTheme();
+            postShortcuts();
+          }}
+          // Match the blank document's scheme to avoid dark-mode white flashes, then follow the app after load.
+          className={cn("border-0 scheme-light", props.className)}
+          style={loaded ? { colorScheme: theme.appearance } : undefined}
+        />
+      ) : null}
       {expandedImage !== null ? (
         <ExpandedImageDialog preview={expandedImage} onClose={() => setExpandedImage(null)} />
       ) : null}
