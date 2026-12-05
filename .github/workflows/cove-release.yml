@@ -190,6 +190,17 @@ jobs:
     with:
       version: ${{ needs.bundle.outputs.version }}
 
+  mobile_ios:
+    needs: bundle
+    permissions:
+      contents: read
+    uses: ./.github/workflows/cove-mobile-testflight.yml
+    secrets: inherit
+    with:
+      profile: testflight
+      submit: true
+      what_to_test: Release v${{ needs.bundle.outputs.version }} (${{ needs.bundle.outputs.channel }})
+
   publish:
     needs: [bundle, desktop, control_panel, web]
     runs-on: ubuntu-24.04
