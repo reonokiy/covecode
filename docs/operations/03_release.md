@@ -6,7 +6,7 @@ Unified release workflow: `.github/workflows/cove-release.yml`. Beta is a produc
 
 - **Stable (`vX.Y.Z` tag):** Builds that exact commit, signs and launch-checks every desktop target, publishes the `latest` updater manifests, publishes the `control-panel` and `web` container images for that version, and publishes `covecode` to npm under `latest`.
 - **Nightly (`vX.Y.Z-nightly.YYYYMMDD.N` tag):** The same jobs on the `nightly` updater channel, published as a GitHub prerelease that is never marked latest, and published to npm as `covecode` under `nightly`.
-- The workflow rejects any other tag, and any commit that is not an ancestor of `main`. There is no dispatch input and no preview channel: validate a branch with normal CI, and release only by tagging. Do not push a tag to test the workflow.
+- **Preferred trigger (`workflow_dispatch` on `main`):** Dispatch **Release Cove Code** from `main` with `channel=nightly|stable` (leave `version` blank to auto-increment from the latest `vX.Y.Z` tag, or pass a version without `v`). Running on `refs/heads/main` shares GitHub Actions caches across releases for all platforms; `publish` creates the release tag on the built commit when publishing the draft. Pushing a `vX.Y.Z` or `vX.Y.Z-nightly.YYYYMMDD.N` tag directly also works for a specific `main`-ancestor commit (other tags and non-`main`-ancestor commits are rejected). Validate branches with normal CI; never push a tag or dispatch a release just to test the workflow.
 - **PR macOS previews:** Applying the `preview:mac` label builds the PR's JS bundle with no secrets, then packages and signs it from `main` and publishes to the rolling `desktop-preview` prerelease. One-shot per commit; the label is removed automatically.
 
 ## Critical release invariants
@@ -35,7 +35,7 @@ Relay-client tracing is optional. Set `T3CODE_RELAY_CLIENT_OTLP_TRACES_URL` and 
 
 ## Mobile releases
 
-- **Cove Code iOS TestFlight:** `.github/workflows/cove-mobile-testflight.yml` (**Cove Mobile TestFlight**) runs automatically via `.github/workflows/cove-release.yml` on every stable and nightly release tag in parallel with desktop, control-panel, and web jobs (without blocking release publication), building `net.nokiy.cove` (plus `net.nokiy.cove.widgets` and `net.nokiy.cove.sharing` under App Group `group.net.nokiy.cove`) on GitHub's `xcode-27` runner via `eas build --local` (with Rust `aarch64-apple-ios` for `native/cove-p2p`) and submitting the `testflight` (`3.0.0`) IPA via `eas submit` with the release tag in `what_to_test`. It also supports manual `workflow_dispatch`.
+- **Cove Code iOS TestFlight:** `.github/workflows/cove-mobile-testflight.yml` (**Cove Mobile TestFlight**) runs via `.github/workflows/cove-release.yml` in two phases: `mobile_ios` builds `net.nokiy.cove` (plus `net.nokiy.cove.widgets` and `net.nokiy.cove.sharing` under App Group `group.net.nokiy.cove`) on GitHub's `xcode-27` runner via `eas build --local` (`submit: false`, with Rust `aarch64-apple-ios` for `native/cove-p2p`) as a build dependency of `publish`, and once `publish` completes, `publish_mobile_ios` submits the `testflight` (`3.0.0`) IPA artifact on `ubuntu-24.04` (in parallel with `publish_cli`) with the release tag in `what_to_test`. Standalone manual `workflow_dispatch` on **Cove Mobile TestFlight** still builds and submits in one run.
 - **iOS TestFlight / App Store (upstream `pingdotgg/t3code` workflow):** Merges to `main` in the upstream **Mobile EAS Production** workflow publish compatible OTAs and build TestFlight prereleases (`testflight` profile at `3.0.0`). To cut an App Store build, dispatch **Mobile EAS Production** (`mode=build`, `profile=production`, `platform=ios`, explicit version). Before shipping `3.0.0` to the App Store, advance `build.testflight.env.T3CODE_MOBILE_VERSION` in `apps/mobile/eas.json` to the next unreleased major.
 - **Android APK mirror:** `.github/workflows/mobile-android-apk.yml` polls Google Play Alpha hourly and mirrors new Play-signed universal APKs to `android-beta-<build-number>` prereleases (`GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`). Nightlies attach the latest internal-testing APK when available.
 
@@ -74,6 +74,6 @@ npm requires the package to exist on the registry before Trusted Publishing can 
 ## Ongoing stable release checklist
 
 1. Verify the latest nightly: install it, launch every desktop target, and check the nightly updater channel for regressions.
-2. Push the `vX.Y.Z` tag for the commit you verified.
-3. Confirm the run reports `stable` and that `bundle` → `desktop` → `control_panel`/`web` → `publish` → `publish_cli` all succeed.
+2. Dispatch **Release Cove Code** from `main` with `channel=stable` (or push a `vX.Y.Z` tag for the specific commit you verified).
+3. Confirm the run reports `stable` and that `bundle` → `desktop` / `control_panel` / `web` / `mobile_ios` → `publish` → `publish_cli` / `publish_mobile_ios` all succeed.
 4. Smoke-test the published artifacts, including a server update from the previous version that applies migrations and reconnects.
