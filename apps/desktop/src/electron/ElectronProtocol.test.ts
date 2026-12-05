@@ -49,10 +49,17 @@ describe("ElectronProtocol", () => {
       const page = yield* request("/settings/connections");
       assert.equal(yield* Effect.promise(() => page.text()), "<html>app</html>");
       assert.include(page.headers.get("content-security-policy") ?? "", "default-src 'self'");
+      assert.include(page.headers.get("content-security-policy") ?? "", "frame-ancestors 'none'");
       const dottedRoute = yield* request("/environment/thread.with.dots", {
         headers: { accept: "text/html" },
       });
       assert.equal(yield* Effect.promise(() => dottedRoute.text()), "<html>app</html>");
+
+      const tunnelAsset = yield* request(
+        "/.cove-assets/client-1/0123456789abcdef0123456789abcdef.cove.invalid/11111111-1111-1111-1111-111111111111",
+        { headers: { accept: "text/html,application/xhtml+xml" } },
+      );
+      assert.equal(tunnelAsset.status, 404);
 
       const script = yield* request("/app.js?v=1");
       assert.equal(yield* Effect.promise(() => script.text()), "export default 1;");

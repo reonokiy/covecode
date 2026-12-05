@@ -25,6 +25,7 @@ import { useEffect, useRef, useState, type FocusEvent, type ToggleEvent } from "
 import { flushSync } from "react-dom";
 
 import { useLongLivedAssetUrl } from "~/assets/longLivedAssetUrls";
+import { useSandboxedFrameSrc } from "~/assets/sandboxedFrameSrc";
 import { APP_BASE_NAME, APP_VERSION } from "~/branding";
 import { isConfirmDialogActive, requestConfirmDialog } from "~/confirmDialog";
 import { useHtmlRenderTheme } from "~/hooks/useHtmlRenderTheme";
@@ -139,6 +140,8 @@ export function McpAppFrame(props: {
     url.searchParams.set(MCP_APP_COLOR_SCHEME_PARAM, theme.appearance);
     setSrc(url.toString());
   }
+  const resolvedSrc = useSandboxedFrameSrc(src);
+  const frameSrc = resolvedSrc.status === "ready" ? resolvedSrc.src : null;
 
   const detail = useTurnItemDetail({
     environmentId: props.environmentId,
@@ -425,7 +428,7 @@ export function McpAppFrame(props: {
   useEffect(() => {
     if (toolCall !== undefined) hostRef.current?.setToolCall(toolCall);
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Each new document needs the call.
-  }, [toolCall, src, documentGeneration]);
+  }, [toolCall, frameSrc, documentGeneration]);
 
   if (closed) {
     return (
@@ -505,10 +508,10 @@ export function McpAppFrame(props: {
               The <Var>{app.server}</Var> app left its page and was stopped
             </T>
           </p>
-        ) : src !== null ? (
+        ) : frameSrc !== null ? (
           <iframe
             ref={attachFrame}
-            src={src}
+            src={frameSrc}
             title={gt("{server} app", { server: app.server })}
             // Omitting allow-same-origin isolates the app from the session.
             sandbox="allow-scripts allow-forms"
@@ -517,7 +520,7 @@ export function McpAppFrame(props: {
             className={cn("block w-full border-0", fullscreen ? "min-h-0 flex-1" : "h-full")}
             style={{ colorScheme: theme.appearance }}
           />
-        ) : asset._tag === "Failure" ? (
+        ) : asset._tag === "Failure" || resolvedSrc.status === "error" ? (
           <p className="flex size-full items-center justify-center text-muted-foreground text-xs">
             <T>
               Unable to load the <Var>{app.server}</Var> app

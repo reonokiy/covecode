@@ -53,6 +53,53 @@ describe("HtmlRenderDocument", () => {
     expect(onContentHeight).toHaveBeenCalledTimes(1);
   });
 
+  it("loads same-origin /.cove-assets/ tunnel pages through a revocable blob URL", async () => {
+    const tunnelUrl = `${window.location.origin}/.cove-assets/owner-1/0123456789abcdef0123456789abcdef.cove.invalid/11111111-1111-1111-1111-111111111111`;
+    const html = `<!doctype html><html><body><p>Tunnel HTML</p><script>if (location.hash.includes("t3-theme=")) parent.postMessage(${JSON.stringify(sizeChanged(456))}, "*");</script></body></html>`;
+    const originalFetch = window.fetch.bind(window);
+    const fetchSpy = vi.spyOn(window, "fetch").mockImplementation((input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url === tunnelUrl) {
+        return Promise.resolve(
+          new Response(html, {
+            status: 200,
+            headers: { "content-type": "text/html; charset=utf-8" },
+          }),
+        );
+      }
+      return originalFetch(input, init);
+    });
+    const revokeSpy = vi.spyOn(URL, "revokeObjectURL");
+    using _spies = {
+      [Symbol.dispose]: () => {
+        fetchSpy.mockRestore();
+        revokeSpy.mockRestore();
+      },
+    };
+    const onContentHeight = vi.fn();
+    let blobSrc = "";
+    {
+      await using screen = await render(
+        <HtmlRenderDocument
+          src={tunnelUrl}
+          title="Tunnel Report"
+          onContentHeight={onContentHeight}
+        />,
+      );
+      await vi.waitFor(() => expect(onContentHeight).toHaveBeenCalledWith(456));
+      const iframe = screen.container.querySelector("iframe");
+      expect(iframe).not.toBeNull();
+      expect(iframe?.src.startsWith("blob:")).toBe(true);
+      expect(iframe?.src).toContain("#t3-theme=");
+      blobSrc = iframe?.src.split("#", 1)[0] ?? "";
+    }
+    expect(fetchSpy).toHaveBeenCalledWith(
+      tunnelUrl,
+      expect.objectContaining({ credentials: "omit" }),
+    );
+    expect(revokeSpy).toHaveBeenCalledWith(blobSrc);
+  });
+
   it("opens a clicked image with the other images of its block in the viewer", async () => {
     const swatch = (color: string) =>
       `data:image/svg+xml,${encodeURIComponent(
