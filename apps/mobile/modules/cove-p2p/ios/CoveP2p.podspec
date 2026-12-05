@@ -9,14 +9,14 @@ Pod::Spec.new do |s|
   s.static_framework = true
   s.dependency 'ExpoModulesCore'
   s.source_files = '*.{swift,h}'
-  s.libraries = 'dns_sd'
-  s.frameworks = 'Security', 'SystemConfiguration'
+  s.frameworks = 'Security'
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES' }
-  s.user_target_xcconfig = { 'OTHER_LDFLAGS' => '$(inherited) "$(BUILT_PRODUCTS_DIR)/libcove_p2p.a"' }
+  s.user_target_xcconfig = { 'OTHER_LDFLAGS' => '$(inherited) "$(PODS_CONFIGURATION_BUILD_DIR)/CoveP2p/libcove_p2p.a"' }
   s.script_phase = {
     :name => 'Build Cove Rust transport',
     :execution_position => :before_compile,
     :script => 'bash "$PODS_TARGET_SRCROOT/../build-native.sh" ios',
+    :output_files => ['$(PODS_CONFIGURATION_BUILD_DIR)/CoveP2p/libcove_p2p.a'],
     :always_out_of_date => '1'
   }
 end

@@ -6,12 +6,16 @@ mod proxy;
 mod streams;
 #[cfg(test)]
 mod tests;
+#[cfg(any(target_os = "ios", test))]
+mod transport;
 
 use behaviour::{Behaviour, BehaviourEvent};
 use futures::StreamExt;
+#[cfg(not(target_os = "ios"))]
+use libp2p::mdns;
 use libp2p::{
-    Multiaddr, PeerId, Swarm, SwarmBuilder, dcutr, identify, mdns, multiaddr::Protocol, noise,
-    relay, swarm::SwarmEvent, yamux,
+    Multiaddr, PeerId, Swarm, SwarmBuilder, dcutr, identify, multiaddr::Protocol, noise, relay,
+    swarm::SwarmEvent, yamux,
 };
 use serde::Deserialize;
 use std::{io, net::Ipv4Addr, time::Duration};
@@ -53,6 +57,7 @@ fn target_address(address: &str, target: PeerId, circuit: bool) -> Result<Multia
 }
 
 // The derive generates event forwarding for mDNS's dummy handler, whose events are Infallible.
+#[cfg(not(target_os = "ios"))]
 #[allow(unreachable_code)]
 mod behaviour {
     use super::{dcutr, identify, mdns, relay, streams};
@@ -61,6 +66,20 @@ mod behaviour {
     #[derive(NetworkBehaviour)]
     pub(super) struct Behaviour {
         pub(super) mdns: Toggle<mdns::tokio::Behaviour>,
+        pub(super) relay: relay::client::Behaviour,
+        pub(super) identify: identify::Behaviour,
+        pub(super) dcutr: dcutr::Behaviour,
+        pub(super) streams: streams::Streams,
+    }
+}
+
+#[cfg(target_os = "ios")]
+mod behaviour {
+    use super::{dcutr, identify, relay, streams};
+    use libp2p::swarm::NetworkBehaviour;
+
+    #[derive(NetworkBehaviour)]
+    pub(super) struct Behaviour {
         pub(super) relay: relay::client::Behaviour,
         pub(super) identify: identify::Behaviour,
         pub(super) dcutr: dcutr::Behaviour,
@@ -211,6 +230,7 @@ pub async fn open(endpoint: Endpoint) -> Result<Tunnel, Error> {
     let addresses = dial_addresses(&endpoint, peer);
     let lan_only = endpoint.discovery_base_url.is_some();
     let discover_lan = lan_only || endpoint.relays.is_empty();
+    #[cfg(not(target_os = "ios"))]
     let mut swarm = SwarmBuilder::with_new_identity()
         .with_tokio()
         .with_tcp(
@@ -224,7 +244,7 @@ pub async fn open(endpoint: Endpoint) -> Result<Tunnel, Error> {
         .with_relay_client(noise::Config::new, yamux::Config::default)?
         .with_behaviour(move |key, relay| -> Result<_, Error> {
             Ok(Behaviour {
-                mdns: if discover_lan && !cfg!(target_os = "ios") {
+                mdns: if discover_lan {
                     Some(mdns::tokio::Behaviour::new(
                         mdns::Config {
                             query_interval: Duration::from_secs(10),
@@ -236,6 +256,24 @@ pub async fn open(endpoint: Endpoint) -> Result<Tunnel, Error> {
                     None
                 }
                 .into(),
+                relay,
+                streams: streams::Streams::default(),
+                identify: identify::Behaviour::new(identify::Config::new(
+                    "/cove/1".into(),
+                    key.public(),
+                )),
+                dcutr: dcutr::Behaviour::new(key.public().to_peer_id()),
+            })
+        })?
+        .with_swarm_config(|config| config.with_idle_connection_timeout(Duration::from_secs(90)))
+        .build();
+    #[cfg(target_os = "ios")]
+    let mut swarm = SwarmBuilder::with_new_identity()
+        .with_tokio()
+        .with_other_transport(transport::build_transport)?
+        .with_relay_client(noise::Config::new, yamux::Config::default)?
+        .with_behaviour(move |key, relay| -> Result<_, Error> {
+            Ok(Behaviour {
                 relay,
                 streams: streams::Streams::default(),
                 identify: identify::Behaviour::new(identify::Config::new(

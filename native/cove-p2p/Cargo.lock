@@ -426,6 +426,7 @@ dependencies = [
  "hyper-util",
  "jni 0.21.1",
  "libp2p",
+ "libp2p-websocket",
  "ndk-context",
  "serde",
  "serde_json",
