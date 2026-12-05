@@ -1,0 +1,270 @@
+name: Cove Mobile TestFlight
+
+# Builds the Cove Code iOS IPA on GitHub's macOS runner via `eas build --local`
+# (including the Rust cove-p2p transport) and submits it to TestFlight via
+# `eas submit`. Keeps upstream `mobile-eas-production.yml` unmodified.
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: "EAS profile (testflight builds 3.0.0; production builds app.config.ts version)"
+        required: true
+        type: choice
+        default: testflight
+        options:
+          - testflight
+          - production
+      submit:
+        description: "Submit the built IPA to App Store Connect / TestFlight"
+        required: true
+        type: boolean
+        default: true
+      what_to_test:
+        description: "Optional TestFlight 'What to Test' release notes"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cove-mobile-testflight
+  cancel-in-progress: false
+
+jobs:
+  ios:
+    name: iOS ${{ inputs.profile }}
+    if: github.repository == 'reonokiy/covecode'
+    runs-on: xcode-27
+    timeout-minutes: 90
+    env:
+      APP_VARIANT: production
+      NODE_OPTIONS: --max-old-space-size=8192
+      COVE_EAS_PROJECT_ID: ${{ vars.COVE_EAS_PROJECT_ID }}
+      COVE_APPLE_TEAM_ID: ${{ vars.COVE_APPLE_TEAM_ID }}
+      COVE_EXPO_OWNER: ${{ vars.COVE_EXPO_OWNER || 'reonokiy' }}
+    steps:
+      # No sparse-checkout: `eas build --local` archives the repo via
+      # `git clone --depth 1 file://<workspace>`, which fails on partial clones.
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+
+      - name: Drop checkout credentials
+        uses: ./.github/actions/drop-checkout-credentials
+
+      - name: Validate configuration
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN || secrets.EXPO_PRODUCTION_TOKEN }}
+          COVE_EAS_PROJECT_ID: ${{ vars.COVE_EAS_PROJECT_ID }}
+          COVE_APPLE_TEAM_ID: ${{ vars.COVE_APPLE_TEAM_ID }}
+          COVE_ASC_APP_ID: ${{ vars.COVE_ASC_APP_ID }}
+          COVECODE_RELAY_URL: ${{ vars.COVECODE_RELAY_URL }}
+          T3CODE_RELAY_URL: ${{ vars.T3CODE_RELAY_URL }}
+          PROFILE: ${{ inputs.profile }}
+          SUBMIT: ${{ inputs.submit }}
+        run: |
+          missing=0
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::Missing EXPO_TOKEN (or EXPO_PRODUCTION_TOKEN) repository secret."
+            missing=1
+          fi
+          if [ -z "$COVE_EAS_PROJECT_ID" ]; then
+            echo "::error::Missing COVE_EAS_PROJECT_ID repository variable."
+            missing=1
+          fi
+          if [ -z "$COVE_APPLE_TEAM_ID" ]; then
+            echo "::error::Missing COVE_APPLE_TEAM_ID repository variable."
+            missing=1
+          fi
+          if [ "$SUBMIT" = "true" ] && [ -z "$COVE_ASC_APP_ID" ]; then
+            has_asc_app_id="$(
+              node --input-type=module -e '
+                import fs from "node:fs";
+                const eas = JSON.parse(fs.readFileSync("apps/mobile/eas.json", "utf8"));
+                const profile = process.env.PROFILE || "production";
+                const id = eas.submit?.[profile]?.ios?.ascAppId || eas.submit?.production?.ios?.ascAppId;
+                process.stdout.write(id ? "true" : "false");
+              '
+            )"
+            if [ "$has_asc_app_id" != "true" ]; then
+              echo "::error::Missing COVE_ASC_APP_ID repository variable (and apps/mobile/eas.json does not define submit.<profile>.ios.ascAppId)."
+              missing=1
+            fi
+          fi
+          if [ "$missing" -ne 0 ]; then
+            exit 1
+          fi
+          if [ -n "$COVECODE_RELAY_URL" ]; then
+            printf 'COVECODE_RELAY_URL=%s\n' "$COVECODE_RELAY_URL" >> "$GITHUB_ENV"
+          elif [ -n "$T3CODE_RELAY_URL" ]; then
+            printf 'T3CODE_RELAY_URL=%s\n' "$T3CODE_RELAY_URL" >> "$GITHUB_ENV"
+          fi
+
+      - name: Select Xcode 27
+        run: |
+          xcode=""
+          if [ -d "/Applications/Xcode_27.1.app" ]; then
+            xcode="/Applications/Xcode_27.1.app"
+          else
+            xcode="$(find /Applications -maxdepth 1 \( -type d -o -type l \) -name 'Xcode_27*.app' 2>/dev/null | (sort -V 2>/dev/null || sort) | tail -n 1 || true)"
+          fi
+
+          if [ -n "$xcode" ]; then
+            sudo xcode-select -s "$xcode/Contents/Developer"
+          elif ! xcodebuild -version | grep -q '^Xcode 27\.'; then
+            find /Applications -maxdepth 1 \( -type d -o -type l \) -name 'Xcode*.app' || true
+            echo "::error::Xcode 27 is not installed on this runner."
+            exit 1
+          fi
+
+          xcode_version="$(xcodebuild -version | head -n 1)"
+          echo "$xcode_version"
+          xcodebuild -version
+          echo "- Xcode: \`$xcode_version\`" >> "$GITHUB_STEP_SUMMARY"
+
+      # Required for `eas build --local` to import the Apple Distribution certificate.
+      - name: Install Apple WWDR G3 intermediate
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/AppleWWDRCAG3.cer" https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer
+          sudo security add-certificates -k /Library/Keychains/System.keychain "$RUNNER_TEMP/AppleWWDRCAG3.cer" || true
+          security find-certificate -c "Apple Worldwide Developer Relations" /Library/Keychains/System.keychain | grep labl
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+          targets: aarch64-apple-ios
+
+      - name: Cache Cargo
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: cove-mobile-cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('native/cove-p2p/Cargo.lock') }}
+          restore-keys: |
+            cove-mobile-cargo-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Verify Rust toolchain
+        run: |
+          rustc --version
+          rustup target list --installed | grep -qx aarch64-apple-ios
+
+      - name: Setup Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: package.json
+
+      - name: Enable corepack
+        run: |
+          npm install --global corepack@latest
+          corepack enable
+          pnpm --version
+
+      - id: pnpm_store
+        name: Resolve pnpm store
+        run: echo "path=$(pnpm store path)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache pnpm store
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm_store.outputs.path }}
+          key: cove-mobile-pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json') }}
+          restore-keys: |
+            cove-mobile-pnpm-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Install mobile dependencies
+        run: pnpm install --frozen-lockfile --prefer-offline --filter=@t3tools/mobile...
+
+      - name: Setup EAS
+        uses: expo/expo-github-action@c7b66a9c327a43a8fa7c0158e7f30d6040d2481e # v8.2.1
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN || secrets.EXPO_PRODUCTION_TOKEN }}
+          packager: npm
+
+      - name: Ensure iOS build tools
+        run: |
+          command -v pod || sudo gem install cocoapods --no-document
+          command -v fastlane || brew install fastlane
+          pod --version
+          fastlane --version | tail -1
+
+      - name: Build iOS IPA
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN || secrets.EXPO_PRODUCTION_TOKEN }}
+          MOBILE_SOURCEMAPS_R2: ${{ secrets.MOBILE_SOURCEMAPS_R2 }}
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          # Use a real path without /var -> /private/var symlink, which breaks expo-widgets bundling.
+          eas_build_root="$(cd "$RUNNER_TEMP" && pwd -P)"
+          export EAS_LOCAL_BUILD_WORKINGDIR="$eas_build_root/eas-build"
+          eas build --local --platform ios --profile "$PROFILE" --non-interactive --output "$RUNNER_TEMP/covecode.ipa"
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cove-mobile-ios-${{ inputs.profile }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/covecode.ipa
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Submit to TestFlight
+        if: ${{ inputs.submit }}
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN || secrets.EXPO_PRODUCTION_TOKEN }}
+          COVE_ASC_APP_ID: ${{ vars.COVE_ASC_APP_ID }}
+          PROFILE: ${{ inputs.profile }}
+          WHAT_TO_TEST: ${{ inputs.what_to_test }}
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const path = "eas.json";
+          const config = JSON.parse(fs.readFileSync(path, "utf8"));
+          const profile = process.env.PROFILE || "production";
+          const existing =
+            config.submit?.[profile]?.ios?.ascAppId ||
+            config.submit?.production?.ios?.ascAppId;
+          if (!existing) {
+            const ascAppId = process.env.COVE_ASC_APP_ID?.trim();
+            if (!ascAppId) {
+              throw new Error("COVE_ASC_APP_ID is required when eas.json does not define ascAppId");
+            }
+            config.submit ??= {};
+            config.submit.production ??= {};
+            config.submit.production.ios ??= {};
+            config.submit.production.ios.ascAppId = ascAppId;
+            fs.writeFileSync(path, JSON.stringify(config, null, 2) + "\n");
+          }
+          NODE
+          args=(submit --platform ios --profile "$PROFILE" --path "$RUNNER_TEMP/covecode.ipa" --non-interactive)
+          if [ -n "$WHAT_TO_TEST" ]; then
+            args+=(--what-to-test "$WHAT_TO_TEST")
+          fi
+          eas "${args[@]}"
+
+      - name: Summarize
+        working-directory: apps/mobile
+        env:
+          PROFILE: ${{ inputs.profile }}
+          SUBMIT: ${{ inputs.submit }}
+        run: |
+          if [ "$PROFILE" = "testflight" ]; then
+            version="$(node -p 'require("./eas.json").build.testflight.env.T3CODE_MOBILE_VERSION')"
+          else
+            version="$(npx expo config --json --type public | sed -n '/^{/,$p' | jq -r '.version')"
+          fi
+          sha="$(git rev-parse HEAD)"
+          {
+            echo "## Cove Mobile iOS ($PROFILE)"
+            echo
+            echo "- Profile: \`$PROFILE\`"
+            echo "- App version: \`$version\`"
+            echo "- Commit: \`$sha\`"
+            echo "- Submitted to TestFlight: \`$SUBMIT\`"
+          } >> "$GITHUB_STEP_SUMMARY"
