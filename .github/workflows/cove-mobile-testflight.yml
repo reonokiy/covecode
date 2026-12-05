@@ -17,11 +17,6 @@ on:
         required: false
         type: boolean
         default: true
-      what_to_test:
-        description: "Optional TestFlight 'What to Test' release notes"
-        required: false
-        type: string
-        default: ""
     secrets:
       EXPO_TOKEN:
         required: false
@@ -48,10 +43,6 @@ on:
         required: true
         type: boolean
         default: true
-      what_to_test:
-        description: "Optional TestFlight 'What to Test' release notes"
-        required: false
-        type: string
 
 permissions:
   contents: read
@@ -283,7 +274,6 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN || secrets.EXPO_PRODUCTION_TOKEN }}
           COVE_ASC_APP_ID: ${{ vars.COVE_ASC_APP_ID }}
           PROFILE: ${{ inputs.profile }}
-          WHAT_TO_TEST: ${{ inputs.what_to_test }}
         run: |
           node --input-type=module <<'NODE'
           import fs from "node:fs";
@@ -305,11 +295,7 @@ jobs:
             fs.writeFileSync(path, JSON.stringify(config, null, 2) + "\n");
           }
           NODE
-          args=(submit --platform ios --profile "$PROFILE" --path "$RUNNER_TEMP/covecode.ipa" --non-interactive)
-          if [ -n "$WHAT_TO_TEST" ]; then
-            args+=(--what-to-test "$WHAT_TO_TEST")
-          fi
-          eas "${args[@]}"
+          eas submit --platform ios --profile "$PROFILE" --path "$RUNNER_TEMP/covecode.ipa" --non-interactive
 
       - name: Summarize
         working-directory: apps/mobile
