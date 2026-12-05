@@ -2,8 +2,33 @@ name: Cove Mobile TestFlight
 
 # Builds the Cove Code iOS IPA on GitHub's macOS runner via `eas build --local`
 # (including the Rust cove-p2p transport) and submits it to TestFlight via
-# `eas submit`. Keeps upstream `mobile-eas-production.yml` unmodified.
+# `eas submit`. Triggered automatically by `cove-release.yml` on stable/nightly
+# tags, and also runnable manually via `workflow_dispatch`.
 on:
+  workflow_call:
+    inputs:
+      profile:
+        description: "EAS profile (testflight builds 3.0.0; production builds app.config.ts version)"
+        required: false
+        type: string
+        default: testflight
+      submit:
+        description: "Submit the built IPA to App Store Connect / TestFlight"
+        required: false
+        type: boolean
+        default: true
+      what_to_test:
+        description: "Optional TestFlight 'What to Test' release notes"
+        required: false
+        type: string
+        default: ""
+    secrets:
+      EXPO_TOKEN:
+        required: false
+      EXPO_PRODUCTION_TOKEN:
+        required: false
+      MOBILE_SOURCEMAPS_R2:
+        required: false
   workflow_dispatch:
     inputs:
       profile:
@@ -27,16 +52,15 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: cove-mobile-testflight
-  cancel-in-progress: false
-
 jobs:
   ios:
     name: iOS ${{ inputs.profile }}
     if: github.repository == 'reonokiy/covecode'
     runs-on: xcode-27
     timeout-minutes: 90
+    concurrency:
+      group: cove-mobile-testflight
+      cancel-in-progress: false
     env:
       APP_VARIANT: production
       NODE_OPTIONS: --max-old-space-size=8192
@@ -66,6 +90,10 @@ jobs:
           SUBMIT: ${{ inputs.submit }}
         run: |
           missing=0
+          if [ "$PROFILE" != "testflight" ] && [ "$PROFILE" != "production" ]; then
+            echo "::error::Invalid profile '$PROFILE'; expected testflight or production."
+            missing=1
+          fi
           if [ -z "$EXPO_TOKEN" ]; then
             echo "::error::Missing EXPO_TOKEN (or EXPO_PRODUCTION_TOKEN) repository secret."
             missing=1
