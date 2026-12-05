@@ -565,7 +565,7 @@ jobs:
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN || secrets.EXPO_PRODUCTION_TOKEN }}
           COVE_ASC_APP_ID: ${{ vars.COVE_ASC_APP_ID }}
-          WHAT_TO_TEST: Release v${{ needs.bundle.outputs.version }} (${{ needs.bundle.outputs.channel }})
+          RELEASE_LABEL: Release v${{ needs.bundle.outputs.version }} (${{ needs.bundle.outputs.channel }})
         run: |
           node --input-type=module <<'NODE'
           import fs from "node:fs";
@@ -590,11 +590,10 @@ jobs:
             --platform ios \
             --profile testflight \
             --path "$RUNNER_TEMP/mobile-ipa/covecode.ipa" \
-            --non-interactive \
-            --what-to-test "$WHAT_TO_TEST"
+            --non-interactive
           {
             echo "## Cove Mobile iOS TestFlight submission"
             echo
-            echo "- Release: \`$WHAT_TO_TEST\`"
+            echo "- Release: \`$RELEASE_LABEL\`"
             echo "- Profile: \`testflight\`"
           } >> "$GITHUB_STEP_SUMMARY"
