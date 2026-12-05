@@ -6,7 +6,7 @@ Unified release workflow: `.github/workflows/cove-release.yml`. Beta is a produc
 
 - **Stable (`vX.Y.Z` tag):** Builds that exact commit, signs and launch-checks every desktop target, publishes the `latest` updater manifests, publishes the `control-panel` and `web` container images for that version, and publishes `covecode` to npm under `latest`.
 - **Nightly (`vX.Y.Z-nightly.YYYYMMDD.N` tag):** The same jobs on the `nightly` updater channel, published as a GitHub prerelease that is never marked latest, and published to npm as `covecode` under `nightly`.
-- The workflow rejects any other tag, and any commit that is not an ancestor of `main`. There is no dispatch input and no preview channel: validate a branch with normal CI, and release only by tagging. Do not push a tag to test the workflow.
+- **Preferred trigger (`workflow_dispatch` on `main`):** Dispatch **Release Cove Code** from `main` with `channel=nightly|stable` (leave `version` blank to auto-increment from the latest `vX.Y.Z` tag, or pass a version without `v`). Running on `refs/heads/main` shares GitHub Actions caches across releases for all platforms; `publish` creates the release tag on the built commit when publishing the draft. Pushing a `vX.Y.Z` or `vX.Y.Z-nightly.YYYYMMDD.N` tag directly also works for a specific `main`-ancestor commit (other tags and non-`main`-ancestor commits are rejected). Validate branches with normal CI; never push a tag or dispatch a release just to test the workflow.
 - **PR macOS previews:** Applying the `preview:mac` label builds the PR's JS bundle with no secrets, then packages and signs it from `main` and publishes to the rolling `desktop-preview` prerelease. One-shot per commit; the label is removed automatically.
 
 ## Critical release invariants
@@ -74,6 +74,6 @@ npm requires the package to exist on the registry before Trusted Publishing can 
 ## Ongoing stable release checklist
 
 1. Verify the latest nightly: install it, launch every desktop target, and check the nightly updater channel for regressions.
-2. Push the `vX.Y.Z` tag for the commit you verified.
+2. Dispatch **Release Cove Code** from `main` with `channel=stable` (or push a `vX.Y.Z` tag for the specific commit you verified).
 3. Confirm the run reports `stable` and that `bundle` → `desktop` → `control_panel`/`web` → `publish` → `publish_cli` all succeed.
 4. Smoke-test the published artifacts, including a server update from the previous version that applies migrations and reconnects.

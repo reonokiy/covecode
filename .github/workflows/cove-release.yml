@@ -3,13 +3,27 @@ name: Release Cove Code
 on:
   push:
     tags: ["v[0-9]*.[0-9]*.[0-9]*"]
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Release channel"
+        required: true
+        type: choice
+        default: nightly
+        options:
+          - nightly
+          - stable
+      version:
+        description: "Optional version without 'v' (e.g. 0.1.1304; blank auto-increments from latest stable tag)"
+        required: false
+        type: string
 
 permissions:
   contents: read
   actions: read
 
 concurrency:
-  group: cove-release-${{ github.ref }}
+  group: cove-release-${{ github.event_name == 'workflow_dispatch' && format('dispatch-{0}', inputs.channel) || github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -17,6 +31,7 @@ jobs:
     if: github.repository == 'reonokiy/covecode'
     runs-on: ubuntu-24.04
     outputs:
+      tag: ${{ steps.version.outputs.tag }}
       version: ${{ steps.version.outputs.version }}
       channel: ${{ steps.version.outputs.channel }}
       npm_dist_tag: ${{ steps.version.outputs.npm_dist_tag }}
@@ -33,23 +48,136 @@ jobs:
           git checkout --detach "$GITHUB_SHA"
       - id: version
         name: Verify release tag and select channel
+        env:
+          DISPATCH_CHANNEL: ${{ inputs.channel }}
+          DISPATCH_VERSION: ${{ inputs.version }}
         run: |
-          number='(0|[1-9][0-9]*)'
-          version="v${number}[.]${number}[.]${number}"
-          if [[ "$GITHUB_REF_NAME" =~ ^${version}$ ]]; then
-            channel=stable
-            npm_dist_tag=latest
-          elif [[ "$GITHUB_REF_NAME" =~ ^${version}-nightly[.][0-9]{8}[.]${number}$ ]]; then
-            channel=nightly
-            npm_dist_tag=nightly
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
+              echo "::error::workflow_dispatch releases must run from refs/heads/main (received $GITHUB_REF)." >&2
+              exit 1
+            fi
+            node --input-type=module <<'NODE'
+            import { execFileSync } from "node:child_process";
+            import fs from "node:fs";
+
+            const STABLE_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+            const NIGHTLY_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-nightly\.(\d{8})\.(0|[1-9]\d*)$/;
+
+            const rawTags = execFileSync("git", ["ls-remote", "--tags", "origin", "refs/tags/v*"], {
+              encoding: "utf8",
+            });
+            const existingTags = new Set();
+            let highest = null;
+
+            for (const line of rawTags.split(/\r?\n/)) {
+              if (!line.trim()) continue;
+              const ref = line.split(/\s+/)[1] ?? "";
+              const tag = ref.replace(/^refs\/tags\//, "").replace(/\^\{\}$/, "");
+              if (!tag) continue;
+              existingTags.add(tag);
+
+              if (!tag.startsWith("v")) continue;
+              const match = STABLE_RE.exec(tag.slice(1));
+              if (!match) continue;
+              const parsed = [Number(match[1]), Number(match[2]), Number(match[3])];
+              if (
+                !highest ||
+                parsed[0] > highest[0] ||
+                (parsed[0] === highest[0] &&
+                  (parsed[1] > highest[1] ||
+                    (parsed[1] === highest[1] && parsed[2] > highest[2])))
+              ) {
+                highest = parsed;
+              }
+            }
+
+            const nextBase = highest ? `${highest[0]}.${highest[1]}.${highest[2] + 1}` : "0.1.0";
+            const channel = process.env.DISPATCH_CHANNEL || "nightly";
+            const rawVersion = (process.env.DISPATCH_VERSION || "").trim().replace(/^v/, "");
+
+            let version;
+            let npmDistTag;
+            if (channel === "stable") {
+              version = rawVersion || nextBase;
+              if (!STABLE_RE.test(version)) {
+                console.error(`::error::Expected stable version X.Y.Z; received '${version}'.`);
+                process.exit(1);
+              }
+              npmDistTag = "latest";
+            } else if (channel === "nightly") {
+              if (NIGHTLY_RE.test(rawVersion)) {
+                version = rawVersion;
+              } else {
+                const base = rawVersion || nextBase;
+                if (!STABLE_RE.test(base)) {
+                  console.error(
+                    `::error::Expected nightly base X.Y.Z or full X.Y.Z-nightly.YYYYMMDD.N; received '${rawVersion}'.`,
+                  );
+                  process.exit(1);
+                }
+                const today = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+                const prefix = `v${base}-nightly.${today}.`;
+                let maxN = 0;
+                for (const existing of existingTags) {
+                  if (!existing.startsWith(prefix)) continue;
+                  const suffix = existing.slice(prefix.length);
+                  if (/^(0|[1-9]\d*)$/.test(suffix)) {
+                    maxN = Math.max(maxN, Number(suffix));
+                  }
+                }
+                version = `${base}-nightly.${today}.${maxN + 1}`;
+              }
+              npmDistTag = "nightly";
+            } else {
+              console.error(`::error::Unsupported release channel '${channel}'.`);
+              process.exit(1);
+            }
+
+            const tag = `v${version}`;
+            if (existingTags.has(tag)) {
+              console.error(`::error::Release tag '${tag}' already exists on origin.`);
+              process.exit(1);
+            }
+
+            const outputFile = process.env.GITHUB_OUTPUT;
+            if (!outputFile) {
+              throw new Error("GITHUB_OUTPUT is not set");
+            }
+            fs.appendFileSync(
+              outputFile,
+              `tag=${tag}\nversion=${version}\nchannel=${channel}\nnpm_dist_tag=${npmDistTag}\n`,
+            );
+
+            const summaryFile = process.env.GITHUB_STEP_SUMMARY;
+            if (summaryFile) {
+              fs.appendFileSync(
+                summaryFile,
+                `- Dispatch release: \`${tag}\` (channel \`${channel}\`, npm \`${npmDistTag}\`)\n`,
+              );
+            }
+          NODE
           else
-            echo "::error::Expected vX.Y.Z or vX.Y.Z-nightly.YYYYMMDD.N"
-            exit 1
+            number='(0|[1-9][0-9]*)'
+            version="v${number}[.]${number}[.]${number}"
+            if [[ "$GITHUB_REF_NAME" =~ ^${version}$ ]]; then
+              channel=stable
+              npm_dist_tag=latest
+            elif [[ "$GITHUB_REF_NAME" =~ ^${version}-nightly[.][0-9]{8}[.]${number}$ ]]; then
+              channel=nightly
+              npm_dist_tag=nightly
+            else
+              echo "::error::Expected vX.Y.Z or vX.Y.Z-nightly.YYYYMMDD.N"
+              exit 1
+            fi
+            git merge-base --is-ancestor HEAD origin/main
+            {
+              echo "tag=$GITHUB_REF_NAME"
+              echo "version=${GITHUB_REF_NAME#v}"
+              echo "channel=$channel"
+              echo "npm_dist_tag=$npm_dist_tag"
+            } >> "$GITHUB_OUTPUT"
           fi
-          git merge-base --is-ancestor HEAD origin/main
-          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-          echo "channel=$channel" >> "$GITHUB_OUTPUT"
-          echo "npm_dist_tag=$npm_dist_tag" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/setup-ci-deps
       - name: Upload dependency verification
         id: dependency_verification
@@ -60,7 +188,9 @@ jobs:
           path: ${{ runner.temp }}/pnpm-metadata/lockfile-verified.jsonl
           if-no-files-found: ignore
           retention-days: 1
-      - run: node scripts/update-release-package-versions.ts "${GITHUB_REF_NAME#v}"
+      - env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        run: node scripts/update-release-package-versions.ts "$RELEASE_VERSION"
       - run: vp run build:desktop:bundle
       # Upload only the expected hidden file, without opting all build outputs into hidden uploads.
       - name: Stage web asset manifest
@@ -247,23 +377,27 @@ jobs:
           rm -f builder-debug.yml
           sha256sum cove-*.tar.gz cove-*.zip > SHA256SUMS
       - name: Publish container images
-        if: github.repository == 'reonokiy/covecode' && github.ref_type == 'tag'
+        if: github.repository == 'reonokiy/covecode'
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.bundle.outputs.tag }}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
 
           gzip -dc "${{ runner.temp }}/release-images/cove-cp-image.tar.gz" | docker load
-          docker tag "ghcr.io/reonokiy/cove-cp:$GITHUB_SHA" "ghcr.io/reonokiy/cove-cp:$GITHUB_REF_NAME"
-          docker push "ghcr.io/reonokiy/cove-cp:$GITHUB_REF_NAME"
+          docker tag "ghcr.io/reonokiy/cove-cp:$GITHUB_SHA" "ghcr.io/reonokiy/cove-cp:$RELEASE_TAG"
+          docker push "ghcr.io/reonokiy/cove-cp:$RELEASE_TAG"
 
           gzip -dc "${{ runner.temp }}/release-images/cove-web-image.tar.gz" | docker load
-          docker tag "ghcr.io/reonokiy/cove-web:$GITHUB_SHA" "ghcr.io/reonokiy/cove-web:$GITHUB_REF_NAME"
-          docker push "ghcr.io/reonokiy/cove-web:$GITHUB_REF_NAME"
+          docker tag "ghcr.io/reonokiy/cove-web:$GITHUB_SHA" "ghcr.io/reonokiy/cove-web:$RELEASE_TAG"
+          docker push "ghcr.io/reonokiy/cove-web:$RELEASE_TAG"
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           CHANNEL: ${{ needs.bundle.outputs.channel }}
+          RELEASE_TAG: ${{ needs.bundle.outputs.tag }}
+          RELEASE_VERSION: ${{ needs.bundle.outputs.version }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           flags=()
           title="Cove Code"
@@ -271,19 +405,23 @@ jobs:
             flags=(--prerelease --latest=false)
             title="Cove Code Nightly"
           fi
-          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "$title ${GITHUB_REF_NAME#v}" --generate-notes "${flags[@]}"
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+              gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" --draft --title "$title $RELEASE_VERSION" --generate-notes "${flags[@]}"
+            else
+              gh release create "$RELEASE_TAG" --verify-tag --draft --title "$title $RELEASE_VERSION" --generate-notes "${flags[@]}"
+            fi
           fi
-          [[ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" == true ]]
-          gh release upload "$GITHUB_REF_NAME" release-assets/* --clobber
-          gh release edit "$GITHUB_REF_NAME" --draft=false "${flags[@]}"
+          [[ "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" == true ]]
+          gh release upload "$RELEASE_TAG" release-assets/* --clobber
+          gh release edit "$RELEASE_TAG" --draft=false "${flags[@]}"
 
   # `covecode` downloads this version's CLI archive from the GitHub Release, so
   # it publishes only after `publish` flips the release public.
   publish_cli:
     name: Publish CLI to npm
     needs: [bundle, publish]
-    if: github.repository == 'reonokiy/covecode' && github.ref_type == 'tag'
+    if: github.repository == 'reonokiy/covecode'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
