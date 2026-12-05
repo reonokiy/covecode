@@ -9,8 +9,9 @@ import type { MenuAction } from "@react-native-menu/menu";
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { RelayClientEnvironmentRecord } from "@t3tools/contracts/relay";
 import { type ReactNode, useRef, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { RefreshControl } from "../../components/ui/RefreshControl";
+import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -60,7 +61,7 @@ function confirmDeregister(environment: RelayClientEnvironmentRecord, onConfirm:
   });
 }
 
-export function CoveConnectProfilePage() {
+export function CoveConnectProfilePage({ email }: { readonly email?: string | null } = {}) {
   const gt = useGT();
   const m = useMessages();
   const environmentsState = useManagedRelayEnvironments();
@@ -163,6 +164,9 @@ export function CoveConnectProfilePage() {
         />
       }
     >
+      {email ? (
+        <Text className="px-6 pt-4 pb-1 text-sm text-clerk-foreground-muted">{email}</Text>
+      ) : null}
       <ClerkSectionHeader>{gt("Registered servers")}</ClerkSectionHeader>
 
       {environmentsState.error ? (

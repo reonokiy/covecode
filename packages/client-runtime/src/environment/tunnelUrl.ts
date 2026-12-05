@@ -1,5 +1,12 @@
 import { browserTunnelHost, peerResourceUrl } from "./transport.ts";
 
+function canonicalTunnelUrl(url: URL): URL {
+  url.hostname = "cove.invalid";
+  url.port = "";
+  url.protocol = url.protocol === "ws:" || url.protocol === "wss:" ? "ws:" : "http:";
+  return url;
+}
+
 // The prefix authenticates the local transport. The environment receives and verifies the remaining path.
 export function tunnelResourceUrl(value: string): URL | null {
   let url: URL;
@@ -9,15 +16,13 @@ export function tunnelResourceUrl(value: string): URL | null {
     return null;
   }
   if (browserTunnelHost.test(url.hostname)) {
-    url.hostname = "cove.invalid";
-    url.protocol = url.protocol === "wss:" ? "ws:" : "http:";
-    return url;
+    return canonicalTunnelUrl(url);
   }
   if (url.hostname !== "127.0.0.1") return null;
   const prefix = /^\/\.cove-tunnel\/[a-f0-9]{32}(?=\/|$)/u.exec(url.pathname);
   if (!prefix) return null;
   url.pathname = url.pathname.slice(prefix[0].length);
-  return url;
+  return canonicalTunnelUrl(url);
 }
 
 export function resolveTunnelResource(base: string, path: string): string | null {

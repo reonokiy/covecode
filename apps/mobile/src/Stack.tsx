@@ -214,6 +214,8 @@ const ROUTE_TITLES: Readonly<Record<string, string>> = {
   ThreadFiles: msg("Files"),
   WorkflowRun: msg("Run", { $context: "noun, page title for one workflow run" }),
   SettingsLegal: msg("Legal"),
+  SettingsAuth: msg("Account"),
+  SettingsWaitlist: msg("Account"),
   ConnectOnboarding: msg("Set up {product}", { product: "Cove Connect" }),
   Connections: msg("Environments"),
   ConnectionsNew: msg("Add Environment"),
@@ -432,12 +434,12 @@ const SETTINGS_SCREENS = {
   SettingsAuth: createNativeStackScreen({
     screen: SettingsAuthRouteScreen,
     linking: "settings/auth",
-    options: { headerShown: false, presentation: "modal" },
+    options: sheetRoute({ detent: 0.65, android: "card" }),
   }),
   SettingsWaitlist: createNativeStackScreen({
     screen: SettingsAuthRouteScreen,
     linking: "settings/waitlist",
-    options: { headerShown: false, presentation: "modal" },
+    options: sheetRoute({ detent: 0.65, android: "card" }),
   }),
 };
 

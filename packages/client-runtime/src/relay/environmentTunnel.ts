@@ -450,6 +450,9 @@ export function createEnvironmentTunnels(platform: {
         platform.verifyPeer(environmentId, input.peerId, { environmentLabel, signal }),
       );
     },
+    release(environmentId: string) {
+      release("managed:" + environmentId);
+    },
     clear() {
       observed.clear();
       observedLabels.clear();

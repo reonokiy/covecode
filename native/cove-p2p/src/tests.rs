@@ -247,3 +247,29 @@ async fn ios_swarm_transport_pipeline_connects_tcp_and_ws() {
         .unwrap();
     }
 }
+
+#[tokio::test]
+async fn bridge_update_removes_finished_tunnel_and_errors() {
+    let url = "http://127.0.0.1:65500/.cove-tunnel/0123456789abcdef0123456789abcdef/".to_owned();
+    let peer = libp2p::PeerId::random();
+    let (addresses, _rx) = watch::channel(Vec::new());
+    let task = tokio::spawn(async {});
+    while !task.is_finished() {
+        tokio::task::yield_now().await;
+    }
+
+    bridge::TUNNELS.lock().unwrap().insert(
+        url.clone(),
+        Tunnel {
+            base_url: url.clone(),
+            peer,
+            addresses,
+            task,
+        },
+    );
+
+    let payload = format!(r#"{{"peerId":"{peer}","direct":[],"relays":[]}}"#);
+    let err = bridge::update(&url, &payload).unwrap_err();
+    assert!(err.to_string().contains("stopped"));
+    assert!(!bridge::TUNNELS.lock().unwrap().contains_key(&url));
+}

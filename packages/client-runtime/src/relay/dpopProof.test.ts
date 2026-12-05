@@ -69,12 +69,21 @@ describe("DpopProof", () => {
   it.effect.each([
     [
       "http://127.0.0.1:49152/.cove-tunnel/0123456789abcdef0123456789abcdef/oauth/token",
-      "http://127.0.0.1:49152/oauth/token",
+      "http://cove.invalid/oauth/token",
+    ],
+    [
+      "http://127.0.0.1:49152/.cove-tunnel/0123456789abcdef0123456789abcdef/ws",
+      "http://cove.invalid/ws",
+    ],
+    [
+      "ws://127.0.0.1:49152/.cove-tunnel/0123456789abcdef0123456789abcdef/ws",
+      "ws://cove.invalid/ws",
     ],
     [
       "https://0123456789abcdef0123456789abcdef.cove.invalid/oauth/token",
       "http://cove.invalid/oauth/token",
     ],
+    ["wss://0123456789abcdef0123456789abcdef.cove.invalid/ws", "ws://cove.invalid/ws"],
   ] as const)(
     "binds the proof for %s to the URL received by the environment",
     ([client, environment]) =>

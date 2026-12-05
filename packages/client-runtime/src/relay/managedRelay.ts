@@ -354,6 +354,7 @@ interface EnvironmentTunnelPlatform {
     options?: { readonly cached: boolean; readonly environmentLabel?: string | undefined },
   ) => Promise<{ readonly httpBaseUrl: string; readonly wsBaseUrl: string }>;
   readonly observeEndpoints?: (environments: ReadonlyArray<RelayClientEnvironmentRecord>) => void;
+  readonly release?: (environmentId: string) => void;
   readonly clear: () => void;
 }
 

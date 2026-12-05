@@ -1,3 +1,4 @@
+import { AppBar } from "../../components/ui/AppBar";
 import { Button } from "../../components/ui/Button";
 import * as Linking from "expo-linking";
 import * as AuthSession from "expo-auth-session";
@@ -5,17 +6,21 @@ import { useGT } from "gt-react-native";
 import { useNavigation } from "@react-navigation/native";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text, AppTextInput } from "../../components/ui/AppText";
+import { ScreenContent } from "../../components/ui/ScreenContent";
+import { ScreenScrollView, ScreenScrollViewSurface } from "../../components/ui/ScreenScrollView";
+import { useSheetContentBottomInset } from "../../components/ui/useBarInset";
 import { normalizeSecureRelayUrl } from "@t3tools/shared/relayUrl";
 import { resolveCloudPublicConfig } from "../cloud/publicConfig";
 import { useMobileCloudAuth } from "../cloud/useMobileCloudAuth";
 import { CoveConnectProfilePage } from "../cloud/CoveConnectProfilePage";
-import { SettingsScreen } from "./components/SettingsScreen";
 
 export function SettingsAuthRouteScreen() {
   const { isLoaded, isSignedIn, user, signIn, signOut } = useMobileCloudAuth();
   const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
   const gt = useGT();
   const [hasBeenSignedIn, setHasBeenSignedIn] = useState(isSignedIn === true);
   if (isSignedIn && !hasBeenSignedIn) setHasBeenSignedIn(true);
@@ -28,24 +33,29 @@ export function SettingsAuthRouteScreen() {
     }
   }, [hasBeenSignedIn, isLoaded, isSignedIn, navigation]);
 
-  if (!isLoaded) return null;
-
   return (
-    <SettingsScreen title={gt("Account")}>
-      {!isSignedIn ? (
-        <ControlPlaneSignIn signIn={signIn} />
-      ) : (
-        <View className="flex-1">
-          {user?.email ? (
-            <Text className="px-6 pt-3 pb-1 text-sm text-foreground-muted">{user.email}</Text>
-          ) : null}
-          <CoveConnectProfilePage />
-          <View className="px-6 py-4">
-            <Button label={gt("Sign out")} tone="danger" fullWidth onPress={() => void signOut()} />
-          </View>
-        </View>
-      )}
-    </SettingsScreen>
+    <View collapsable={false} className="flex-1 bg-sheet">
+      <AppBar title={gt("Account")} onClose={() => navigation.goBack()} hideBottomBorder />
+      <ScreenScrollViewSurface value="bg-sheet">
+        <ScreenContent>
+          {!isLoaded ? null : !isSignedIn ? (
+            <ControlPlaneSignIn signIn={signIn} />
+          ) : (
+            <View className="flex-1">
+              <CoveConnectProfilePage email={user?.email} />
+              <View className="px-6 pt-3" style={{ paddingBottom: Math.max(insets.bottom, 16) }}>
+                <Button
+                  label={gt("Sign out")}
+                  tone="danger"
+                  fullWidth
+                  onPress={() => void signOut()}
+                />
+              </View>
+            </View>
+          )}
+        </ScreenContent>
+      </ScreenScrollViewSurface>
+    </View>
   );
 }
 
@@ -55,6 +65,7 @@ function ControlPlaneSignIn({
   signIn: ReturnType<typeof useMobileCloudAuth>["signIn"];
 }) {
   const gt = useGT();
+  const bottomInset = useSheetContentBottomInset();
   const [address, setAddress] = useState(() => resolveCloudPublicConfig().relay.url ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -73,7 +84,16 @@ function ControlPlaneSignIn({
     setBusy(false);
   }
   return (
-    <View className="flex-1 gap-3 px-5 pt-4">
+    <ScreenScrollView
+      contentInsetAdjustmentBehavior="automatic"
+      automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="interactive"
+      showsVerticalScrollIndicator={false}
+      className="flex-1"
+      contentContainerClassName="gap-3 px-5 pt-4"
+      contentContainerStyle={{ paddingBottom: bottomInset }}
+    >
       <Text className="text-sm font-t3-medium text-foreground">{gt("Control panel address")}</Text>
       <AppTextInput
         accessibilityLabel={gt("Control panel address")}
@@ -107,6 +127,6 @@ function ControlPlaneSignIn({
         disabled={!normalizeSecureRelayUrl(address)}
         onPress={submit}
       />
-    </View>
+    </ScreenScrollView>
   );
 }
