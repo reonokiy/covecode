@@ -1,5 +1,5 @@
 import type { RelayManagedEndpoint, RelayManagedEndpointOrigin } from "@t3tools/contracts/relay";
-import { and, eq, exists, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, exists, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { QueryBuilder } from "drizzle-orm/pg-core";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -370,6 +370,7 @@ const make = Effect.gen(function* () {
       return yield* db
         .update(relayManagedEndpointAllocations)
         .set({
+          origin: input.origin,
           recoveryEnabledAt: now,
           recoveryEnvironmentPublicKey: input.environmentPublicKey,
           updatedAt: now,
@@ -379,7 +380,8 @@ const make = Effect.gen(function* () {
           and(
             whereAllocation(input),
             eq(relayManagedEndpointAllocations.tunnelId, input.tunnelId),
-            eq(relayManagedEndpointAllocations.origin, input.origin),
+            isNotNull(relayManagedEndpointAllocations.readyAt),
+            isNull(relayManagedEndpointAllocations.tunnelReleasedAt),
             exists(
               new QueryBuilder()
                 .select({ userId: relayEnvironmentLinks.userId })
