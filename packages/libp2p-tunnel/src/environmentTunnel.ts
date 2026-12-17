@@ -183,6 +183,11 @@ export async function createEnvironmentLibp2pHost(
       ],
       connectionEncrypters: [noise()],
       streamMuxers: [yamux()],
+      // RpcSession heartbeats, relay reservation expiry, and ConnectReachability
+      // manage liveness; libp2p's default ConnectionMonitor shares a 5s adaptive
+      // timeout across relay and client peers and aborts active connections on a
+      // single ping stall.
+      connectionMonitor: { enabled: false },
       services: {
         identify: identify(),
         identifyPush: identifyPush(),

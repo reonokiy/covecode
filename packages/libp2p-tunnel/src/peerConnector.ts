@@ -3,6 +3,21 @@ import type { Connection, Libp2p, PeerId } from "@libp2p/interface";
 
 export type ActivePeerTransport = "direct" | "relay" | "disconnected";
 
+const STREAM_NEGOTIATION_TIMEOUT_MS = 8_000;
+
+export const isRelayRejection = (error: unknown): boolean =>
+  error instanceof AggregateError
+    ? error.errors.length > 0 && error.errors.every(isRelayRejection)
+    : error instanceof Error && error.name === "InvalidMessageError";
+
+export function evictStaleRelayConnections(node: Libp2p, targetPeer: PeerId, reason: string) {
+  for (const other of node.getConnections()) {
+    if (!other.remotePeer.equals(targetPeer)) {
+      other.abort(new Error(reason));
+    }
+  }
+}
+
 export function createPeerConnector(options: {
   readonly node: Libp2p;
   readonly peer: PeerId;
@@ -62,20 +77,63 @@ export function createPeerConnector(options: {
     return dialing;
   };
 
+  const evictStaleConnection = (conn: Connection, protocols: readonly string[]) => {
+    // Keep connections carrying an established writable stream (e.g. a live
+    // PeerWebSocket under transient load) so congestion never causes a drop.
+    if (
+      conn.streams.some(
+        (stream) =>
+          stream.status === "open" &&
+          stream.writeStatus === "writable" &&
+          stream.protocol !== undefined &&
+          protocols.includes(stream.protocol),
+      )
+    ) {
+      return;
+    }
+    conn.abort(new Error("Tunnel stream negotiation timed out"));
+    if (!conn.direct) {
+      evictStaleRelayConnections(
+        options.node,
+        options.peer,
+        "Relay connection evicted after tunnel stall",
+      );
+    }
+  };
+
   const openStream = async (protocol: string | string[], signal?: AbortSignal) => {
     signal?.throwIfAborted();
     const conn = await raceSignal(ensureConnection(), signal);
     if (!conn.remotePeer.equals(options.peer)) {
       throw new Error("Unexpected environment peer");
     }
-    const stream = await conn.newStream(protocol, {
-      runOnLimitedConnection: true,
-      signal: signal ? AbortSignal.any([signal, lifetime.signal]) : lifetime.signal,
-    });
-    return {
-      stream,
-      transport: (conn.direct ? "direct" : "relay") as "direct" | "relay",
-    };
+    const timeout = new AbortController();
+    const timer = setTimeout(
+      () => timeout.abort(new Error("Tunnel stream negotiation timed out")),
+      STREAM_NEGOTIATION_TIMEOUT_MS,
+    );
+    if (typeof timer === "object" && timer !== null && "unref" in timer) {
+      timer.unref();
+    }
+    try {
+      const stream = await conn.newStream(protocol, {
+        runOnLimitedConnection: true,
+        signal: signal
+          ? AbortSignal.any([signal, lifetime.signal, timeout.signal])
+          : AbortSignal.any([lifetime.signal, timeout.signal]),
+      });
+      return {
+        stream,
+        transport: (conn.direct ? "direct" : "relay") as "direct" | "relay",
+      };
+    } catch (error) {
+      if (timeout.signal.aborted && !lifetime.signal.aborted && !signal?.aborted) {
+        evictStaleConnection(conn, Array.isArray(protocol) ? protocol : [protocol]);
+      }
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
   };
 
   const close = async () => {

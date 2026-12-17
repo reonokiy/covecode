@@ -8,6 +8,8 @@ import {
   type BrowserWire,
 } from "./browserProtocol.ts";
 
+const CLOSE_HANDSHAKE_TIMEOUT_MS = 5_000;
+
 export class PeerWebSocket extends EventTarget implements WebSocket {
   readonly CONNECTING = 0;
   readonly OPEN = 1;
@@ -27,6 +29,7 @@ export class PeerWebSocket extends EventTarget implements WebSocket {
   private readonly lifetime = new AbortController();
   private wire?: BrowserWire;
   private writes = Promise.resolve();
+  private closeTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     url: URL,
@@ -128,12 +131,21 @@ export class PeerWebSocket extends EventTarget implements WebSocket {
       return;
     }
     this.readyState = this.CLOSING;
+    const closeTimer = setTimeout(() => this.finish(false), CLOSE_HANDSHAKE_TIMEOUT_MS);
+    if (typeof closeTimer === "object" && closeTimer !== null && "unref" in closeTimer) {
+      closeTimer.unref();
+    }
+    this.closeTimer = closeTimer;
     void this.writes
       .then(() => this.wire?.write(frame.close, data))
       .catch(() => this.finish(false));
   }
 
   private finish(clean: boolean, code = clean ? 1000 : 1006, reason = "") {
+    if (this.closeTimer !== undefined) {
+      clearTimeout(this.closeTimer);
+      this.closeTimer = undefined;
+    }
     if (this.readyState === this.CLOSED) return;
     this.transport = "disconnected";
     this.readyState = this.CLOSED;

@@ -14,7 +14,11 @@ import {
   snapshotConnections,
   type ClientP2pTunnelDiagnostics,
 } from "./diagnostics.ts";
-import { createPeerConnector } from "./peerConnector.ts";
+import {
+  createPeerConnector,
+  evictStaleRelayConnections,
+  isRelayRejection,
+} from "./peerConnector.ts";
 import { peerHttpClient } from "./peerHttpClient.ts";
 
 export async function openBrowserTunnel(input: {
@@ -59,6 +63,9 @@ export async function openBrowserTunnel(input: {
       : {}),
     connectionEncrypters: [noise()],
     streamMuxers: [yamux()],
+    // RpcSession already tracks frame-aware WebSocket heartbeats; libp2p's
+    // default ConnectionMonitor aborts live connections on a single 5s stall.
+    connectionMonitor: { enabled: false },
     services: { identify: identify() },
   });
 
@@ -105,16 +112,31 @@ export async function openBrowserTunnel(input: {
         if (!direct.length) throw new Error("No browser-accessible address for the paired peer");
         return tryDirect(signal, "direct");
       }
-      return runTimedDial(
-        attempts,
-        "relay",
-        relayed.map(String),
-        () =>
-          node.dial(relayed, {
-            signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
-          }),
-        (conn) => conn.remoteAddr.toString(),
-      );
+      try {
+        return await runTimedDial(
+          attempts,
+          "relay",
+          relayed.map(String),
+          () =>
+            node.dial(relayed, {
+              signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+            }),
+          (conn) => conn.remoteAddr.toString(),
+        );
+      } catch (error) {
+        if (
+          !signal.aborted &&
+          !isRelayRejection(error) &&
+          node.getConnections(peer).every((connection) => connection.status !== "open")
+        ) {
+          evictStaleRelayConnections(
+            node,
+            peer,
+            "Relay dial failed; evicting stale relay connection",
+          );
+        }
+        throw error;
+      }
     },
   });
 

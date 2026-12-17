@@ -87,7 +87,10 @@ export async function serveBrowserStream(
             );
           }
         };
-        await Promise.race([outbound, receive()]);
+        const inbound = receive();
+        outbound.catch(() => {});
+        inbound.catch(() => {});
+        await Promise.race([outbound, inbound]);
       } finally {
         wire.signal.removeEventListener("abort", abort);
         duplex.destroy();
@@ -134,7 +137,10 @@ export async function serveBrowserStream(
             if (!req.write(message.data)) await NodeEvents.EventEmitter.once(req, "drain");
           }
         };
-        await Promise.race([response, upload().then(() => response)]);
+        const uploading = upload().then(() => response);
+        response.catch(() => {});
+        uploading.catch(() => {});
+        await Promise.race([response, uploading]);
       } finally {
         wire.signal.removeEventListener("abort", abort);
         req.destroy();

@@ -18,7 +18,12 @@ import {
   snapshotConnections,
   type ClientP2pTunnelDiagnostics,
 } from "./diagnostics.ts";
-import { createPeerConnector, type ActivePeerTransport } from "./peerConnector.ts";
+import {
+  createPeerConnector,
+  evictStaleRelayConnections,
+  isRelayRejection,
+  type ActivePeerTransport,
+} from "./peerConnector.ts";
 import { loadOrCreateLibp2pPrivateKey, type TunnelTransportMode } from "./protocols.ts";
 
 export interface EnvironmentPeerOptions {
@@ -94,6 +99,9 @@ export async function openEnvironmentPeer(options: EnvironmentPeerOptions) {
     ],
     connectionEncrypters: [noise()],
     streamMuxers: [yamux()],
+    // RpcSession already tracks frame-aware WebSocket heartbeats; libp2p's
+    // default ConnectionMonitor aborts live connections on a single 5s stall.
+    connectionMonitor: { enabled: false },
     services: {
       identify: identify(),
       identifyPush: identifyPush(),
@@ -148,6 +156,7 @@ export async function openEnvironmentPeer(options: EnvironmentPeerOptions) {
             await waitForEvent(changes, "address", signal);
         }
       }
+      let sawRelayTransportFailure = false;
       for (const relayAddr of relayHints) {
         const circuitAddr = buildCircuitTargetMultiaddr(relayAddr, options.targetPeerId);
         try {
@@ -163,7 +172,19 @@ export async function openEnvironmentPeer(options: EnvironmentPeerOptions) {
           );
         } catch (error) {
           lastError = error;
+          if (!isRelayRejection(error)) sawRelayTransportFailure = true;
         }
+      }
+      if (
+        sawRelayTransportFailure &&
+        !lifetimeSignal.aborted &&
+        node.getConnections(targetPeer).every((conn) => conn.status !== "open")
+      ) {
+        evictStaleRelayConnections(
+          node,
+          targetPeer,
+          "Relay dial failed; evicting stale relay connection",
+        );
       }
       throw lastError instanceof Error
         ? lastError

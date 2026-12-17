@@ -68,7 +68,7 @@ catalog:
   "@libp2p/tcp": 11.0.33
   "@libp2p/utils": 7.4.6
   "@libp2p/webrtc": 6.1.0
-  "@libp2p/websockets": 10.1.26
+  "@libp2p/websockets": 10.1.29
   "@multiformats/multiaddr": 13.0.3
   "@noble/curves": 1.9.1
   "@noble/hashes": 1.8.0

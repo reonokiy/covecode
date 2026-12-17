@@ -143,10 +143,7 @@ export async function createRelayLibp2pNode(
     return false;
   };
   const closeConnection = (connection: Connection, reason: string) => {
-    // @libp2p/websockets sendReset() passes 1006 to ws.close(), which throws instead of closing the socket.
-    void connection
-      .close({ signal: AbortSignal.timeout(2_000) })
-      .catch(() => connection.abort(new Error(reason)));
+    connection.abort(new Error(reason));
   };
 
   const node: Libp2p<{
@@ -162,6 +159,10 @@ export async function createRelayLibp2pNode(
     transports: [webSockets(), tcp(), ...(options.remoteRoutes ? [circuitRelayTransport()] : [])],
     connectionEncrypters: [noise()],
     streamMuxers: [yamux()],
+    // Reservation expiry, TCP inactivity timeouts, and yamux keepalives manage
+    // relay liveness without aborting busy relayed peers on a single 5s
+    // ConnectionMonitor ping stall.
+    connectionMonitor: { enabled: false },
     connectionGater: {
       denyInboundRelayReservation: (peer) => !isRegisteredPeer(peer),
       denyOutboundRelayedConnection: (_client, destination) => !isReadyPeer(destination),
@@ -293,6 +294,22 @@ export async function createRelayLibp2pNode(
           record.clearReadyTimeout = () => clearTimeout(timer);
         }
         registrations.set(endpointKey, record);
+        if (
+          previous &&
+          previous.connection.id !== connection.id &&
+          previous.connection.status === "open"
+        ) {
+          let stillReferenced = false;
+          for (const entry of registrations.values()) {
+            if (entry.connection.id === previous.connection.id) {
+              stillReferenced = true;
+              break;
+            }
+          }
+          if (!stillReferenced) {
+            closeConnection(previous.connection, "Superseded by newer tunnel registration");
+          }
+        }
         await writeJsonLine(stream, { ok: true, confirmReservation: !!options.onEndpointReady });
       } catch (error) {
         stream.abort(error instanceof Error ? error : new Error(String(error)));

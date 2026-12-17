@@ -5,18 +5,24 @@ import * as NodeHttp from "node:http";
 import * as NodeNet from "node:net";
 import { noise } from "@chainsafe/libp2p-noise";
 import { yamux } from "@chainsafe/libp2p-yamux";
-import { circuitRelayTransport } from "@libp2p/circuit-relay-v2";
+import {
+  circuitRelayTransport,
+  type CircuitRelayTransportComponents,
+} from "@libp2p/circuit-relay-v2";
 import { generateKeyPair } from "@libp2p/crypto/keys";
-import { identify } from "@libp2p/identify";
+import { identify, identifyPush } from "@libp2p/identify";
+import type { Listener } from "@libp2p/interface";
+import { tcp } from "@libp2p/tcp";
 import { webSockets } from "@libp2p/websockets";
-import { multiaddr } from "@multiformats/multiaddr";
+import { multiaddr, type Multiaddr } from "@multiformats/multiaddr";
 import { createLibp2p } from "libp2p";
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { WebSocketServer } from "ws";
 import { openDesktopStream, openEnvironmentPeer } from "./desktopStream.ts";
 import { browserWire, peerHttpClient } from "./peerHttpClient.ts";
 import { serveBrowserStream } from "./browserBridge.ts";
-import { COVE_TUNNEL_PROTOCOL } from "./browserProtocol.ts";
+import { COVE_TUNNEL_PROTOCOL, framedStream } from "./browserProtocol.ts";
+import { PeerWebSocket } from "./browserSocket.ts";
 
 import {
   COVE_TUNNEL_REGISTER_PROTOCOL,
@@ -32,16 +38,22 @@ import {
 interface OriginFixture {
   readonly server: NodeHttp.Server;
   readonly port: number;
+  readonly nextWsClose: () => Promise<void>;
   readonly close: () => Promise<void>;
 }
 
 async function startOriginFixture(): Promise<OriginFixture> {
   const wss = new WebSocketServer({ noServer: true });
+  const wsCloseWaiters: Array<() => void> = [];
   wss.on("connection", (ws, req) => {
     ws.send(JSON.stringify({ type: "welcome", url: req.url ?? "/" }));
     ws.on("message", (data, isBinary) => {
       if (isBinary) ws.send(data, { binary: true });
       else ws.send(`echo:${String(data)}`);
+    });
+    ws.once("close", () => {
+      const resolve = wsCloseWaiters.shift();
+      resolve?.();
     });
   });
 
@@ -107,6 +119,10 @@ async function startOriginFixture(): Promise<OriginFixture> {
   return {
     server,
     port: address.port,
+    nextWsClose: () =>
+      new Promise<void>((resolve) => {
+        wsCloseWaiters.push(resolve);
+      }),
     close: async () => {
       for (const client of wss.clients) {
         client.terminate();
@@ -859,5 +875,528 @@ describe("libp2p-tunnel", () => {
     expect(diag.transport).toBe("relay");
     expect(diag.attempts.some((a) => a.phase === "direct" && a.outcome === "error")).toBe(true);
     expect(diag.attempts.some((a) => a.phase === "relay" && a.outcome === "ok")).toBe(true);
+  });
+
+  async function openPeerSocket(socket: PeerWebSocket) {
+    await new Promise<void>((resolve, reject) => {
+      socket.addEventListener("open", () => resolve(), { once: true });
+      socket.addEventListener("error", () => reject(new Error("WebSocket failed to open")), {
+        once: true,
+      });
+    });
+  }
+
+  function echoPeerSocket(socket: PeerWebSocket, payload: string) {
+    return new Promise<string>((resolve, reject) => {
+      const onError = () => {
+        socket.removeEventListener("message", onMessage);
+        reject(new Error("WebSocket closed unexpectedly"));
+      };
+      const onMessage = (event: Event) => {
+        const { data } = event as MessageEvent;
+        if (data === `echo:${payload}`) {
+          socket.removeEventListener("error", onError);
+          socket.removeEventListener("message", onMessage);
+          resolve(data);
+        }
+      };
+      socket.addEventListener("error", onError, { once: true });
+      socket.addEventListener("message", onMessage);
+      socket.send(payload);
+    });
+  }
+
+  async function startRelayedEnvironmentPeer(options: {
+    readonly relayAddr: string;
+    readonly originPort: number;
+    readonly endpointKey: string;
+    readonly connectionMonitorEnabled: boolean;
+    readonly abortPing?: () => void;
+  }) {
+    const node = await createLibp2p({
+      transports: [
+        webSockets(),
+        tcp(),
+        circuitRelayTransport({ reservationCompletionTimeout: 10_000 }),
+      ],
+      connectionEncrypters: [noise()],
+      streamMuxers: [yamux()],
+      ...(options.connectionMonitorEnabled ? {} : { connectionMonitor: { enabled: false } }),
+      services: {
+        identify: identify(),
+        identifyPush: identifyPush(),
+        relayReservation: ({
+          transportManager,
+        }: Pick<CircuitRelayTransportComponents, "transportManager">) => {
+          const listeners = new Map<string, Listener>();
+          return {
+            async listen(peer: string, address: Multiaddr) {
+              const existing = listeners.get(peer);
+              if (existing) return existing.listen(address);
+              const before = new Set(transportManager.getListeners());
+              const opening = transportManager.listen([address]);
+              const added = transportManager.getListeners().find((entry) => !before.has(entry));
+              if (added) listeners.set(peer, added);
+              await opening;
+            },
+          };
+        },
+      },
+    });
+    await node.handle(
+      COVE_TUNNEL_PROTOCOL,
+      (stream) =>
+        serveBrowserStream(stream, () => NodeNet.connect(options.originPort, "127.0.0.1")),
+      { runOnLimitedConnection: true },
+    );
+    if (options.abortPing) {
+      await node.handle(
+        "/ipfs/ping/1.0.0",
+        (stream) => {
+          options.abortPing?.();
+          stream.abort(new Error("simulated ping stall"));
+        },
+        { runOnLimitedConnection: true },
+      );
+    }
+
+    const relayMultiaddr = multiaddr(options.relayAddr);
+    const relayConn = await node.dial(relayMultiaddr);
+    const regStream = await relayConn.newStream(COVE_TUNNEL_REGISTER_PROTOCOL, {
+      runOnLimitedConnection: true,
+    });
+    await writeJsonLine(regStream, {
+      endpointId: `env-${options.endpointKey}`,
+      endpointKey: options.endpointKey,
+      connectorToken: "test",
+      directMultiaddrs: [],
+    });
+    const ack = await readBoundedJsonLine<{ ok?: unknown }>(regStream);
+    expect(ack.ok).toBe(true);
+    await node.services.relayReservation.listen(
+      relayConn.remotePeer.toString(),
+      relayMultiaddr.encapsulate("/p2p-circuit"),
+    );
+
+    const peerId = node.peerId.toString();
+    const circuitAddr = node
+      .getMultiaddrs()
+      .map(String)
+      .find((addr) => addr.endsWith(`/p2p-circuit/p2p/${peerId}`));
+    expect(circuitAddr).toBeDefined();
+    return {
+      node,
+      peerId,
+      circuitAddr: circuitAddr!,
+      stop: async () => {
+        await node.stop();
+      },
+    };
+  }
+
+  it.each(["environment", "client"] as const)(
+    "aborts an active relayed PeerWebSocket on the 10s tick when %s ConnectionMonitor is enabled (before-fix reproduction)",
+    async (monitorSide) => {
+      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+      cleanups.push(async () => {
+        vi.useRealTimers();
+      });
+
+      const origin = await startOriginFixture();
+      cleanups.push(origin.close);
+      const relay = await createRelayLibp2pNode({
+        listenMultiaddrs: ["/ip4/127.0.0.1/tcp/0/ws"],
+        validateRegistration: () => true,
+      });
+      cleanups.push(relay.stop);
+
+      let pingAttempts = 0;
+      const envPeer = await startRelayedEnvironmentPeer({
+        relayAddr: relay.getMultiaddrs()[0]!,
+        originPort: origin.port,
+        endpointKey: `unfixed-${monitorSide}`,
+        connectionMonitorEnabled: monitorSide === "environment",
+        ...(monitorSide === "client"
+          ? {
+              abortPing: () => {
+                pingAttempts += 1;
+              },
+            }
+          : {}),
+      });
+      cleanups.push(envPeer.stop);
+
+      const client = await createLibp2p({
+        transports: [webSockets(), circuitRelayTransport()],
+        connectionEncrypters: [noise()],
+        streamMuxers: [yamux()],
+        services: { identify: identify() },
+        ...(monitorSide === "client" ? {} : { connectionMonitor: { enabled: false } }),
+      });
+      cleanups.push(async () => client.stop());
+      if (monitorSide === "environment") {
+        await client.handle(
+          "/ipfs/ping/1.0.0",
+          (stream) => {
+            pingAttempts += 1;
+            stream.abort(new Error("simulated ping stall"));
+          },
+          { runOnLimitedConnection: true },
+        );
+      }
+
+      const firstConn = await client.dial(multiaddr(envPeer.circuitAddr));
+      const firstSocket = new PeerWebSocket(
+        new URL("wss://client.invalid/ws?test=unfixed-before"),
+        async (signal) =>
+          framedStream(
+            await firstConn.newStream(COVE_TUNNEL_PROTOCOL, {
+              runOnLimitedConnection: true,
+              signal,
+            }),
+          ),
+      );
+      await openPeerSocket(firstSocket);
+      expect(await echoPeerSocket(firstSocket, "before-tick")).toBe("echo:before-tick");
+
+      let errorFired = false;
+      firstSocket.addEventListener("error", () => {
+        errorFired = true;
+      });
+      const socketClosed = new Promise<CloseEvent>((resolve) => {
+        firstSocket.addEventListener("close", (event) => resolve(event as CloseEvent), {
+          once: true,
+        });
+      });
+      const originWsClosed = origin.nextWsClose();
+
+      // Advance to libp2p v3's default 10s ConnectionMonitor tick while traffic is active.
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      const closeEvent = await socketClosed;
+      await originWsClosed;
+      expect(pingAttempts).toBeGreaterThanOrEqual(1);
+      expect(errorFired).toBe(true);
+      expect(closeEvent).toMatchObject({ code: 1006, wasClean: false });
+      expect(["aborted", "closed", "reset"]).toContain(firstConn.status);
+      // The environment's own relay reservation stayed healthy (relay returns UnsupportedProtocolError),
+      // matching the live mine incident where redialing recovers intermittently.
+      expect(relay.isEndpointConnected(`unfixed-${monitorSide}`)).toBe(true);
+
+      const recoveredConn = await client.dial(multiaddr(envPeer.circuitAddr));
+      const recoveredSocket = new PeerWebSocket(
+        new URL("wss://client.invalid/ws?test=unfixed-recovered"),
+        async (signal) =>
+          framedStream(
+            await recoveredConn.newStream(COVE_TUNNEL_PROTOCOL, {
+              runOnLimitedConnection: true,
+              signal,
+            }),
+          ),
+      );
+      await openPeerSocket(recoveredSocket);
+      expect(await echoPeerSocket(recoveredSocket, "after-reconnect")).toBe("echo:after-reconnect");
+      recoveredSocket.close(1000, "done");
+    },
+  );
+
+  it("does not abort an active tunnel WebSocket across multiple 10s ticks once ConnectionMonitor is disabled", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    cleanups.push(async () => {
+      vi.useRealTimers();
+    });
+
+    const origin = await startOriginFixture();
+    cleanups.push(origin.close);
+    const relay = await createRelayLibp2pNode({
+      listenMultiaddrs: ["/ip4/127.0.0.1/tcp/0/ws"],
+      validateRegistration: () => true,
+    });
+    cleanups.push(relay.stop);
+    const tunnel = await createEnvironmentLibp2pTunnel({
+      endpointId: "monitor-test",
+      endpointKey: "monitor",
+      connectorToken: "test",
+      relayMultiaddrs: relay.getMultiaddrs(),
+      localHost: "127.0.0.1",
+      localPort: origin.port,
+      enableP2p: false,
+    });
+    cleanups.push(tunnel.stop);
+    const circuitAddrs = await tunnel.waitForRelayReservation(10_000);
+    const circuit = circuitAddrs.find((addr) => addr.endsWith(`/p2p-circuit/p2p/${tunnel.peerId}`));
+    expect(circuit).toBeDefined();
+
+    const client = await createLibp2p({
+      transports: [webSockets(), circuitRelayTransport()],
+      connectionEncrypters: [noise()],
+      streamMuxers: [yamux()],
+      services: { identify: identify() },
+      connectionMonitor: { enabled: false },
+    });
+    cleanups.push(async () => client.stop());
+    let pingAttempts = 0;
+    await client.handle(
+      "/ipfs/ping/1.0.0",
+      (stream) => {
+        pingAttempts += 1;
+        stream.abort(new Error("simulated ping stall"));
+      },
+      { runOnLimitedConnection: true },
+    );
+
+    const conn = await client.dial(multiaddr(circuit!));
+    const socket = new PeerWebSocket(
+      new URL("wss://client.invalid/ws?test=monitor"),
+      async (signal) =>
+        framedStream(
+          await conn.newStream(COVE_TUNNEL_PROTOCOL, { runOnLimitedConnection: true, signal }),
+        ),
+    );
+    let closed = false;
+    socket.addEventListener("close", () => {
+      closed = true;
+    });
+
+    await openPeerSocket(socket);
+    expect(await echoPeerSocket(socket, "before-tick")).toBe("echo:before-tick");
+
+    for (const tick of [1, 2, 3]) {
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(closed).toBe(false);
+      expect(conn.status).toBe("open");
+      expect(await echoPeerSocket(socket, `after-tick-${tick}`)).toBe(`echo:after-tick-${tick}`);
+    }
+    expect(pingAttempts).toBe(0);
+    socket.close(1000, "done");
+  });
+
+  it("keeps openBrowserTunnel, openEnvironmentPeer, and createEnvironmentLibp2pHost free of ConnectionMonitor pings", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    cleanups.push(async () => {
+      vi.useRealTimers();
+    });
+
+    const origin = await startOriginFixture();
+    cleanups.push(origin.close);
+    const relay = await createRelayLibp2pNode({
+      listenMultiaddrs: ["/ip4/127.0.0.1/tcp/0/ws"],
+      validateRegistration: () => true,
+    });
+    cleanups.push(relay.stop);
+
+    let envPingAttempts = 0;
+    const envPeer = await startRelayedEnvironmentPeer({
+      relayAddr: relay.getMultiaddrs()[0]!,
+      originPort: origin.port,
+      endpointKey: "fixed-clients",
+      connectionMonitorEnabled: false,
+      abortPing: () => {
+        envPingAttempts += 1;
+      },
+    });
+    cleanups.push(envPeer.stop);
+
+    // 1. openBrowserTunnel (browser.ts)
+    const { openBrowserTunnel } = await import("./browser.ts");
+    const browser = await openBrowserTunnel({
+      peerId: envPeer.peerId,
+      direct: [],
+      relays: relay.getMultiaddrs(),
+    });
+    cleanups.push(() => browser.close());
+    const browserSocket = browser.socket(new URL("wss://client.invalid/ws?test=browser-monitor"));
+    let browserClosed = false;
+    browserSocket.addEventListener("close", () => {
+      browserClosed = true;
+    });
+    await openPeerSocket(browserSocket);
+    expect(await echoPeerSocket(browserSocket, "browser-before")).toBe("echo:browser-before");
+
+    // 2. openEnvironmentPeer (environmentPeer.ts)
+    const peer = await openEnvironmentPeer({
+      relayMultiaddrs: relay.getMultiaddrs(),
+      targetPeerId: envPeer.peerId,
+      mode: "relay",
+    });
+    cleanups.push(peer.stop);
+    expect(await peer.connect()).toBe("relay");
+    const peerHttp = desktopHttpClient(peer);
+    const peerSocket = peerHttp.socket(new URL("wss://client.invalid/ws?test=peer-monitor"));
+    let peerClosed = false;
+    peerSocket.addEventListener("close", () => {
+      peerClosed = true;
+    });
+    await openPeerSocket(peerSocket);
+    expect(await echoPeerSocket(peerSocket, "peer-before")).toBe("echo:peer-before");
+
+    // 3. createEnvironmentLibp2pHost (LAN mode in environmentTunnel.ts)
+    const home = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "cove-lan-monitor-"));
+    cleanups.push(() => NodeFSP.rm(home, { recursive: true, force: true }));
+    const lanHost = await createEnvironmentLibp2pHost({
+      localHost: "127.0.0.1",
+      localPort: origin.port,
+      keyPath: NodePath.join(home, "lan.key"),
+      lan: { bindHost: "127.0.0.1" },
+    });
+    cleanups.push(lanHost.stop);
+    const lanClient = await createLibp2p({
+      transports: [tcp()],
+      connectionEncrypters: [noise()],
+      streamMuxers: [yamux()],
+      services: { identify: identify() },
+      connectionMonitor: { enabled: false },
+    });
+    cleanups.push(async () => lanClient.stop());
+    let lanPingAttempts = 0;
+    await lanClient.handle(
+      "/ipfs/ping/1.0.0",
+      (stream) => {
+        lanPingAttempts += 1;
+        stream.abort(new Error("simulated lan ping stall"));
+      },
+      { runOnLimitedConnection: true },
+    );
+    const tcpAddr = lanHost.getLanPeer()?.direct.find((addr) => addr.includes("/tcp/"));
+    expect(tcpAddr).toBeDefined();
+    const lanConn = await lanClient.dial(multiaddr(tcpAddr!));
+    const lanSocket = new PeerWebSocket(
+      new URL("wss://client.invalid/ws?test=lan"),
+      async (signal) => framedStream(await lanConn.newStream(COVE_TUNNEL_PROTOCOL, { signal })),
+    );
+    let lanClosed = false;
+    lanSocket.addEventListener("close", () => {
+      lanClosed = true;
+    });
+    await openPeerSocket(lanSocket);
+    expect(await echoPeerSocket(lanSocket, "lan-before")).toBe("echo:lan-before");
+
+    for (const tick of [1, 2, 3]) {
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(browserClosed).toBe(false);
+      expect(await echoPeerSocket(browserSocket, `browser-${tick}`)).toBe(`echo:browser-${tick}`);
+      expect((await browser.fetch(new Request("https://client.invalid/healthz"))).status).toBe(200);
+
+      expect(peerClosed).toBe(false);
+      expect(await echoPeerSocket(peerSocket, `peer-${tick}`)).toBe(`echo:peer-${tick}`);
+
+      expect(lanClosed).toBe(false);
+      expect(lanConn.status).toBe("open");
+      expect(await echoPeerSocket(lanSocket, `lan-${tick}`)).toBe(`echo:lan-${tick}`);
+    }
+
+    expect(envPingAttempts).toBe(0);
+    expect(lanPingAttempts).toBe(0);
+    browserSocket.close(1000, "done");
+    peerSocket.close(1000, "done");
+    lanSocket.close(1000, "done");
+  });
+
+  it("aborts a superseded endpoint connection when the same endpointKey re-registers", async () => {
+    const origin = await startOriginFixture();
+    cleanups.push(origin.close);
+    const relay = await createRelayLibp2pNode({
+      listenMultiaddrs: ["/ip4/127.0.0.1/tcp/0/ws"],
+      validateRegistration: () => true,
+    });
+    cleanups.push(relay.stop);
+
+    const first = await startRelayedEnvironmentPeer({
+      relayAddr: relay.getMultiaddrs()[0]!,
+      originPort: origin.port,
+      endpointKey: "supersede-key",
+      connectionMonitorEnabled: false,
+    });
+    cleanups.push(first.stop);
+
+    const firstRelayConn = first.node.getConnections()[0];
+    expect(firstRelayConn?.status).toBe("open");
+    const firstClosed = new Promise<void>((resolve) => {
+      first.node.addEventListener(
+        "connection:close",
+        ({ detail }) => {
+          if (detail.id === firstRelayConn!.id) resolve();
+        },
+        { once: true },
+      );
+    });
+
+    const second = await startRelayedEnvironmentPeer({
+      relayAddr: relay.getMultiaddrs()[0]!,
+      originPort: origin.port,
+      endpointKey: "supersede-key",
+      connectionMonitorEnabled: false,
+    });
+    cleanups.push(second.stop);
+
+    await firstClosed;
+    expect(["aborted", "closed", "reset"]).toContain(firstRelayConn?.status);
+    expect(relay.getEndpointRegistration("supersede-key")?.peerId).toBe(second.peerId);
+    expect(relay.isEndpointConnected("supersede-key")).toBe(true);
+  });
+
+  it("closes PeerWebSocket abnormally after the close handshake timeout on a half-open stream", async () => {
+    const server = await createLibp2p({
+      addresses: { listen: ["/ip4/127.0.0.1/tcp/0/ws"] },
+      transports: [webSockets()],
+      connectionEncrypters: [noise()],
+      streamMuxers: [yamux()],
+      connectionMonitor: { enabled: false },
+    });
+    cleanups.push(async () => {
+      await server.stop();
+    });
+    let releaseStalledStream: (() => void) | undefined;
+    const stalledStreamHold = new Promise<void>((resolve) => {
+      releaseStalledStream = resolve;
+    });
+    cleanups.push(async () => {
+      releaseStalledStream?.();
+    });
+    await server.handle(COVE_TUNNEL_PROTOCOL, async (stream) => {
+      const wire = framedStream(stream);
+      await wire.readJson();
+      await wire.json({ status: 101, protocol: "" });
+      // Never send frame.close back, simulating a half-open link after client close().
+      await stalledStreamHold;
+    });
+
+    const client = await createLibp2p({
+      transports: [webSockets()],
+      connectionEncrypters: [noise()],
+      streamMuxers: [yamux()],
+      connectionMonitor: { enabled: false },
+    });
+    cleanups.push(async () => {
+      await client.stop();
+    });
+    const conn = await client.dial(server.getMultiaddrs()[0]!);
+    const socket = new PeerWebSocket(
+      new URL("wss://client.invalid/ws?test=half-open"),
+      async (signal) => framedStream(await conn.newStream(COVE_TUNNEL_PROTOCOL, { signal })),
+    );
+    await openPeerSocket(socket);
+
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    cleanups.push(async () => {
+      vi.useRealTimers();
+    });
+
+    let errorFired = false;
+    socket.addEventListener("error", () => {
+      errorFired = true;
+    });
+    const closed = new Promise<CloseEvent>((resolve) => {
+      socket.addEventListener("close", (event) => resolve(event as CloseEvent), { once: true });
+    });
+
+    socket.close(1000, "client-close");
+    expect(socket.readyState).toBe(socket.CLOSING);
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    const closeEvent = await closed;
+    expect(errorFired).toBe(true);
+    expect(closeEvent).toMatchObject({ code: 1006, wasClean: false });
+    expect(socket.readyState).toBe(socket.CLOSED);
   });
 });
