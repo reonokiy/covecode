@@ -358,12 +358,6 @@ describe("connection onboarding", () => {
       }),
   );
 
-  it.effect("turns a switched-off environment back on when it is paired again", () =>
-    Effect.gen(function* () {
-      const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
-      const onboarding = yield* Onboarding.ConnectionOnboarding;
-      yield* registerSwitchedOffEnvironment;
-
   it.effect(
     "turns a switched-off environment back on, with the server's name, when paired again",
     () =>

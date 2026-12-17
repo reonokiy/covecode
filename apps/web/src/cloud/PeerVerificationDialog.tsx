@@ -68,9 +68,7 @@ export function PeerVerificationDialog() {
             </div>
             {state.queuedCount > 0 ? (
               <Badge variant="secondary" size="sm">
-                {gt("{count, plural, one {{count} more waiting} other {{count} more waiting}}", {
-                  count: state.queuedCount,
-                })}
+                {gt`${{ count: state.queuedCount }} more waiting`}
               </Badge>
             ) : null}
           </div>
@@ -174,7 +172,7 @@ function PeerVerificationBody({ request }: { readonly request: PeerVerificationR
           <Button
             size="icon-xs"
             variant="ghost"
-            aria-label={isCopied ? gt("Copied peer ID") : gt("Copy peer ID")}
+            aria-label={isCopied ? gt`Copied peer ID` : gt`Copy peer ID`}
             onClick={() => copyToClipboard(request.peerId, undefined)}
           >
             {isCopied ? (

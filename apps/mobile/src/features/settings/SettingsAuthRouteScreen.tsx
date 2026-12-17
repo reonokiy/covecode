@@ -35,7 +35,7 @@ export function SettingsAuthRouteScreen() {
 
   return (
     <View collapsable={false} className="flex-1 bg-sheet">
-      <AppBar title={gt("Account")} onClose={() => navigation.goBack()} hideBottomBorder />
+      <AppBar title={gt`Account`} onClose={() => navigation.goBack()} hideBottomBorder />
       <ScreenScrollViewSurface value="bg-sheet">
         <ScreenContent>
           {!isLoaded ? null : !isSignedIn ? (
@@ -45,7 +45,7 @@ export function SettingsAuthRouteScreen() {
               <CoveConnectProfilePage email={user?.email} />
               <View className="px-6 pt-3" style={{ paddingBottom: Math.max(insets.bottom, 16) }}>
                 <Button
-                  label={gt("Sign out")}
+                  label={gt`Sign out`}
                   tone="danger"
                   fullWidth
                   onPress={() => void signOut()}
@@ -94,9 +94,9 @@ function ControlPlaneSignIn({
       contentContainerClassName="gap-3 px-5 pt-4"
       contentContainerStyle={{ paddingBottom: bottomInset }}
     >
-      <Text className="text-sm font-t3-medium text-foreground">{gt("Control panel address")}</Text>
+      <Text className="text-sm font-t3-medium text-foreground">{gt`Control panel address`}</Text>
       <AppTextInput
-        accessibilityLabel={gt("Control panel address")}
+        accessibilityLabel={gt`Control panel address`}
         placeholder="https://cp.example.com"
         keyboardType="url"
         autoCapitalize="none"
@@ -111,16 +111,16 @@ function ControlPlaneSignIn({
       />
       {address.trim().length > 0 && !normalizeSecureRelayUrl(address) && (
         <Text className="text-xs text-foreground-muted">
-          {gt("Enter an HTTPS address, or use HTTP on localhost.")}
+          {gt`Enter an HTTPS address, or use HTTP on localhost.`}
         </Text>
       )}
       {error && (
         <Text accessibilityRole="alert" className="text-xs text-destructive">
-          {gt("Could not start sign-in. Check the control panel address and try again.")}
+          {gt`Could not start sign-in. Check the control panel address and try again.`}
         </Text>
       )}
       <Button
-        label={gt("Sign in")}
+        label={gt`Sign in`}
         tone="primary"
         fullWidth
         loading={busy}

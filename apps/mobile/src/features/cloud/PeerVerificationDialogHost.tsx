@@ -1,5 +1,5 @@
 import { PEER_ID_COMMAND, type PeerVerificationRequest } from "@t3tools/client-runtime/relay";
-import { T, useGT, Var } from "gt-react-native";
+import { part, plural, T, useGT, Var } from "gt-react-native";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Modal, Platform, Pressable, ScrollView, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
@@ -91,7 +91,7 @@ function PeerVerificationModal({
         <SafeAreaView className="flex-1 items-center justify-center p-5">
           <Pressable
             className="absolute inset-0 bg-backdrop"
-            accessibilityLabel={gt("Cancel peer verification")}
+            accessibilityLabel={gt`Cancel peer verification`}
             onPress={onCancel}
           />
           <View
@@ -131,7 +131,7 @@ function PeerVerificationModal({
                       textRole="title"
                       className="min-w-0 shrink font-t3-bold text-foreground"
                     >
-                      {isChanged ? gt("Peer ID changed") : gt("Verify environment identity")}
+                      {isChanged ? gt`Peer ID changed` : gt`Verify environment identity`}
                     </AppText>
                     {queuedCount > 0 ? (
                       <View className="rounded-full bg-subtle px-2.5 py-1">
@@ -139,10 +139,13 @@ function PeerVerificationModal({
                           textRole="caption"
                           className="font-t3-medium text-foreground-muted"
                         >
-                          {gt(
-                            "{count, plural, one {{count} more waiting} other {{count} more waiting}}",
+                          {gt`${plural(
                             { count: queuedCount },
-                          )}
+                            {
+                              one: part`${{ count: queuedCount }} more waiting`,
+                              other: part`${{ count: queuedCount }} more waiting`,
+                            },
+                          )}`}
                         </AppText>
                       </View>
                     ) : null}
@@ -212,7 +215,7 @@ function PeerVerificationModal({
                   </View>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={copiedCommand ? gt("Copied command") : gt("Copy command")}
+                    accessibilityLabel={copiedCommand ? gt`Copied command` : gt`Copy command`}
                     onPress={copyCommand}
                     className="size-11 items-center justify-center rounded-xl active:opacity-60"
                   >
@@ -230,7 +233,7 @@ function PeerVerificationModal({
 
               <View className="gap-1.5">
                 <AppText textRole="label" className="font-t3-medium text-foreground-muted">
-                  {isChanged ? gt("New peer ID") : gt("Confirm only if it matches this peer ID")}
+                  {isChanged ? gt`New peer ID` : gt`Confirm only if it matches this peer ID`}
                 </AppText>
                 <View className="flex-row items-start gap-2 rounded-2xl border border-border bg-grouped-card px-3.5 py-3">
                   <AppText
@@ -241,7 +244,7 @@ function PeerVerificationModal({
                   </AppText>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={copiedPeerId ? gt("Copied peer ID") : gt("Copy peer ID")}
+                    accessibilityLabel={copiedPeerId ? gt`Copied peer ID` : gt`Copy peer ID`}
                     onPress={copyPeerId}
                     className="size-11 items-center justify-center rounded-xl active:opacity-60"
                   >
@@ -276,12 +279,12 @@ function PeerVerificationModal({
 
             <View className="gap-2.5 border-t border-border-subtle px-5 py-4">
               <Button
-                label={isChanged ? gt("Trust new peer ID") : gt("Confirm and connect")}
+                label={isChanged ? gt`Trust new peer ID` : gt`Confirm and connect`}
                 tone="primary"
                 fullWidth
                 onPress={onConfirm}
               />
-              <Button label={gt("Cancel")} tone="secondary" fullWidth onPress={onCancel} />
+              <Button label={gt`Cancel`} tone="secondary" fullWidth onPress={onCancel} />
             </View>
           </View>
         </SafeAreaView>

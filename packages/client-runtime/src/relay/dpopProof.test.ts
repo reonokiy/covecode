@@ -101,5 +101,4 @@ describe("DpopProof", () => {
         ).toMatchObject({ ok: true });
       }).pipe(Effect.provide(layer)),
   );
-
 });

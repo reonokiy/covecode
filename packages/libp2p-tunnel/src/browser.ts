@@ -1,3 +1,4 @@
+// oxlint-disable effecttsgo/global-date -- libp2p-tunnel is a standalone transport package with no Effect dependency.
 import { noise } from "@chainsafe/libp2p-noise";
 import { yamux } from "@chainsafe/libp2p-yamux";
 import { circuitRelayTransport } from "@libp2p/circuit-relay-v2";

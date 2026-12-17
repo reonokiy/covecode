@@ -220,11 +220,7 @@ function requireSessionClerkToken(
 ): Effect.Effect<string, ManagedRelaySessionError> {
   const session = registry.get(managedRelaySessionAtom);
   if (!session || session.accountId !== accountId) {
-    return Effect.fail(
-      new ManagedRelaySessionError(
-        translatableMessage(SIGN_IN_BEFORE[action]),
-      ),
-    );
+    return Effect.fail(new ManagedRelaySessionError(translatableMessage(SIGN_IN_BEFORE[action])));
   }
   return readSessionClerkToken(session);
 }

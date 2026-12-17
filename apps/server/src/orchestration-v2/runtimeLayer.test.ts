@@ -23,6 +23,7 @@ import { limitRecoveryCommand } from "./usageLimitRecovery.ts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import { vi } from "vite-plus/test";
@@ -532,7 +533,7 @@ const layerProjectDeletionTest = Layer.mergeAll(
   Layer.provide(
     ResourceCleanupService.layer.pipe(
       Layer.provide(layerScheduledTasksForCleanup),
-      Layer.provide(PreviewManager.layer),
+      Layer.provide(PreviewManager.layer.pipe(Layer.provide(NodeHttpServer.layerTest))),
       Layer.provide(layerTerminalManagerTest),
     ),
   ),

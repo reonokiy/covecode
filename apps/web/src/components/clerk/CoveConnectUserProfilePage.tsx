@@ -224,6 +224,7 @@ export function CoveConnectUserProfilePage() {
   );
   const hostRequests = useManagedRelayHostRequests();
   const refreshAll = () => {
+    environmentsState.refresh();
     hostRequests.refresh();
   };
   const isInitialLoad =
@@ -237,7 +238,7 @@ export function CoveConnectUserProfilePage() {
         <ClerkUserProfileRefreshButton
           disabled={deregisteringEnvironmentId !== null}
           isPending={environmentsState.isPending}
-          onClick={environmentsState.refresh}
+          onClick={refreshAll}
         />
       }
     >

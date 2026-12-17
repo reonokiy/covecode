@@ -22,12 +22,16 @@ export const make = Effect.fn("makeP2pDiagnostics")(function* () {
   const serverEnvironment = yield* ServerEnvironment.ServerEnvironment;
 
   const read: P2pDiagnostics["Service"]["read"] = Effect.gen(function* () {
-    const [readAt, managedTunnel, descriptor, reachability] = yield* Effect.all([
+    const [readAt, managedTunnel, descriptor, connector] = yield* Effect.all([
       DateTime.now,
       endpointRuntime.inspectDiagnostics,
       serverEnvironment.getDescriptor,
-      reachabilityService.latest,
+      endpointRuntime.inspectConnector,
     ]);
+    const reachability = yield* reachabilityService.latest({
+      configured: managedTunnel.configured,
+      connectorPid: connector?.pid ?? null,
+    });
     return {
       readAt,
       managedTunnel,

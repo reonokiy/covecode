@@ -13,6 +13,7 @@ import {
 } from "./errors.ts";
 import {
   AVAILABLE_CONNECTION_STATE,
+  ConnectionBlockedError,
   type ConnectionAttemptError,
   type SupervisorConnectionState,
 } from "./model.ts";
@@ -171,7 +172,9 @@ describe("presentConnectionDiagnosis", () => {
     expect(missingViaRelay?.headline).toBe(
       "Cove Code on Mac mini did not receive this device's sign-in",
     );
-    expect(missingViaRelay?.steps.join(" ")).toContain("sign out of Cove Connect and sign in again");
+    expect(missingViaRelay?.steps.join(" ")).toContain(
+      "sign out of Cove Connect and sign in again",
+    );
     expect(missingViaRelay?.steps.join(" ")).not.toContain("pair");
 
     const proofRejected = diagnose(

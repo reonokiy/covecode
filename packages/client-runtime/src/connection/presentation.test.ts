@@ -9,6 +9,7 @@ import {
 } from "./catalog.ts";
 import {
   BearerConnectionTarget,
+  RelayConnectionTarget,
   ConnectionTransientError,
   type SupervisorConnectionState,
 } from "./model.ts";

@@ -28,15 +28,18 @@ const sections = [
     <p>
       CoveCode is an independent, community-maintained, unofficial open-source fork based on the
       MIT-licensed{" "}
-      <a href={UPSTREAM_REPOSITORY_URL} target="_blank" rel="noopener noreferrer">T3 Code</a>
-      {" "}source code. CoveCode is not affiliated with, endorsed by, or operated by T3 Tools, Inc.,
-      and does not connect to T3 Tools, Inc. accounts, relays, or telemetry endpoints.
+      <a href={UPSTREAM_REPOSITORY_URL} target="_blank" rel="noopener noreferrer">
+        T3 Code
+      </a>{" "}
+      source code. CoveCode is not affiliated with, endorsed by, or operated by T3 Tools, Inc., and
+      does not connect to T3 Tools, Inc. accounts, relays, or telemetry endpoints.
     </p>
     <p>
       The source code for both the application and this website is publicly inspectable at{" "}
       <a href={GITHUB_REPOSITORY_URL} target="_blank" rel="noopener noreferrer">
         {GITHUB_REPOSITORY_URL}
-      </a>.
+      </a>
+      .
     </p>
   </section>
 
@@ -44,18 +47,16 @@ const sections = [
     <p class="section-number">02</p>
     <h2>Static Website and GitHub Pages</h2>
     <p>
-      The CoveCode website at{" "}
-      <a href="https://cove.nokiy.net">https://cove.nokiy.net</a> is a static website built with
-      Astro and served via GitHub Pages (with optional DNS/CDN routing through Cloudflare).
-      CoveCode maintainers do not run backend databases, tracking pixels, advertising cookies, or
-      third-party analytics scripts on this site.
+      The CoveCode website at <a href="https://cove.nokiy.net">https://cove.nokiy.net</a> is a
+      static website built with Astro and served via GitHub Pages (with optional DNS/CDN routing
+      through Cloudflare). CoveCode maintainers do not run backend databases, tracking pixels,
+      advertising cookies, or third-party analytics scripts on this site.
     </p>
     <ul>
       <li>
-        <strong>Hosting and edge logs.</strong> When you visit <code>cove.nokiy.net</code>,
-        standard HTTP request metadata (such as IP address, user agent, and requested path) is
-        processed by GitHub Pages and your DNS/CDN operator in accordance with their respective
-        privacy notices.
+        <strong>Hosting and edge logs.</strong> When you visit <code>cove.nokiy.net</code>, standard
+        HTTP request metadata (such as IP address, user agent, and requested path) is processed by
+        GitHub Pages and your DNS/CDN operator in accordance with their respective privacy notices.
       </li>
       <li>
         <strong>Download metadata lookup.</strong> Visiting the home or download page triggers a
@@ -85,15 +86,16 @@ const sections = [
     <p class="section-number">04</p>
     <h2>Self-Hosted Control Panel and Remote Tunnels</h2>
     <p>
-      CoveCode supports self-hosting both the web client (<code>cove-web</code>) and the
-      control panel (<code>cove-cp</code>) on your own infrastructure, as well as encrypted
-      peer-to-peer remote connections over <code>libp2p</code>.
+      CoveCode supports self-hosting both the web client (<code>cove-web</code>) and the control
+      panel (<code>cove-cp</code>) on your own infrastructure, as well as encrypted peer-to-peer
+      remote connections over
+      <code>libp2p</code>.
     </p>
     <p>
-      If you connect to a self-hosted control panel or web instance operated by yourself, a team,
-      or another administrator, that operator controls its PostgreSQL database, pairing metadata,
-      push tokens, and server logs. Review the privacy practices of whoever operates your chosen
-      control panel endpoint.
+      If you connect to a self-hosted control panel or web instance operated by yourself, a team, or
+      another administrator, that operator controls its PostgreSQL database, pairing metadata, push
+      tokens, and server logs. Review the privacy practices of whoever operates your chosen control
+      panel endpoint.
     </p>
   </section>
 
@@ -102,13 +104,13 @@ const sections = [
     <h2>Local Device Storage and Permissions</h2>
     <p>
       CoveCode keeps local application state in an isolated directory (<code>~/.cove</code> on
-      desktop and CLI hosts) and uses browser or device storage for drafts, connection settings,
-      and session credentials. Credentials use platform-provided protected storage where available.
+      desktop and CLI hosts) and uses browser or device storage for drafts, connection settings, and
+      session credentials. Credentials use platform-provided protected storage where available.
     </p>
     <ul>
       <li>
-        <strong>Camera.</strong> Used in the mobile app only when you scan a pairing QR code;
-        frames are processed on-device.
+        <strong>Camera.</strong> Used in the mobile app only when you scan a pairing QR code; frames
+        are processed on-device.
       </li>
       <li>
         <strong>Files and photos.</strong> Accessed only when you choose to attach or preview items
@@ -139,12 +141,7 @@ const sections = [
       CoveCode is maintained publicly without an email support desk. For privacy questions or
       inquiries about this website or fork, please open an issue on GitHub:
     </p>
-    <a
-      class="contact-link"
-      href={GITHUB_ISSUES_URL}
-      target="_blank"
-      rel="noopener noreferrer"
-    >
+    <a class="contact-link" href={GITHUB_ISSUES_URL} target="_blank" rel="noopener noreferrer">
       {GITHUB_ISSUES_URL}
     </a>
   </section>

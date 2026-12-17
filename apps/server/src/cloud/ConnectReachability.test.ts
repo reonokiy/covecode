@@ -1,10 +1,12 @@
-// @effect-diagnostics nodeBuiltinImport:off - reads the user guide to check its anchors.
+// oxlint-disable effecttsgo/node-builtin-import -- reads the user guide to check its anchors.
 import * as NodeFS from "node:fs";
 
 import {
   COVE_CONNECT_TROUBLESHOOTING_SECTIONS,
   coveConnectTroubleshootingUrl,
 } from "@t3tools/contracts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import { SpawnExecutableResolution } from "@t3tools/shared/shell";
 import { describe, expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
@@ -162,6 +164,7 @@ const reachabilityLayer = (
             }
             return Effect.succeedNone;
           },
+          set: () => Effect.void,
         }),
         Layer.succeed(
           HttpClient.HttpClient,
@@ -187,6 +190,8 @@ const reachabilityLayer = (
           ChildProcessSpawner.ChildProcessSpawner,
           ChildProcessSpawner.make(() => Effect.die("no tailscale")),
         ),
+        Layer.succeed(SpawnExecutableResolution, () => undefined),
+        Layer.succeed(HostProcess.Platform, "linux"),
       ),
     ),
   );

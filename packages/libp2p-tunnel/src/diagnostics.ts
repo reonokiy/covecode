@@ -1,3 +1,4 @@
+// oxlint-disable effecttsgo/global-date -- libp2p-tunnel is a standalone transport package with no Effect dependency.
 import type { Connection } from "@libp2p/interface";
 
 export type P2pActiveTransport = "direct" | "relay" | "disconnected";

@@ -401,11 +401,8 @@ it.effect(
     }).pipe(
       Effect.scoped,
       Effect.provide(
-        Layer.mergeAll(
-          NodeServices.layer,
-          NodeCrypto.layer,
-          IdAllocator.layer,
-          McpProviderSessions.layer,
+        Layer.mergeAll(NodeServices.layer, IdAllocator.layer, McpProviderSessions.layer).pipe(
+          Layer.provideMerge(NodeCrypto.layer),
         ),
       ),
     ),

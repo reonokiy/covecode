@@ -135,7 +135,7 @@ export function useCoveConnectAccountPage(): {
               </div>
             </div>
             <DialogClose
-              aria-label={gt("Close", { $context: "button, closes the dialog" })}
+              aria-label={gt({ context: "button, closes the dialog" })`Close`}
               render={<Button className="shrink-0" size="icon-sm" variant="ghost" />}
             >
               <XIcon />

@@ -1,345 +1,167 @@
 {
-  "eb8939d7f18bd058": "O T3 Code não conseguiu iniciar",
-  "eb7a98801da6a8d7": "Este T3 home não está disponível",
+  "5b391f7b97a4e090": "O Cove Code não conseguiu iniciar",
+  "236b8f127b60edf7": "This Cove home is unavailable",
   "64e0499bb84f2dbc": "Digite a URL raiz de um servidor de desenvolvimento do T3 Code ativo neste dispositivo, na sua rede local ou na sua tailnet.",
   "be9c862bf6362cf6": "Digite o caminho completo de uma pasta de compilação com index.html.",
   "2fcf62b16083c240": "Não foi possível salvar a preferência da interface",
   "e65bbe9fcd576a10": "OK",
   "0d4569fb5cff90e0": "Verificando se há uma versão mais recente…",
-  "be924a534cb8ecc5": [
-    "A versão ",
-    [
-      "version"
-    ],
-    " está disponível. Ela pode conter uma correção."
-  ],
-  "72dea87608e4858d": [
-    "Atualizar para ",
-    [
-      "version"
-    ]
-  ],
-  "f5d6ce2d99bfd656": [
+  "be924a534cb8ecc5": ["A versão ", ["version"], " está disponível. Ela pode conter uma correção."],
+  "72dea87608e4858d": ["Atualizar para ", ["version"]],
+  "a9e3930b74889228": [
     "Baixando ",
-    [
-      "version"
-    ],
-    ". O T3 Code reinicia quando o download terminar."
+    ["version"],
+    ". O Cove Code reinicia quando o download terminar."
   ],
-  "0bd4046617777107": [
+  "b8a029cc19217a77": [
     "Baixando ",
-    [
-      "version"
-    ],
+    ["version"],
     " (",
-    [
-      "percent"
-    ],
-    "%). O T3 Code reinicia quando o download terminar."
+    ["percent"],
+    "%). O Cove Code reinicia quando o download terminar."
   ],
   "bf2b26aeee1552f1": [
     "A versão ",
-    [
-      "version"
-    ],
+    ["version"],
     " iniciou corretamente neste computador. Baixe e instale-a para voltar."
   ],
-  "518893f91e445430": [
-    "Baixar ",
-    [
-      "version"
-    ]
-  ],
+  "518893f91e445430": ["Baixar ", ["version"]],
   "60372d4553a730fd": "Obtenha outra versão na página de versões.",
   "c53bda742e62e95f": "Abrir versões",
-  "d9798df2bfdb7606": "A política gerenciada da sua organização impediu o T3 Code de iniciar. Envie os detalhes abaixo para o administrador de TI.",
-  "c92718b6fe31d19d": "O T3 Code não pôde iniciar",
+  "204be7753b79e8fe": "A política gerenciada da sua organização impediu o Cove Code de iniciar. Envie os detalhes abaixo para o administrador de TI.",
+  "83fbc398ce6ebcd4": "O Cove Code não pôde iniciar",
   "2a1bb6d6e945a5e9": "Copiar detalhes",
   "36376190a4b2e0fa": "Sair",
   "8ac85f6f6b935f15": "O servidor não gerou saída.",
-  "c7854618856ecd2f": [
+  "e1ffcb087f43abc5": [
     "Versão ",
-    [
-      "version"
-    ],
-    ". O T3 Code tenta novamente em segundo plano. Logs: ",
-    [
-      "logDir"
-    ]
+    ["version"],
+    ". O Cove Code tenta novamente em segundo plano. Logs: ",
+    ["logDir"]
   ],
   "4f12f349194f1c68": "O backend do WSL continua indisponível",
-  "1f0546c43b56fda7": "O T3 Code vai usar o backend do Windows nesta execução e tentar o WSL de novo na próxima vez que o app iniciar.",
+  "1b76e7a9d96a5bb6": "O Cove Code vai usar o backend do Windows nesta execução e tentar o WSL de novo na próxima vez que o app iniciar.",
   "1d2cdba7f33a334f": "O backend do WSL não pôde iniciar",
-  "c3833e8fb4e7d79b": "Usando o backend do Windows para que o T3 Code possa abrir. Reative o backend do WSL em Configurações > Compartilhamento e acesso quando a distro do WSL for corrigida.",
-  "f2fcf18e12c0e62e": "Outro servidor do T3 Code, como o serviço em segundo plano, está usando este diretório de dados, ou um serviço em segundo plano mais antigo está configurado para ele. Pare esse servidor ou tente `t3 update`. Se o inicializador mais antigo não conseguir atualizar, execute `t3 service uninstall` e, se quiser, reinstale com `t3 service install` a partir de uma CLI atual. Use `npx t3@latest` se o `t3` estiver ausente ou desatualizado e passe `--base-dir` com o T3 home do serviço em cada comando. Depois, reabra o T3 Code. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução.",
-  "f8a451b31416092a": [
-    "O serviço em segundo plano do T3 Code está usando este T3 home (PID ",
-    [
-      "pid"
-    ],
+  "6676f47488fe127a": "Usando o backend do Windows para que o Cove Code possa abrir. Reative o backend do WSL em Configurações > Compartilhamento e acesso quando a distro do WSL for corrigida.",
+  "feebec71c7fae2d2": "Outro servidor do Cove Code, como o serviço em segundo plano, está usando este diretório de dados, ou um serviço em segundo plano mais antigo está configurado para ele. Pare esse servidor ou tente `t3 update`. Se o inicializador mais antigo não conseguir atualizar, execute `t3 service uninstall` e, se quiser, reinstale com `t3 service install` a partir de uma CLI atual. Use `npx t3@latest` se o `t3` estiver ausente ou desatualizado e passe `--base-dir` com o T3 home do serviço em cada comando. Depois, reabra o Cove Code. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução.",
+  "897b0e24196cfa6c": [
+    "O serviço em segundo plano do Cove Code está usando este T3 home (PID ",
+    ["pid"],
     ", porta ",
-    [
-      "port"
-    ],
+    ["port"],
     ", versão ",
-    [
-      "version"
-    ],
-    "). Pare-o com `t3 service uninstall`, passando `--base-dir` com este T3 home, e reabra o T3 Code. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução."
+    ["version"],
+    "). Pare-o com `t3 service uninstall`, passando `--base-dir` com este T3 home, e reabra o Cove Code. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução."
   ],
-  "d330689bf4d09b3c": [
-    "O serviço em segundo plano do T3 Code está usando este T3 home (PID ",
-    [
-      "pid"
-    ],
+  "4436b5cf7bb02bab": [
+    "O serviço em segundo plano do Cove Code está usando este T3 home (PID ",
+    ["pid"],
     ", porta ",
-    [
-      "port"
-    ],
-    "). Pare-o com `t3 service uninstall`, passando `--base-dir` com este T3 home, e reabra o T3 Code. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução."
+    ["port"],
+    "). Pare-o com `t3 service uninstall`, passando `--base-dir` com este T3 home, e reabra o Cove Code. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução."
   ],
-  "57a607f86f2e172e": [
-    "Outro servidor do T3 Code (por exemplo, `t3 serve` ou um iniciado por SSH) está usando este T3 home (PID ",
-    [
-      "pid"
-    ],
+  "b65d93ee943f05e1": [
+    "Outro servidor do Cove Code (por exemplo, `t3 serve` ou um iniciado por SSH) está usando este T3 home (PID ",
+    ["pid"],
     ", porta ",
-    [
-      "port"
-    ],
+    ["port"],
     ", versão ",
-    [
-      "version"
-    ],
-    "). Se um app do T3 Code em outra máquina o iniciou por SSH, esse app o reinicia: remova ou desconecte esse ambiente SSH lá ou feche esse app. Depois, pare o servidor e reabra o T3 Code. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução."
+    ["version"],
+    "). Se um app do Cove Code em outra máquina o iniciou por SSH, esse app o reinicia: remova ou desconecte esse ambiente SSH lá ou feche esse app. Depois, pare o servidor e reabra o Cove Code. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução."
   ],
-  "ced465c680b76749": [
-    "Outro servidor do T3 Code (por exemplo, `t3 serve` ou um iniciado por SSH) está usando este T3 home (PID ",
-    [
-      "pid"
-    ],
+  "faff0d4811ad1392": [
+    "Outro servidor do Cove Code (por exemplo, `t3 serve` ou um iniciado por SSH) está usando este T3 home (PID ",
+    ["pid"],
     ", porta ",
-    [
-      "port"
-    ],
-    "). Se um app do T3 Code em outra máquina o iniciou por SSH, esse app o reinicia: remova ou desconecte esse ambiente SSH lá ou feche esse app. Depois, pare o servidor e reabra o T3 Code. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução."
+    ["port"],
+    "). Se um app do Cove Code em outra máquina o iniciou por SSH, esse app o reinicia: remova ou desconecte esse ambiente SSH lá ou feche esse app. Depois, pare o servidor e reabra o Cove Code. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução."
   ],
-  "8d0e24a49eef1cd1": "Verifique o servidor de desenvolvimento e tente novamente.",
-  "84da4a267b180590": "Compile o app web nesta pasta. A janela recarrega quando o index.html aparecer.",
-  "248cca9d2ff58753": "Frontend personalizado indisponível",
-  "54aa046892677e0e": "Tentar novamente",
-  "986a47a9a75b3176": "Usar o frontend incluído",
   "90ccaf218f2b1927": "Configurar Gravação de Tela",
   "bec9cd92b8557fb9": "Configurar Acessibilidade",
   "b4083a48aa3b4572": "Configurar Acesso Total ao Disco",
   "399c67c8d01fcfa7": "Fechar o assistente de permissões",
-  "66f4021184b218f3": "↑ Arraste o T3 Code para a lista acima",
-  "0ba0dfc92fae4ea6": "Arraste o T3 Code para os Ajustes do Sistema ou clique para mostrar no Finder",
+  "c6aa58d25a339744": "↑ Arraste o Cove Code para a lista acima",
+  "bcec74a451ae926a": "Arraste o Cove Code para os Ajustes do Sistema ou clique para mostrar no Finder",
   "8930286b4c6e67d8": "Nenhuma autoridade confiável emitiu este certificado.",
   "fafa28a9a0c86ad8": "Este certificado não é para este endereço.",
   "534feb3050ddeb82": "Este certificado expirou ou ainda não é válido.",
-  "b5c3a0e2519a5be0": [
-    [
-      "origin"
-    ],
-    " quer usar sua câmera e seu microfone"
-  ],
-  "b1ae3d5ae4066f18": [
-    [
-      "origin"
-    ],
-    " quer usar seu microfone"
-  ],
-  "fae6dfa023d0a4a4": [
-    [
-      "origin"
-    ],
-    " quer usar sua câmera"
-  ],
-  "30a8ef3bc97aaaae": "O macOS impediu o T3 Code de usar sua câmera e seu microfone",
-  "124158efd50f261b": "O macOS impediu o T3 Code de usar seu microfone",
-  "f000bce73720651f": "O macOS impediu o T3 Code de usar sua câmera",
+  "b5c3a0e2519a5be0": [["origin"], " quer usar sua câmera e seu microfone"],
+  "b1ae3d5ae4066f18": [["origin"], " quer usar seu microfone"],
+  "fae6dfa023d0a4a4": [["origin"], " quer usar sua câmera"],
+  "1506a1f15c83164a": "macOS blocked Cove Code from using your camera and microphone",
+  "7acd3f82fad8a47c": "macOS blocked Cove Code from using your microphone",
+  "8cad9862ba991e31": "macOS blocked Cove Code from using your camera",
   "c345d00924a92be1": "Abrir",
   "744985ab3a0d1e4e": "Cancelar",
-  "7fbe6d61df6b59b8": [
-    "Abrir este link ",
-    [
-      "protocol"
-    ],
-    "?"
-  ],
-  "e2bde7802b0fb8b2": [
-    "Uma página no navegador quer abrir outro aplicativo:\n\n",
-    [
-      "url"
-    ]
-  ],
+  "7fbe6d61df6b59b8": ["Abrir este link ", ["protocol"], "?"],
+  "e2bde7802b0fb8b2": ["Uma página no navegador quer abrir outro aplicativo:\n\n", ["url"]],
   "c4e4ae0b8fe1b147": "Confiar e lembrar",
-  "1c99bdb4ea717497": [
-    [
-      "host"
-    ],
-    " tem um certificado não confiável"
-  ],
-  "cf80c5ce72c27154": [
-    "Emitido para: ",
-    [
-      "name"
-    ]
-  ],
-  "b6276c40af82225c": [
-    "Emitido por: ",
-    [
-      "name"
-    ]
-  ],
-  "d6aea91e5a2a33c0": [
-    "Válido: ",
-    [
-      "start"
-    ],
-    " – ",
-    [
-      "end"
-    ]
-  ],
-  "b6885e2f5a4dda1a": [
-    "Impressão digital: ",
-    [
-      "fingerprint"
-    ]
-  ],
+  "1c99bdb4ea717497": [["host"], " tem um certificado não confiável"],
+  "cf80c5ce72c27154": ["Emitido para: ", ["name"]],
+  "b6276c40af82225c": ["Emitido por: ", ["name"]],
+  "d6aea91e5a2a33c0": ["Válido: ", ["start"], " – ", ["end"]],
+  "b6885e2f5a4dda1a": ["Impressão digital: ", ["fingerprint"]],
   "adb80c5e0028772a": "Confie nele só se você souber que este certificado pertence ao site. Limpar os cookies deste perfil do navegador faz com que ele seja esquecido.",
-  "08b5d738539b7463": [
-    "Não foi possível confiar no certificado de ",
-    [
-      "host"
-    ]
-  ],
-  "ee00a5e4bf95c9bf": "O T3 Code não conseguiu salvar esta aprovação, então a página continua bloqueada. Verifique se o disco não está cheio e se a pasta de dados permite gravação e tente novamente.",
+  "08b5d738539b7463": ["Não foi possível confiar no certificado de ", ["host"]],
+  "5639f007195a8e96": "O Cove Code não conseguiu salvar esta aprovação, então a página continua bloqueada. Verifique se o disco não está cheio e se a pasta de dados permite gravação e tente novamente.",
   "68efd8afc5acda41": "Permitir",
   "b99b41c2bbd45a69": "Bloquear",
-  "50f30c68d9047924": [
-    [
-      "origin"
-    ],
-    " quer saber sua localização"
-  ],
+  "50f30c68d9047924": [["origin"], " quer saber sua localização"],
   "d2531b5fc19c58b3": [
-    [
-      "origin"
-    ],
+    ["origin"],
     " quer ver textos e imagens copiados para a área de transferência"
   ],
-  "3e5d36d1fd7f2bf4": "Permita o T3 Code em Ajustes do Sistema › Privacidade e Segurança e reinicie o T3 Code.",
+  "6328d18b97590ae8": "Allow Cove Code in System Settings › Privacy & Security, then restart Cove Code.",
   "3dc72d36f773ee32": "Sair",
   "21da1557b49dac2b": "Permanecer",
   "91e43e48467582a4": "Sair desta página?",
   "024cc23f99870bbd": "As alterações feitas talvez não sejam salvas.",
-  "2605288cfd106cc8": [
-    "Pré-visualização · ",
-    [
-      "title"
-    ]
-  ],
+  "2605288cfd106cc8": ["Pré-visualização · ", ["title"]],
   "5fc83e63e028cfed": "Pré-visualização do navegador",
   "9a977b37cce7d9ea": "Chave de acesso sem nome",
   "8cfcc2b2943aae3e": "Escolha uma chave de acesso",
   "936b24e87270b744": "Nightly",
   "e0b83984bb26f730": "Estável",
   "401d077e95c45668": "Você está atualizado!",
-  "8fad8b3d58041567": [
-    "O T3 Code ",
-    [
-      "version"
-    ],
-    " é a versão mais recente disponível."
-  ],
+  "e18f984bbb6c533c": ["O Cove Code ", ["version"], " é a versão mais recente disponível."],
   "bc180ba81f137d59": "Atualização disponível",
-  "a26766a65f6111e3": "Há uma nova versão do T3 Code disponível.",
-  "e63b9fa18a099b0c": [
-    "O T3 Code ",
-    [
-      "version"
-    ],
-    " está disponível."
-  ],
-  "ea99dc48faea2f7d": [
-    "Você está usando o T3 Code ",
-    [
-      "version"
-    ],
-    "."
-  ],
+  "63c188af4cc891c7": "Há uma nova versão do Cove Code disponível.",
+  "208eb513636f817d": ["O Cove Code ", ["version"], " está disponível."],
+  "f2c21a3e080c1592": ["Você está usando o Cove Code ", ["version"], "."],
   "716c7a6c7bba40ad": "Baixar",
   "e821adbeb7085e2f": "Depois",
   "6b1b0f96f8c91702": "Baixando atualização",
-  "c9d7dc5db1cde9e3": "Uma nova versão do T3 Code já está sendo baixada.",
-  "5145d26d268fab9c": [
-    "O T3 Code ",
-    [
-      "version"
-    ],
-    " já está sendo baixado."
-  ],
+  "9b692af487afeac2": "Uma nova versão do Cove Code já está sendo baixada.",
+  "8e8fb9cc1283ce20": ["O Cove Code ", ["version"], " já está sendo baixado."],
   "e53efea34895f488": "Atualização pronta",
-  "5565c71b971fc3dd": "Uma nova versão do T3 Code está pronta para instalar.",
-  "302750b9666e25e9": [
-    "O T3 Code ",
-    [
-      "version"
-    ],
-    " está pronto para instalar."
-  ],
-  "20e91b9d22c2f46f": "O T3 Code será reiniciado para instalá-la. As tarefas em execução serão interrompidas.",
+  "7fbd43005ecd1e3e": "Uma nova versão do Cove Code está pronta para instalar.",
+  "d52c615b324bbaf7": ["O Cove Code ", ["version"], " está pronto para instalar."],
+  "1f9aaa6e45693d8c": "O Cove Code será reiniciado para instalá-la. As tarefas em execução serão interrompidas.",
   "2a756fa33474e953": "Reiniciar",
   "ff98238d55935e08": "Falha ao verificar atualizações",
   "fd5639b545281ae6": "Não foi possível verificar atualizações.",
   "e370358afa225f8f": [
     "Esta build ",
-    [
-      "build"
-    ],
+    ["build"],
     " não consegue se atualizar sozinha pelo canal ",
-    [
-      "saved"
-    ],
+    ["saved"],
     ". Volte o canal de atualização para ",
-    [
-      "build"
-    ],
+    ["build"],
     " ou use Revisar ao lado de Canal de atualização para tentar de novo a mudança para ",
-    [
-      "saved"
-    ],
+    ["saved"],
     "."
   ],
   "1f5f812f6dfbddce": "Ocorreu um erro desconhecido. Tente novamente mais tarde.",
   "21f3082feec7a4a3": "Atualizações indisponíveis",
   "f50c240922fc42a6": "As atualizações automáticas não estão disponíveis no momento.",
-  "461d2709ee66419a": [
-    "Sobre o ",
-    [
-      "appName"
-    ]
-  ],
+  "461d2709ee66419a": ["Sobre o ", ["appName"]],
   "7899be6b2ab267c9": "Verificar atualizações...",
   "87111169e6f002e4": "Configurações...",
   "4a68edd86ac8138e": "Serviços",
-  "ea5807311cde5ccb": [
-    "Ocultar ",
-    [
-      "appName"
-    ]
-  ],
+  "ea5807311cde5ccb": ["Ocultar ", ["appName"]],
   "ed6261c81e85b1be": "Ocultar outros",
   "683ee862a8f20cb3": "Mostrar tudo",
-  "3b81d07d6c446645": [
-    "Sair do ",
-    [
-      "appName"
-    ]
-  ],
+  "3b81d07d6c446645": ["Sair do ", ["appName"]],
   "0d91c5bf1f88e860": "Arquivo",
   "3d4f5cfdfbc1ee83": "Fechar ferramentas do desenvolvedor",
   "2fc9e196cf9b50a6": "Fechar janela",
@@ -384,44 +206,19 @@
   "5b9857a9cd0e7a6f": "Termos de Serviço",
   "da5fddb339325f89": "Guia de interfaces personalizadas",
   "cb27bf7770f47446": "Confiar e usar",
-  "0b5b18ce5695dd0c": "A identidade do servidor da interface mudou",
-  "15966797423d9820": "Confiar neste servidor de interface?",
+  "248cca9d2ff58753": "Frontend personalizado indisponível",
+  "8d0e24a49eef1cd1": "Verifique o servidor de desenvolvimento e tente novamente.",
+  "84da4a267b180590": "Compile o app web nesta pasta. A janela recarrega quando o index.html aparecer.",
+  "54aa046892677e0e": "Tentar novamente",
+  "986a47a9a75b3176": "Usar o frontend incluído",
   "b98a6454af6f04d4": "O HTTP sem criptografia pode expor seu código e o tráfego de recarregamento a quente. Use HTTPS ou Tailscale em redes compartilhadas.",
   "4a406815f8830c75": "Compare esta impressão digital com a exibida no terminal do servidor. Só continue se forem iguais e você confiar na rede.",
+  "0b5b18ce5695dd0c": "A identidade do servidor da interface mudou",
+  "15966797423d9820": "Confiar neste servidor de interface?",
   "45e4a6de6b15817b": "Nenhuma sugestão",
   "65f3b974446a77d7": "Copiar link",
   "699e785bd8e7ccee": "Copiar endereço de e-mail",
   "7b82ecc522028dbb": "Copiar imagem",
   "a99041bf11de0677": "Configuração do desktop",
-  "4188ef53a7b02ef1": "Imagens",
-  "e9ed2acc4f1a4496": "O Cove Code não conseguiu iniciar",
-  "3768131f0b8fd295": "This Cove home is unavailable",
-  "e6ecda6362430b37": "Baixando {version}. O Cove Code reinicia quando o download terminar.",
-  "b1272e7b92dc4416": "Baixando {version} ({percent}%). O Cove Code reinicia quando o download terminar.",
-  "3c366e3df7becdae": "A política gerenciada da sua organização impediu o Cove Code de iniciar. Envie os detalhes abaixo para o administrador de TI.",
-  "71a2ff31ecdebbc6": "O Cove Code não pôde iniciar",
-  "7c15e6fc64261cd5": "Versão {version}. O Cove Code tenta novamente em segundo plano. Logs: {logDir}",
-  "66ddebb771a205e7": "O Cove Code vai usar o backend do Windows nesta execução e tentar o WSL de novo na próxima vez que o app iniciar.",
-  "c354fbeb85021e3d": "Usando o backend do Windows para que o Cove Code possa abrir. Reative o backend do WSL em Configurações > Compartilhamento e acesso quando a distro do WSL for corrigida.",
-  "3c7cb75c46e01096": "Outro servidor do Cove Code, como o serviço em segundo plano, está usando este diretório de dados, ou um serviço em segundo plano mais antigo está configurado para ele. Pare esse servidor ou tente `t3 update`. Se o inicializador mais antigo não conseguir atualizar, execute `t3 service uninstall` e, se quiser, reinstale com `t3 service install` a partir de uma CLI atual. Use `npx t3@latest` se o `t3` estiver ausente ou desatualizado e passe `--base-dir` com o T3 home do serviço em cada comando. Depois, reabra o Cove Code. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução.",
-  "ae65b0279548cb37": "O serviço em segundo plano do Cove Code está usando este T3 home (PID {pid}, porta {port}, versão {version}). Pare-o com `t3 service uninstall`, passando `--base-dir` com este T3 home, e reabra o Cove Code. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução.",
-  "040f2884d77f80d4": "O serviço em segundo plano do Cove Code está usando este T3 home (PID {pid}, porta {port}). Pare-o com `t3 service uninstall`, passando `--base-dir` com este T3 home, e reabra o Cove Code. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução.",
-  "d777e9e2378104be": "Outro servidor do Cove Code (por exemplo, `t3 serve` ou um iniciado por SSH) está usando este T3 home (PID {pid}, porta {port}, versão {version}). Se um app do Cove Code em outra máquina o iniciou por SSH, esse app o reinicia: remova ou desconecte esse ambiente SSH lá ou feche esse app. Depois, pare o servidor e reabra o Cove Code. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução.",
-  "7b395c37367b609f": "Outro servidor do Cove Code (por exemplo, `t3 serve` ou um iniciado por SSH) está usando este T3 home (PID {pid}, porta {port}). Se um app do Cove Code em outra máquina o iniciou por SSH, esse app o reinicia: remova ou desconecte esse ambiente SSH lá ou feche esse app. Depois, pare o servidor e reabra o Cove Code. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução.",
-  "b290fcd39b5a9c42": "↑ Arraste o Cove Code para a lista acima",
-  "473e6e310333b8ea": "Arraste o Cove Code para os Ajustes do Sistema ou clique para mostrar no Finder",
-  "596f0bbb0b51a8bd": "macOS blocked Cove Code from using your camera and microphone",
-  "5648fc96980855ef": "macOS blocked Cove Code from using your microphone",
-  "e64f10f8af61c237": "macOS blocked Cove Code from using your camera",
-  "87f2aaf59a0f54df": "O Cove Code não conseguiu salvar esta aprovação, então a página continua bloqueada. Verifique se o disco não está cheio e se a pasta de dados permite gravação e tente novamente.",
-  "6d691aa4db949914": "Allow Cove Code in System Settings › Privacy & Security, then restart Cove Code.",
-  "dccd55963cf52cc1": "O Cove Code {version} é a versão mais recente disponível.",
-  "7901962789469f70": "Há uma nova versão do Cove Code disponível.",
-  "9fcc5f70fb2724ce": "O Cove Code {version} está disponível.",
-  "5d90556a44440f27": "Você está usando o Cove Code {version}.",
-  "1d844c5a705b8700": "Uma nova versão do Cove Code já está sendo baixada.",
-  "2c4dce73b6b861fe": "O Cove Code {version} já está sendo baixado.",
-  "7e8289863bc13537": "Uma nova versão do Cove Code está pronta para instalar.",
-  "13626e7c4dd7b1e8": "O Cove Code {version} está pronto para instalar.",
-  "57631adf198c50c4": "O Cove Code será reiniciado para instalá-la. As tarefas em execução serão interrompidas."
+  "4188ef53a7b02ef1": "Imagens"
 }

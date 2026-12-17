@@ -63,11 +63,7 @@ vi.mock("../../lib/rootNavigation", () => ({
   },
 }));
 
-import {
-  pairingFormLinkAction,
-  startDevAutoConnect,
-  withoutPairingTarget,
-} from "./devAutoConnect";
+import { pairingFormLinkAction, startDevAutoConnect, withoutPairingTarget } from "./devAutoConnect";
 
 const PAIRING_URL = "http://192.168.1.10:3773/pair#token=abc";
 const VALID_PEER_ID = "12D3KooW11111111111111111111111111111111111111111111";

@@ -50,9 +50,10 @@ describe("P2pDiagnostics", () => {
           Layer.mergeAll(
             Layer.mock(CloudManagedEndpointRuntime.CloudManagedEndpointRuntime)({
               inspectDiagnostics: Effect.succeed(managedTunnel),
+              inspectConnector: Effect.succeed(null),
             }),
             Layer.mock(ConnectReachability.ConnectReachability)({
-              latest: Effect.succeedSome(reachability),
+              latest: () => Effect.succeedSome(reachability),
             }),
             Layer.mock(ServerEnvironment.ServerEnvironment)({
               getDescriptor: Effect.succeed({
@@ -109,9 +110,10 @@ describe("P2pDiagnostics", () => {
           Layer.mergeAll(
             Layer.mock(CloudManagedEndpointRuntime.CloudManagedEndpointRuntime)({
               inspectDiagnostics: Effect.succeed(disabledTunnel),
+              inspectConnector: Effect.succeed(null),
             }),
             Layer.mock(ConnectReachability.ConnectReachability)({
-              latest: Effect.succeedNone,
+              latest: () => Effect.succeedNone,
             }),
             Layer.mock(ServerEnvironment.ServerEnvironment)({
               getDescriptor: Effect.succeed({

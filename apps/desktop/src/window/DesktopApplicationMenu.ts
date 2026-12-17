@@ -130,7 +130,9 @@ const checkForUpdatesFromMenu = Effect.gen(function* () {
         version === null
           ? m(msg("A new version of Cove Code is ready to install."))
           : m(msg`Cove Code ${{ version }} is ready to install.`),
-      detail: m(msg("Cove Code will restart to install it. Any running tasks will be interrupted.")),
+      detail: m(
+        msg("Cove Code will restart to install it. Any running tasks will be interrupted."),
+      ),
       buttons: [m(msg({ context: "button, restarts the app" })`Restart`), m(msg("Later"))],
       defaultId: 0,
       cancelId: 1,

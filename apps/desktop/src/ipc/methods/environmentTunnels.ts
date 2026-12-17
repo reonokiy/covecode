@@ -36,9 +36,12 @@ export const installEnvironmentTunnels = Effect.fn("desktop.ipc.installEnvironme
     let nextTunnel = 0;
     let stopped = false;
     yield* Effect.addFinalizer(() =>
-      Effect.promise(async () => {
+      Effect.gen(function* () {
         stopped = true;
-        await Promise.allSettled(Array.from(tunnels.values(), (tunnel) => tunnel.close()));
+        yield* Effect.all(
+          Array.from(tunnels.values(), (tunnel) => Effect.promise(() => tunnel.close())),
+          { concurrency: "unbounded", mode: "result" },
+        );
         tunnels.clear();
       }),
     );

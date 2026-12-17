@@ -15,6 +15,13 @@ const asEffects = (value: object): unknown =>
       if (key === Symbol.iterator) {
         return () => Effect.promise(() => target as PromiseLike<unknown>)[Symbol.iterator]();
       }
+      if (key === "pipe") {
+        return (...args: Array<(input: unknown) => unknown>) =>
+          args.reduce(
+            (acc, fn) => fn(acc),
+            Effect.promise(() => target as PromiseLike<unknown>) as unknown,
+          );
+      }
       const member: unknown = Reflect.get(target, key);
       if (typeof member !== "function") return member;
       return (...args: Array<unknown>) => {

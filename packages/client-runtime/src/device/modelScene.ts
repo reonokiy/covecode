@@ -1,4 +1,3 @@
-// oxlint-disable effecttsgo/global-fetch -- This browser-only renderer owns abortable asset requests without an Effect runtime, like the live stream.
 import { fetchEnvironment } from "../environment/transport.ts";
 import { Box3, Group, Mesh, MeshBasicMaterial, Texture, type Material, type Object3D } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";

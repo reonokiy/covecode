@@ -539,22 +539,14 @@ export function LocalEnvironmentMcpUrlRow({ entry }: { readonly entry: Connectio
   const { copyToClipboard: copyMcpUrl } = useCopyMcpUrl();
   const mcpUrl = localEnvironmentMcpUrl({ entry });
   if (mcpUrl === null) return null;
-  const tunnelAvailable = false;
-  const tunnelReachability = undefined;
   const loopback = isLoopbackHostname(new URL(mcpUrl).hostname);
   return (
     <SettingsRow
       {...setting("mcp-url")}
       description={
-        tunnelReachability?.status === "reachable"
-          ? gt`Tunnel connected. Give this URL to a hosted agent, such as ChatGPT: ${{ url: mcpUrl }}`
-          : tunnelReachability?.status === "unreachable"
-            ? gt`T3 Connect is unreachable right now, so a hosted agent can use this URL after the tunnel recovers: ${{ url: mcpUrl }}`
-            : tunnelAvailable
-              ? gt`Give this URL to a hosted agent, such as ChatGPT: ${{ url: mcpUrl }}`
-              : loopback
-                ? gt`Give this URL to an agent running on this machine: ${{ url: mcpUrl }}`
-                : gt`Give this URL to an agent that can reach this environment: ${{ url: mcpUrl }}`
+        loopback
+          ? gt`Give this URL to an agent running on this machine: ${{ url: mcpUrl }}`
+          : gt`Give this URL to an agent that can reach this environment: ${{ url: mcpUrl }}`
       }
       control={
         <Button size="sm" variant="outline" onClick={() => copyMcpUrl(mcpUrl, { url: mcpUrl })}>
@@ -966,6 +958,6 @@ export function CloudRemoteEnvironmentRows({
   ) : savedEnvironments.length === 0 ? (
     <EmptyRemoteEnvironments cloudEnabled={false} action={signInButton} />
   ) : (
-    <SettingsRow title={gt("Account")} control={signInButton} />
+    <SettingsRow title={gt`Account`} control={signInButton} />
   );
 }

@@ -16,7 +16,9 @@ const { title, description, heading, lede, effectiveDate, lastUpdated, sections 
 
 <Layout title={title} description={description} pageClass="legal-document-page">
   <div class="legal-page">
-    <a class="legal-index-link" href="/legal/"><span aria-hidden="true">&#8592;</span> All legal documents</a>
+    <a class="legal-index-link" href="/legal/">
+      <span aria-hidden="true">&#8592;</span> All legal documents
+    </a>
     <header class="legal-hero">
       <p class="eyebrow">CoveCode / Legal</p>
       <h1 class="display">{heading}</h1>
@@ -342,7 +344,9 @@ const { title, description, heading, lede, effectiveDate, lastUpdated, sections 
     text-decoration: underline;
     text-decoration-color: var(--accent-border);
     text-underline-offset: 4px;
-    transition: color 0.16s ease, text-decoration-color 0.16s ease;
+    transition:
+      color 0.16s ease,
+      text-decoration-color 0.16s ease;
   }
 
   .legal-copy a:hover {

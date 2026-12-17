@@ -1,4 +1,4 @@
-// @effect-diagnostics globalConsole:off - This standalone WebSocket adapter reports the local connection path in DevTools.
+// oxlint-disable effecttsgo/global-console, effecttsgo/global-timers -- This standalone WebSocket adapter runs outside the Effect runtime and reports the local connection path in DevTools.
 import {
   bytesText,
   closePayload,

@@ -218,12 +218,12 @@ function PeerIdChip({
           }
         />
         <SharedTooltipTrigger
-          label={isCopied ? gt("Copied") : gt("Copy peer ID")}
+          label={isCopied ? gt`Copied` : gt`Copy peer ID`}
           render={
             <Button
               size="icon-tiny"
               variant="ghost-muted"
-              aria-label={isCopied ? gt("Copied peer ID") : gt("Copy peer ID")}
+              aria-label={isCopied ? gt`Copied peer ID` : gt`Copy peer ID`}
               onClick={(event) => {
                 event.stopPropagation();
                 copyToClipboard(peerId);
@@ -244,12 +244,12 @@ function PeerIdChip({
   return (
     <SharedTooltipTrigger
       variant="code"
-      label={isCopied ? gt("Copied peer ID") : peerId}
+      label={isCopied ? gt`Copied peer ID` : peerId}
       render={
         <button
           type="button"
           className="inline-flex h-4.5 cursor-pointer items-center gap-1 rounded-sm bg-secondary/75 px-1.5 font-mono text-3xs leading-none text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-          aria-label={isCopied ? gt("Copied peer ID") : gt("Copy peer ID")}
+          aria-label={isCopied ? gt`Copied peer ID` : gt`Copy peer ID`}
           onClick={(event) => {
             event.stopPropagation();
             copyToClipboard(peerId);
@@ -280,12 +280,12 @@ function CommandCopyChip({ command }: { readonly command: string }) {
 
   return (
     <SharedTooltipTrigger
-      label={isCopied ? gt("Copied") : gt("Copy command")}
+      label={isCopied ? gt`Copied` : gt`Copy command`}
       render={
         <button
           type="button"
           className="inline-flex h-5.5 cursor-pointer items-center gap-1.5 rounded-sm border border-border/70 bg-background/70 px-2 font-mono text-2xs text-foreground transition-colors hover:bg-secondary/70"
-          aria-label={isCopied ? gt("Copied command") : gt("Copy command")}
+          aria-label={isCopied ? gt`Copied command` : gt`Copy command`}
           onClick={() => copyToClipboard(command)}
         >
           <TerminalIcon className="size-3 text-muted-foreground" />
@@ -336,10 +336,10 @@ function MultiaddrBox({
             </div>
             <CopyIconButton
               value={item.address}
-              ariaLabel={gt("Copy multiaddr")}
-              copiedAriaLabel={gt("Copied multiaddr")}
-              tooltip={gt("Copy multiaddr")}
-              copiedTooltip={gt("Copied")}
+              ariaLabel={gt`Copy multiaddr`}
+              copiedAriaLabel={gt`Copied multiaddr`}
+              tooltip={gt`Copy multiaddr`}
+              copiedTooltip={gt`Copied`}
               targetName="multiaddr"
             />
           </div>
@@ -375,8 +375,8 @@ function OpenConnectionsBox({
               <div className="flex min-w-0 flex-1 items-center gap-1.5">
                 <Badge size="sm" variant={isDirect ? "success" : "warning"}>
                   {isDirect
-                    ? gt("Direct", { $context: "P2P direct connection transport" })
-                    : gt("Relayed")}
+                    ? gt({ context: "P2P direct connection transport" })`Direct`
+                    : gt`Relayed`}
                 </Badge>
                 <ProtoTag>{conn.direction}</ProtoTag>
                 <SharedTooltipTrigger
@@ -389,7 +389,7 @@ function OpenConnectionsBox({
                   }
                 />
               </div>
-              <MetricChip label={gt("Streams")} value={conn.streams} />
+              <MetricChip label={gt`Streams`} value={conn.streams} />
             </div>
           );
         })}
@@ -406,7 +406,7 @@ function DialTimelineBox({ peer }: { readonly peer: UnifiedP2pPeerRow }) {
   return (
     <div className="space-y-1.5">
       <div className="text-2xs font-semibold uppercase tracking-widest text-muted-foreground/75">
-        {gt("Recent Dial Attempts ({count})", { count: attempts.length })}
+        {gt`Recent Dial Attempts (${{ count: attempts.length }})`}
       </div>
       <div className="divide-y divide-border/45 overflow-hidden rounded-lg border border-border/60 bg-card/50">
         {attempts.map((attempt) => {
@@ -474,17 +474,17 @@ function KeyValueRow({
 function managedTunnelStateLabel(state: ServerP2pManagedTunnelState, gt: GT): string {
   switch (state) {
     case "disabled":
-      return gt("Disabled");
+      return gt`Disabled`;
     case "connecting":
-      return gt("Connecting");
+      return gt`Connecting`;
     case "connected":
-      return gt("Connected");
+      return gt`Connected`;
     case "reconnecting":
-      return gt("Reconnecting");
+      return gt`Reconnecting`;
     case "stopped":
-      return gt("Stopped");
+      return gt`Stopped`;
     case "failed":
-      return gt("Failed");
+      return gt`Failed`;
   }
 }
 
@@ -509,24 +509,24 @@ function authStatusPresentation(
 ): { readonly label: string; readonly variant: BadgeVariant } {
   switch (status) {
     case "loading":
-      return { label: gt("Loading"), variant: "secondary" };
+      return { label: gt`Loading`, variant: "secondary" };
     case "unavailable":
-      return { label: gt("Unavailable"), variant: "warning" };
+      return { label: gt`Unavailable`, variant: "warning" };
     case "signed-in":
-      return { label: gt("Signed in"), variant: "success" };
+      return { label: gt`Signed in`, variant: "success" };
     case "signed-out":
-      return { label: gt("Signed out"), variant: "secondary" };
+      return { label: gt`Signed out`, variant: "secondary" };
   }
 }
 
 function routeKindLabel(routeKind: UnifiedP2pPeerRow["routeKind"], gt: GT): string {
   switch (routeKind) {
     case "both":
-      return gt("Connect + LAN");
+      return gt`Connect + LAN`;
     case "managed":
-      return gt("Cove Connect");
+      return gt`Cove Connect`;
     case "lan":
-      return gt("LAN P2P");
+      return gt`LAN P2P`;
   }
 }
 
@@ -538,16 +538,16 @@ function peerStatusPresentation(
     switch (peer.primaryTunnel.live?.transport) {
       case "direct":
         return {
-          label: gt("Direct", { $context: "P2P direct connection transport" }),
+          label: gt({ context: "P2P direct connection transport" })`Direct`,
           variant: "success",
           dot: "success",
         };
       case "relay":
-        return { label: gt("Relay"), variant: "warning", dot: "warning" };
+        return { label: gt`Relay`, variant: "warning", dot: "warning" };
       case "disconnected":
-        return { label: gt("Disconnected"), variant: "error", dot: "danger" };
+        return { label: gt`Disconnected`, variant: "error", dot: "danger" };
       default:
-        return { label: gt("Connected"), variant: "success", dot: "success" };
+        return { label: gt`Connected`, variant: "success", dot: "success" };
     }
   }
   if (
@@ -555,53 +555,53 @@ function peerStatusPresentation(
     peer.connectionPhase === "connecting" ||
     peer.connectionPhase === "reconnecting"
   ) {
-    return { label: gt("Connecting"), variant: "info", dot: "info" };
+    return { label: gt`Connecting`, variant: "info", dot: "info" };
   }
   if (
     peer.primaryTunnel?.state === "failed" ||
     peer.connectionPhase === "error" ||
     peer.discoveryAvailability === "error"
   ) {
-    return { label: gt("Failed"), variant: "error", dot: "danger" };
+    return { label: gt`Failed`, variant: "error", dot: "danger" };
   }
   if (peer.connectionPhase === "connected") {
-    return { label: gt("Connected"), variant: "success", dot: "success" };
+    return { label: gt`Connected`, variant: "success", dot: "success" };
   }
   if (peer.discoveryAvailability === "online") {
-    return { label: gt("Available"), variant: "info", dot: "info" };
+    return { label: gt`Available`, variant: "info", dot: "info" };
   }
   if (peer.discoveryAvailability === "checking") {
-    return { label: gt("Checking"), variant: "info", dot: "info" };
+    return { label: gt`Checking`, variant: "info", dot: "info" };
   }
   if (peer.discoveryAvailability === "offline" || peer.connectionPhase === "offline") {
-    return { label: gt("Offline"), variant: "secondary", dot: "neutral" };
+    return { label: gt`Offline`, variant: "secondary", dot: "neutral" };
   }
   if (peer.primaryTunnel?.state === "closed") {
-    return { label: gt("Closed"), variant: "secondary", dot: "neutral" };
+    return { label: gt`Closed`, variant: "secondary", dot: "neutral" };
   }
-  return { label: gt("Idle"), variant: "secondary", dot: "neutral" };
+  return { label: gt`Idle`, variant: "secondary", dot: "neutral" };
 }
 
 function reachabilityCauseLabel(cause: EnvironmentConnectReachabilityCause, gt: GT): string {
   switch (cause) {
     case "not_linked":
-      return gt("Not linked");
+      return gt`Not linked`;
     case "connector_not_running":
-      return gt("Connector stopped");
+      return gt`Connector stopped`;
     case "connector_not_ready":
-      return gt("Relay connecting");
+      return gt`Relay connecting`;
     case "edge_unreachable":
-      return gt("Relay unreachable");
+      return gt`Relay unreachable`;
     case "no_connector":
-      return gt("No relay tunnel");
+      return gt`No relay tunnel`;
     case "origin_unreachable":
-      return gt("Server unreachable");
+      return gt`Server unreachable`;
     case "dns_failed":
-      return gt("DNS failed");
+      return gt`DNS failed`;
     case "timeout":
-      return gt("Timed out");
+      return gt`Timed out`;
     case "unexpected_response":
-      return gt("Relay error");
+      return gt`Relay error`;
   }
 }
 
@@ -694,14 +694,14 @@ function PeerInspector({
                     peer.pinMatches === false ? "text-warning-foreground" : "text-foreground"
                   }
                 >
-                  {peer.pinMatches === false ? gt("Mismatch") : gt("Verified")}
+                  {peer.pinMatches === false ? gt`Mismatch` : gt`Verified`}
                 </span>
                 <Button
                   size="micro"
                   variant="outline"
                   onClick={() => onForgetPeer(peer.environmentId!)}
                 >
-                  {peer.pinMatches === false ? gt("Reset pin") : gt("Forget")}
+                  {peer.pinMatches === false ? gt`Reset pin` : gt`Forget`}
                 </Button>
               </>
             ) : (
@@ -743,14 +743,11 @@ function PeerInspector({
       </dl>
 
       <OpenConnectionsBox
-        title={gt("Open Connections ({count})", { count: connections.length })}
+        title={gt`Open Connections (${{ count: connections.length }})`}
         connections={connections}
       />
 
-      <MultiaddrBox
-        title={gt("Multiaddrs ({count})", { count: multiaddrs.length })}
-        items={multiaddrs}
-      />
+      <MultiaddrBox title={gt`Multiaddrs (${{ count: multiaddrs.length }})`} items={multiaddrs} />
 
       <DialTimelineBox peer={peer} />
     </div>
@@ -772,7 +769,7 @@ function UnifiedPeerRow({
 }) {
   const gt = useGT();
   const status = peerStatusPresentation(peer, gt);
-  const directLabel = gt("Direct", { $context: "P2P direct connection transport" });
+  const directLabel = gt({ context: "P2P direct connection transport" })`Direct`;
 
   return (
     <div>
@@ -818,9 +815,9 @@ function UnifiedPeerRow({
             <div className="flex flex-wrap items-center gap-1.5">
               {peer.peerId ? <PeerIdChip peerId={peer.peerId} /> : null}
               <MetricChip label={directLabel} value={peer.directMultiaddrs.length} />
-              <MetricChip label={gt("Relay")} value={peer.relayMultiaddrs.length} />
+              <MetricChip label={gt`Relay`} value={peer.relayMultiaddrs.length} />
               {peer.openConnectionCount > 0 ? (
-                <MetricChip label={gt("Conns")} value={peer.openConnectionCount} />
+                <MetricChip label={gt`Conns`} value={peer.openConnectionCount} />
               ) : null}
             </div>
           </div>
@@ -833,12 +830,12 @@ function UnifiedPeerRow({
           <div className="flex items-center gap-1">
             {peer.enabled && peer.environmentId !== null ? (
               <SharedTooltipTrigger
-                label={gt("Retry connection")}
+                label={gt`Retry connection`}
                 render={
                   <Button
                     size="icon-micro"
                     variant="ghost-muted"
-                    aria-label={gt("Retry connection")}
+                    aria-label={gt`Retry connection`}
                     onClick={() => onRetry(peer.environmentId!)}
                   >
                     <RotateCcwIcon className="size-3" />
@@ -847,15 +844,15 @@ function UnifiedPeerRow({
               />
             ) : null}
             <SharedTooltipTrigger
-              label={expanded ? gt("Hide details") : gt("Show details")}
+              label={expanded ? gt`Hide details` : gt`Show details`}
               render={
                 <Button
                   size="icon-micro"
                   variant="ghost-muted"
                   aria-label={
                     expanded
-                      ? gt("Hide details for {label}", { label: peer.label })
-                      : gt("Show details for {label}", { label: peer.label })
+                      ? gt`Hide details for ${{ label: peer.label }}`
+                      : gt`Show details for ${{ label: peer.label }}`
                   }
                   aria-expanded={expanded}
                   onClick={onToggle}
@@ -966,12 +963,12 @@ function HostStatusCard({
   const headerStatusBadge = (() => {
     if (!hostReachability) return null;
     if (hostReachability.status === "reachable") {
-      return { label: gt("Reachable"), variant: "success" as const };
+      return { label: gt`Reachable`, variant: "success" as const };
     }
     if (hostReachability.cause === "not_linked") {
-      return { label: gt("Not linked"), variant: "secondary" as const };
+      return { label: gt`Not linked`, variant: "secondary" as const };
     }
-    return { label: gt("Unreachable"), variant: "error" as const };
+    return { label: gt`Unreachable`, variant: "error" as const };
   })();
 
   return (
@@ -1002,13 +999,11 @@ function HostStatusCard({
         </div>
       ) : !canReadServerDiagnostics ? (
         <EmptyRows
-          label={gt("Connect this environment with diagnostics access to inspect host P2P state.")}
+          label={gt`Connect this environment with diagnostics access to inspect host P2P state.`}
         />
       ) : !supportsHostP2pDiagnostics ? (
         <EmptyRows
-          label={gt(
-            "This environment does not support host P2P diagnostics. Update the host server to inspect its tunnel state.",
-          )}
+          label={gt`This environment does not support host P2P diagnostics. Update the host server to inspect its tunnel state.`}
         />
       ) : hostData ? (
         <div className="space-y-3 p-4 text-xs sm:px-5">
@@ -1029,11 +1024,11 @@ function HostStatusCard({
               </div>
               <div className="divide-y divide-border/45">
                 <KeyValueRow
-                  label={gt("Mode")}
-                  value={hostData.managedTunnel.enableP2p ? gt("P2P") : gt("Relay only")}
+                  label={gt`Mode`}
+                  value={hostData.managedTunnel.enableP2p ? gt`P2P` : gt`Relay only`}
                 />
                 <KeyValueRow
-                  label={gt("Host Peer ID")}
+                  label={gt`Host Peer ID`}
                   muted={!hostData.managedTunnel.peerId}
                   value={
                     hostData.managedTunnel.peerId ? (
@@ -1044,7 +1039,7 @@ function HostStatusCard({
                   }
                 />
                 <KeyValueRow
-                  label={gt("Ready Relays")}
+                  label={gt`Ready Relays`}
                   muted={hostData.managedTunnel.readyConnections === null}
                   value={
                     hostData.managedTunnel.readyConnections !== null
@@ -1053,13 +1048,13 @@ function HostStatusCard({
                   }
                 />
                 <KeyValueRow
-                  label={gt("Open Conns")}
+                  label={gt`Open Conns`}
                   muted={hostData.managedTunnel.connections.length === 0}
                   value={hostData.managedTunnel.connections.length}
                 />
                 {controlPlaneHost && hostData.managedTunnel.relayUrl ? (
                   <KeyValueRow
-                    label={gt("Control Plane")}
+                    label={gt`Control Plane`}
                     value={
                       <SharedTooltipTrigger
                         variant="code"
@@ -1070,7 +1065,7 @@ function HostStatusCard({
                   />
                 ) : null}
                 <KeyValueRow
-                  label={gt("Local Origin")}
+                  label={gt`Local Origin`}
                   muted={!hostData.managedTunnel.localOrigin}
                   value={
                     hostData.managedTunnel.localOrigin ? (
@@ -1089,12 +1084,12 @@ function HostStatusCard({
                   <T>LAN P2P Host</T>
                 </span>
                 <Badge size="sm" variant={hostData.lanHost.enabled ? "success" : "secondary"}>
-                  {hostData.lanHost.enabled ? gt("Enabled") : gt("Disabled")}
+                  {hostData.lanHost.enabled ? gt`Enabled` : gt`Disabled`}
                 </Badge>
               </div>
               <div className="divide-y divide-border/45">
                 <KeyValueRow
-                  label={gt("LAN Peer ID")}
+                  label={gt`LAN Peer ID`}
                   muted={!hostData.lanHost.peerId}
                   value={
                     hostData.lanHost.peerId ? (
@@ -1105,7 +1100,7 @@ function HostStatusCard({
                   }
                 />
                 <KeyValueRow
-                  label={gt("Direct Addrs")}
+                  label={gt`Direct Addrs`}
                   muted={hostData.lanHost.directMultiaddrs.length === 0}
                   value={hostData.lanHost.directMultiaddrs.length}
                 />
@@ -1114,7 +1109,7 @@ function HostStatusCard({
           </div>
 
           <MultiaddrBox
-            title={gt("Host Multiaddrs ({count})", { count: hostMultiaddrs.length })}
+            title={gt`Host Multiaddrs (${{ count: hostMultiaddrs.length }})`}
             items={hostMultiaddrs.map((entry) => ({
               address: entry.address,
               tag: entry.protocol,
@@ -1122,14 +1117,12 @@ function HostStatusCard({
           />
 
           <OpenConnectionsBox
-            title={gt("Host Open Connections ({count})", {
-              count: hostData.managedTunnel.connections.length,
-            })}
+            title={gt`Host Open Connections (${{ count: hostData.managedTunnel.connections.length }})`}
             connections={hostData.managedTunnel.connections}
           />
         </div>
       ) : (
-        <EmptyRows label={gt("Loading host P2P diagnostics...")} />
+        <EmptyRows label={gt`Loading host P2P diagnostics...`} />
       )}
     </SettingsGroup>
   );
@@ -1245,8 +1238,8 @@ export function P2pDiagnostics({
     setVerifiedPeers(listVerifiedPeers());
     toastManager.add({
       type: "info",
-      title: gt("Cleared verified peer pin"),
-      description: gt("The next tunnel connection will ask to verify this environment's peer ID."),
+      title: gt`Cleared verified peer pin`,
+      description: gt`The next tunnel connection will ask to verify this environment's peer ID.`,
     });
   };
 
@@ -1284,21 +1277,21 @@ export function P2pDiagnostics({
 
   const tunnelsStatusBadge: { readonly label: string; readonly variant: BadgeVariant } =
     summary.failed > 0
-      ? { label: gt("{count} failed", { count: summary.failed }), variant: "error" }
+      ? { label: gt`${{ count: summary.failed }} failed`, variant: "error" }
       : summary.connecting > 0
-        ? { label: gt("Connecting"), variant: "info" }
+        ? { label: gt`Connecting`, variant: "info" }
         : summary.active > 0
-          ? { label: gt("Active"), variant: "success" }
-          : { label: gt("Idle"), variant: "secondary" };
+          ? { label: gt`Active`, variant: "success" }
+          : { label: gt`Idle`, variant: "secondary" };
 
   const hostStat: { readonly value: string; readonly dot: DotTone } = (() => {
     if (hostData) {
       if (hostReachability?.status === "unreachable" && hostReachability.cause !== "not_linked") {
-        return { value: gt("Unreachable"), dot: "danger" };
+        return { value: gt`Unreachable`, dot: "danger" };
       }
       if (hostData.managedTunnel.running) {
         if (hostData.managedTunnel.state === "connected") {
-          return { value: gt("Connected"), dot: "success" };
+          return { value: gt`Connected`, dot: "success" };
         }
         return {
           value: managedTunnelStateLabel(hostData.managedTunnel.state, gt),
@@ -1306,24 +1299,24 @@ export function P2pDiagnostics({
         };
       }
       if (hostData.managedTunnel.state === "failed") {
-        return { value: gt("Failed"), dot: "danger" };
+        return { value: gt`Failed`, dot: "danger" };
       }
       if (hostData.lanHost.enabled) {
-        return { value: gt("LAN only"), dot: "success" };
+        return { value: gt`LAN only`, dot: "success" };
       }
-      return { value: gt("Not linked"), dot: "neutral" };
+      return { value: gt`Not linked`, dot: "neutral" };
     }
     if (environment === null) {
-      return { value: gt("No selection"), dot: "neutral" };
+      return { value: gt`No selection`, dot: "neutral" };
     }
     if (environment.connection.phase !== "connected") {
-      return { value: gt("Offline"), dot: "warning" };
+      return { value: gt`Offline`, dot: "warning" };
     }
     if (!canReadServerDiagnostics) {
-      return { value: gt("Restricted"), dot: "neutral" };
+      return { value: gt`Restricted`, dot: "neutral" };
     }
     if (!supportsHostP2pDiagnostics) {
-      return { value: gt("Unsupported"), dot: "neutral" };
+      return { value: gt`Unsupported`, dot: "neutral" };
     }
     return { value: "...", dot: "neutral" };
   })();
@@ -1350,12 +1343,12 @@ export function P2pDiagnostics({
     copyToClipboard(report, undefined);
   };
 
-  const directLabel = gt("Direct", { $context: "P2P direct connection transport" });
+  const directLabel = gt({ context: "P2P direct connection transport" })`Direct`;
 
   return (
     <SettingsSection
       id="p2p-diagnostics"
-      title={gt("P2P Connections")}
+      title={gt`P2P Connections`}
       variant="plain"
       className="space-y-3"
       headerAction={
@@ -1363,11 +1356,11 @@ export function P2pDiagnostics({
           <DiagnosticsLastChecked checkedAt={hostData?.readAt ?? clientCheckedAt} />
           <Button size="xs" variant="outline" onClick={copyReport}>
             <CopyIcon className="size-3" />
-            <span>{isReportCopied ? gt("Copied") : gt("Copy report")}</span>
+            <span>{isReportCopied ? gt`Copied` : gt`Copy report`}</span>
           </Button>
           <DiagnosticsRefreshButton
             isPending={isRefreshingClient || isHostPending || discovery.refreshing}
-            label={gt("Refresh P2P diagnostics")}
+            label={gt`Refresh P2P diagnostics`}
             onClick={refreshAll}
           />
         </div>
@@ -1388,7 +1381,7 @@ export function P2pDiagnostics({
               <div className="flex min-w-0 items-center gap-1.5">
                 <StatusDot tone={runtimeDot} />
                 <span className="truncate text-sm font-semibold text-foreground">
-                  {isDesktop ? gt("Desktop proxy") : gt("Browser")}
+                  {isDesktop ? gt`Desktop proxy` : gt`Browser`}
                 </span>
               </div>
               <div className="flex min-h-4.5 flex-wrap items-center gap-1">
@@ -1403,13 +1396,13 @@ export function P2pDiagnostics({
                       variant={browserRuntime.serviceWorkerControlled ? "success" : "warning"}
                     >
                       {browserRuntime.serviceWorkerControlled
-                        ? gt("SW active")
+                        ? gt`SW active`
                         : browserRuntime.serviceWorkerSupported
-                          ? gt("SW inactive")
-                          : gt("SW unavailable")}
+                          ? gt`SW inactive`
+                          : gt`SW unavailable`}
                     </Badge>
-                    <MetricChip label={gt("Hosts")} value={browserRuntime.activePeerHostCount} />
-                    <MetricChip label={gt("Assets")} value={browserRuntime.cachedAssetCount} />
+                    <MetricChip label={gt`Hosts`} value={browserRuntime.activePeerHostCount} />
+                    <MetricChip label={gt`Assets`} value={browserRuntime.cachedAssetCount} />
                   </>
                 ) : null}
               </div>
@@ -1475,7 +1468,7 @@ export function P2pDiagnostics({
                   dotTone={summary.direct > 0 ? "success" : undefined}
                 />
                 <MetricChip
-                  label={gt("Relay")}
+                  label={gt`Relay`}
                   value={summary.relay}
                   dotTone={summary.relay > 0 ? "warning" : undefined}
                 />
@@ -1506,11 +1499,11 @@ export function P2pDiagnostics({
                 {hostData ? (
                   <>
                     <Badge size="sm" variant={hostData.lanHost.enabled ? "success" : "secondary"}>
-                      {hostData.lanHost.enabled ? gt("LAN on") : gt("LAN off")}
+                      {hostData.lanHost.enabled ? gt`LAN on` : gt`LAN off`}
                     </Badge>
                     {hostData.managedTunnel.readyConnections !== null ? (
                       <MetricChip
-                        label={gt("Relays")}
+                        label={gt`Relays`}
                         value={hostData.managedTunnel.readyConnections}
                       />
                     ) : null}
@@ -1548,7 +1541,7 @@ export function P2pDiagnostics({
               ))}
             </div>
           ) : (
-            <EmptyRows label={gt("No Cove Connect or LAN P2P routes or tunnels.")} />
+            <EmptyRows label={gt`No Cove Connect or LAN P2P routes or tunnels.`} />
           )}
         </SettingsGroup>
 

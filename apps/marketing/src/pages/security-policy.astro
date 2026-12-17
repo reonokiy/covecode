@@ -29,15 +29,17 @@ const sections = [
     <p class="section-number">01</p>
     <h2>Scope and Fork Distinction</h2>
     <p>
-      This Security Policy applies to the CoveCode repository (<code>reonokiy/covecode</code>),
-      its desktop, CLI, mobile, web client (<code>cove-web</code>), and self-hosted control panel (
+      This Security Policy applies to the CoveCode repository (<code>reonokiy/covecode</code>), its
+      desktop, CLI, mobile, web client (<code>cove-web</code>), and self-hosted control panel (
       <code>cove-cp</code>) artifacts, and the static website at{" "}
       <a href="https://cove.nokiy.net">https://cove.nokiy.net</a>.
     </p>
     <p>
       CoveCode is independent from{" "}
-      <a href={UPSTREAM_REPOSITORY_URL} target="_blank" rel="noopener noreferrer">T3 Code</a>
-      {" "}and T3 Tools, Inc. If you find an issue that affects upstream T3 Code or T3 Tools
+      <a href={UPSTREAM_REPOSITORY_URL} target="_blank" rel="noopener noreferrer">
+        T3 Code
+      </a>{" "}
+      and T3 Tools, Inc. If you find an issue that affects upstream T3 Code or T3 Tools
       infrastructure, please also report it to the upstream maintainers according to their own
       security policy.
     </p>
@@ -50,8 +52,8 @@ const sections = [
       Please report suspected vulnerabilities privately using GitHub Security Advisories at{" "}
       <a href={GITHUB_SECURITY_ADVISORIES_URL} target="_blank" rel="noopener noreferrer">
         GitHub Security Advisories
-      </a>
-      {" "}instead of filing a public issue or pull request.
+      </a>{" "}
+      instead of filing a public issue or pull request.
     </p>
     <p>Please include when available:</p>
     <ul>
@@ -66,12 +68,15 @@ const sections = [
     <p class="section-number">03</p>
     <h2>Responsible Research</h2>
     <p>
-      We welcome good-faith security research against CoveCode codebases and deployments you own
-      or have permission to test. To coordinate responsibly:
+      We welcome good-faith security research against CoveCode codebases and deployments you own or
+      have permission to test. To coordinate responsibly:
     </p>
     <ul>
       <li>Test only your own self-hosted instances, local devices, and test accounts;</li>
-      <li>Do not disrupt availability, perform denial-of-service testing, or test third-party AI providers;</li>
+      <li>
+        Do not disrupt availability, perform denial-of-service testing, or test third-party AI
+        providers;
+      </li>
       <li>Allow reasonable time for a fix and release before publishing exploit details.</li>
     </ul>
   </section>
@@ -94,9 +99,9 @@ const sections = [
         WebSockets over authenticated <code>libp2p</code> streams with peer verification.
       </li>
       <li>
-        <strong>Strict control-panel secret configuration.</strong> Self-hosted{" "}
-        <code>cove-cp</code> deployments load signing and peer secrets strictly from environment
-        variables rather than committed files.
+        <strong>Strict control-panel secret configuration.</strong> Self-hosted <code>cove-cp</code>{" "}
+        deployments load signing and peer secrets strictly from environment variables rather than
+        committed files.
       </li>
     </ul>
   </section>
@@ -106,9 +111,9 @@ const sections = [
     <h2>Operator Responsibilities</h2>
     <p>
       Because CoveCode runs locally and on infrastructure you deploy, you remain responsible for
-      keeping builds updated, serving self-hosted web/control-panel containers behind TLS,
-      securing database credentials and API tokens, and reviewing commands or code changes
-      proposed by coding agents before execution.
+      keeping builds updated, serving self-hosted web/control-panel containers behind TLS, securing
+      database credentials and API tokens, and reviewing commands or code changes proposed by coding
+      agents before execution.
     </p>
   </section>
 
@@ -127,7 +132,7 @@ const sections = [
     >
       {GITHUB_SECURITY_ADVISORIES_URL}
     </a>
-    <p style="margin-top: 18px;">
+    <p style="margin-top: 18px">
       General repository documentation and codebase reference:{" "}
       <a href={GITHUB_REPOSITORY_URL} target="_blank" rel="noopener noreferrer">
         {GITHUB_REPOSITORY_URL}

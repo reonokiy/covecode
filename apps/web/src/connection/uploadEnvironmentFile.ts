@@ -10,6 +10,7 @@ export async function uploadEnvironmentFile(input: {
   readonly mimeType: string;
   readonly signal: AbortSignal;
   readonly onProgress: (progress: number) => void;
+  readonly onTransportFailure?: () => void;
 }): Promise<void> {
   const timeout = AbortSignal.timeout(UPLOAD_TIMEOUT_MS);
   let status: number;
@@ -23,9 +24,9 @@ export async function uploadEnvironmentFile(input: {
     );
   } catch {
     if (input.signal.aborted) throw new Error(m(msg("Upload cancelled")));
+    input.onTransportFailure?.();
     if (timeout.aborted) throw new Error(m(msg("Upload timed out")));
     throw new Error(m(msg("Upload failed")));
   }
-  if (status < 200 || status >= 300)
-    throw new Error(m(msg("Upload rejected ({status})", { status })));
+  if (status < 200 || status >= 300) throw new Error(m(msg`Upload rejected (${{ status }})`));
 }

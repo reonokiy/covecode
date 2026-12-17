@@ -189,7 +189,9 @@ function steps(
   );
   switch (located.cause) {
     case "offline":
-      return [resolve(msg("Connect this device to the internet. Cove Code reconnects on its own."))];
+      return [
+        resolve(msg("Connect this device to the internet. Cove Code reconnects on its own.")),
+      ];
     case "session_pending":
       return [
         resolve(msg("Wait a moment. Cove Code retries on its own.")),

@@ -810,7 +810,7 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
                 message: couldNotVerify
                   ? startupFailure
                     ? `Update command completed, but the provider cannot start: ${startupFailure.trim()}`
-                    : "Update command completed, but Cove Code could not verify the provider version.",
+                    : "Update command completed, but Cove Code could not verify the provider version."
                   : stillOutdated
                     ? "Update command completed, but Cove Code still detects an outdated provider version."
                     : needsOpenCodeServerRestart(verifiedProviders)

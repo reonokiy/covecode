@@ -54,6 +54,23 @@ describe("project favicon URL cache", () => {
       socket: vi.fn(),
       resourceUrl: () => "https://app.test/.cove-assets/opaque",
     });
+    try {
+      expect(resolveAssetUrl(endpoint, "/api/assets/signed/private-file")).toBe(
+        "https://app.test/.cove-assets/opaque",
+      );
+      expect(resolveAssetUrl(endpoint, "/api/assets/signed/private-file", "environment")).toBe(
+        "/api/assets/signed/private-file",
+      );
+      expect(previewPdfAssetUrl("http://localhost:5000/api/assets/signed/a.pdf", endpoint)).toBe(
+        "https://app.test/.cove-assets/opaque",
+      );
+      expect(resolveAssetUrl(endpoint, "/api/attachments/upload/token")).toBe(
+        endpoint + "api/attachments/upload/token",
+      );
+    } finally {
+      release();
+    }
+  });
 });
 
 /**

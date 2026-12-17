@@ -276,10 +276,12 @@ const make = Effect.gen(function* () {
         : `${endpointBaseUrl}/`;
       const probeUrl = new URL(".well-known/cove-tunnel", normalizedBase).toString();
       // Like the relay's health check, a redirect is the endpoint's answer, never followed.
-      const response = yield* httpClient.get(probeUrl, { acceptJson: true }).pipe(
-        Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
-        Effect.timeoutOption(ENDPOINT_REQUEST_TIMEOUT),
-      );
+      const response = yield* httpClient
+        .get(probeUrl, { acceptJson: true })
+        .pipe(
+          Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
+          Effect.timeoutOption(ENDPOINT_REQUEST_TIMEOUT),
+        );
       if (Option.isNone(response)) return { kind: "timeout" } satisfies EndpointProbe;
       const { status } = response.value;
       if (status !== 502 && status !== 503) {

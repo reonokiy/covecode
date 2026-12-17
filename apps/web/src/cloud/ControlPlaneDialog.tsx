@@ -109,12 +109,12 @@ function ControlPlaneDialogBody({
           />
           {addressInvalid && (
             <p id="control-plane-url-hint" className="text-xs text-muted-foreground">
-              {gt("Enter an HTTPS address, or use HTTP on localhost.")}
+              {gt`Enter an HTTPS address, or use HTTP on localhost.`}
             </p>
           )}
           {error && (
             <p id="control-plane-url-error" role="alert" className="text-xs text-destructive">
-              {gt("Could not start sign-in. Check the control panel address and try again.")}
+              {gt`Could not start sign-in. Check the control panel address and try again.`}
             </p>
           )}
         </form>

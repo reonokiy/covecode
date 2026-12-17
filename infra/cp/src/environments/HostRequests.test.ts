@@ -15,6 +15,7 @@ import * as CloudMintSigner from "../auth/CloudMintSigner.ts";
 import * as DpopProofs from "../auth/DpopProofs.ts";
 import * as RelayTokens from "../auth/RelayTokens.ts";
 import * as RelayConfiguration from "../Config.ts";
+import { makeTestRelayConfiguration } from "../testConfig.ts";
 import * as EnvironmentLinker from "./EnvironmentLinker.ts";
 import * as HostRequests from "./HostRequests.ts";
 
@@ -34,23 +35,10 @@ const STRANGER = "user_stranger";
 const START = Date.parse("2026-12-01T12:00:00.000Z");
 const THUMBPRINT = hostKeyThumbprint(hostKeys.publicKey)!;
 
-const config = RelayConfiguration.RelayConfiguration.of({
+const config = makeTestRelayConfiguration({
   relayIssuer: RELAY,
-  apns: {
-    environment: "sandbox",
-    teamId: "team-id",
-    keyId: "key-id",
-    privateKey: Redacted.make("private-key"),
-    bundleId: "com.t3tools.t3code.dev",
-  },
-  apnsDeliveryJobSigningSecret: Redacted.make("job-secret"),
-  clerkSecretKey: Redacted.make("clerk-secret"),
-  clerkPublishableKey: "pk_test_test",
-  clerkJwtAudience: "t3-code-relay",
   cloudMintPrivateKey: Redacted.make(relayKeys.privateKey),
   cloudMintPublicKey: relayKeys.publicKey,
-  managedEndpointBaseDomain: undefined,
-  managedEndpointNamespace: undefined,
 });
 
 function sign(payload: object, typ: string, privateKey: string): string {
@@ -100,7 +88,7 @@ const linkProof = (challenge: string, keys = hostKeys) =>
     endpoint: {
       httpBaseUrl: "http://127.0.0.1:3773",
       wsBaseUrl: "ws://127.0.0.1:3773",
-      providerKind: "cloudflare_tunnel",
+      providerKind: "libp2p_tunnel",
     },
     origin: { localHttpHost: "127.0.0.1", localHttpPort: 3773 },
     scopes: ["agent_activity_notifications", "managed_tunnels"],
@@ -207,7 +195,7 @@ function makeHarness() {
               endpoint: {
                 httpBaseUrl: "https://managed.example.test/",
                 wsBaseUrl: "wss://managed.example.test/",
-                providerKind: "cloudflare_tunnel" as const,
+                providerKind: "libp2p_tunnel" as const,
               },
               endpointRuntime: null,
               environmentCredential: "t3env_secret",

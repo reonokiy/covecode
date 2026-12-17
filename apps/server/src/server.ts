@@ -1266,27 +1266,25 @@ const layerMakeServer = Layer.unwrap(
                   : Effect.void,
               ),
             );
-            if (hasCloudPublicConfig) {
-              yield* HostEnrollment.runHostEnrollment((record, challenge) =>
-                cloudLink
-                  .linkFromHostRequest(localOrigin, {
-                    relayUrl: record.relayUrl,
-                    requestId: record.requestId,
-                    challenge,
-                  })
-                  .pipe(
-                    // A failed install can still leave a usable link; let registration recover it.
-                    Effect.tapError(() => registerAfterLink),
-                    Effect.tap((linked) =>
-                      linked
-                        ? Effect.logInfo("Cove Connect host request linked").pipe(
-                            Effect.andThen(registerAfterLink),
-                          )
-                        : Effect.void,
-                    ),
+            yield* HostEnrollment.runHostEnrollment((record, challenge) =>
+              cloudLink
+                .linkFromHostRequest(localOrigin, {
+                  relayUrl: record.relayUrl,
+                  requestId: record.requestId,
+                  challenge,
+                })
+                .pipe(
+                  // A failed install can still leave a usable link; let registration recover it.
+                  Effect.tapError(() => registerAfterLink),
+                  Effect.tap((linked) =>
+                    linked
+                      ? Effect.logInfo("Cove Connect host request linked").pipe(
+                          Effect.andThen(registerAfterLink),
+                        )
+                      : Effect.void,
                   ),
-              ).pipe(Effect.forkScoped);
-            }
+                ),
+            ).pipe(Effect.forkScoped);
             // Jitter registrations so update waves do not hit the relay simultaneously.
             if (
               shouldJitterFirstManagedTunnelRegistration({

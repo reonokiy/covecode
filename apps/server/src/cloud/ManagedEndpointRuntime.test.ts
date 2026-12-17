@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off -- The connector fixture needs a Node HTTP server without a TCP listener.
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";

@@ -74,7 +74,11 @@ const githubStars = MARKETING_STATS.githubStars;
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#ffffff" />
     <meta name="description" content={description} />
-    {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonicalUrl} />}
+    {noindex ? (
+      <meta name="robots" content="noindex" />
+    ) : (
+      <link rel="canonical" href={canonicalUrl} />
+    )}
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="CoveCode" />
     <meta property="og:url" content={canonicalUrl} />
@@ -96,7 +100,9 @@ const githubStars = MARKETING_STATS.githubStars;
     <link rel="sitemap" type="application/xml" href="/sitemap.xml" />
     {!noindex && (
       <>
-        {alternates.map((entry) => <link rel="alternate" hreflang={entry.hreflang} href={entry.href} />)}
+        {alternates.map((entry) => (
+          <link rel="alternate" hreflang={entry.hreflang} href={entry.href} />
+        ))}
         <link rel="alternate" hreflang="x-default" href={defaultAlternate.href} />
       </>
     )}
@@ -126,16 +132,45 @@ const githubStars = MARKETING_STATS.githubStars;
                 <path d="M93.7 34.3 A42 42 0 1 0 93.7 93.7 A8 8 0 0 0 82.38 82.38 A26 26 0 1 1 82.38 45.62 A8 8 0 0 0 93.7 34.3 Z M80 64 A12 12 0 1 1 56 64 A12 12 0 1 1 80 64 Z" />
               </svg>
             </span>
-            <span class="nav-brand-text"><span class="nav-brand-word">Cove</span><span class="nav-brand-name">Code</span></span>
+            <span class="nav-brand-text">
+              <span class="nav-brand-word">Cove</span>
+              <span class="nav-brand-name">Code</span>
+            </span>
           </a>
 
           <div class="nav-right">
             {localizedPath && (
               <details class="nav-lang">
                 <summary class="nav-lang-trigger" aria-label={t.language}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg>
+                  <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.7"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18" />
+                  </svg>
                   <span class="nav-lang-current">{currentLocale.name}</span>
-                  <svg class="nav-lang-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+                  <svg
+                    class="nav-lang-chevron"
+                    width="12"
+                    height="12"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
                 </summary>
                 <ul class="nav-lang-menu">
                   {LOCALES.map((entry) => (
@@ -148,7 +183,19 @@ const githubStars = MARKETING_STATS.githubStars;
                       >
                         {entry.name}
                         {entry.code === locale && (
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>
+                          <svg
+                            width="14"
+                            height="14"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="M4 12l5 5L20 6" />
+                          </svg>
                         )}
                       </a>
                     </li>
@@ -163,26 +210,59 @@ const githubStars = MARKETING_STATS.githubStars;
               class="nav-theme-btn"
               aria-label="Toggle color theme"
             >
-              <svg class="theme-icon theme-icon--sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-15.07 1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+              <svg
+                class="theme-icon theme-icon--sun"
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2M12 20v2m-7.07-15.07 1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
               </svg>
-              <svg class="theme-icon theme-icon--moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+              <svg
+                class="theme-icon theme-icon--moon"
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
               </svg>
             </button>
 
-            <a class="nav-link" href={downloadHref}>{t.download}</a>
+            <a class="nav-link" href={downloadHref}>
+              {t.download}
+            </a>
             <a
               class="nav-stars"
               href={GITHUB_REPOSITORY_URL}
               target="_blank"
               rel="noopener noreferrer"
-              aria-label={githubStars ? fillTemplate(t.starsLabel, { stars: githubStars }) : t.github}
+              aria-label={
+                githubStars ? fillTemplate(t.starsLabel, { stars: githubStars }) : t.github
+              }
             >
               {githubStars ? (
                 <>
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                    <path d="M12 2.3l2.9 5.88 6.49.94-4.7 4.58 1.11 6.47L12 17.12l-5.8 3.05 1.11-6.47-4.7-4.58 6.49-.94L12 2.3z"/>
+                  <svg
+                    width="13"
+                    height="13"
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 2.3l2.9 5.88 6.49.94-4.7 4.58 1.11 6.47L12 17.12l-5.8 3.05 1.11-6.47-4.7-4.58 6.49-.94L12 2.3z" />
                   </svg>
                   <span>
                     {templateParts(t.githubStars).map((part) =>
@@ -192,8 +272,15 @@ const githubStars = MARKETING_STATS.githubStars;
                 </>
               ) : (
                 <>
-                  <svg class="nav-gh-icon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                    <path d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 007.86 10.93c.58.1.79-.25.79-.56v-2c-3.2.69-3.88-1.37-3.88-1.37-.52-1.33-1.27-1.69-1.27-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.02 1.76 2.68 1.25 3.33.96.1-.75.4-1.25.72-1.54-2.55-.29-5.24-1.27-5.24-5.67 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.45.11-3.02 0 0 .96-.31 3.15 1.18a10.96 10.96 0 015.74 0c2.19-1.49 3.15-1.18 3.15-1.18.62 1.57.23 2.73.11 3.02.74.8 1.18 1.83 1.18 3.08 0 4.41-2.7 5.38-5.27 5.66.41.36.78 1.06.78 2.13v3.16c0 .31.21.67.8.56A11.5 11.5 0 0023.5 12C23.5 5.65 18.35.5 12 .5z"/>
+                  <svg
+                    class="nav-gh-icon"
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 007.86 10.93c.58.1.79-.25.79-.56v-2c-3.2.69-3.88-1.37-3.88-1.37-.52-1.33-1.27-1.69-1.27-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.02 1.76 2.68 1.25 3.33.96.1-.75.4-1.25.72-1.54-2.55-.29-5.24-1.27-5.24-5.67 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.45.11-3.02 0 0 .96-.31 3.15 1.18a10.96 10.96 0 015.74 0c2.19-1.49 3.15-1.18 3.15-1.18.62 1.57.23 2.73.11 3.02.74.8 1.18 1.83 1.18 3.08 0 4.41-2.7 5.38-5.27 5.66.41.36.78 1.06.78 2.13v3.16c0 .31.21.67.8.56A11.5 11.5 0 0023.5 12C23.5 5.65 18.35.5 12 .5z" />
                   </svg>
                   <span>{t.github}</span>
                 </>
@@ -221,10 +308,14 @@ const githubStars = MARKETING_STATS.githubStars;
               loading="lazy"
               decoding="async"
             />
-            <span>&copy; {new Date().getFullYear()} CoveCode Contributors &middot; {t.mitLicensed}</span>
+            <span>
+              &copy; {new Date().getFullYear()} CoveCode Contributors &middot; {t.mitLicensed}
+            </span>
           </div>
           <div class="footer-links">
-            <a href={GITHUB_REPOSITORY_URL} target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a href={GITHUB_REPOSITORY_URL} target="_blank" rel="noopener noreferrer">
+              GitHub
+            </a>
             <a href={downloadHref}>{t.download}</a>
             <a href="/terms-of-service/">{t.terms}</a>
             <a href="/privacy-policy/">{t.privacy}</a>
@@ -325,9 +416,13 @@ const githubStars = MARKETING_STATS.githubStars;
     --del: #dc2626;
     --star: #b45309;
     --shadow-shot: 0 22px 54px -26px rgba(20, 21, 23, 0.22), 0 4px 14px -4px rgba(20, 21, 23, 0.06);
-    --font-sans: -apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif;
-    --font-serif: "IBM Plex Serif", "Iowan Old Style", "Palatino Linotype", Georgia, "Noto Serif SC", "Songti SC", serif;
-    --font-mono: ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+    --font-sans:
+      -apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif;
+    --font-serif:
+      "IBM Plex Serif", "Iowan Old Style", "Palatino Linotype", Georgia, "Noto Serif SC",
+      "Songti SC", serif;
+    --font-mono:
+      ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
     --radius: 8px;
     --radius-sm: 6px;
     --radius-lg: 10px;
@@ -429,8 +524,11 @@ const githubStars = MARKETING_STATS.githubStars;
     font-size: 14px;
     padding: 10px 18px;
     border-radius: var(--radius-sm);
-    transition: transform 0.16s ease, background 0.16s ease,
-      border-color 0.16s ease, color 0.16s ease;
+    transition:
+      transform 0.16s ease,
+      background 0.16s ease,
+      border-color 0.16s ease,
+      color 0.16s ease;
     white-space: nowrap;
   }
 
@@ -495,15 +593,23 @@ const githubStars = MARKETING_STATS.githubStars;
 
   /* Page-load sequence: [data-rise] plays once with delay --d. */
   @keyframes rise {
-    from { opacity: 0; transform: translateY(12px); }
-    to { opacity: 1; transform: none; }
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
   }
   [data-rise] {
     animation: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
     animation-delay: var(--d, 0ms);
   }
   @media (prefers-reduced-motion: reduce) {
-    [data-rise] { animation: none; }
+    [data-rise] {
+      animation: none;
+    }
   }
 </style>
 
@@ -521,7 +627,9 @@ const githubStars = MARKETING_STATS.githubStars;
     z-index: 50;
     background: var(--bg);
     border-bottom: 1px solid var(--border);
-    transition: border-color 0.2s ease, background 0.2s ease;
+    transition:
+      border-color 0.2s ease,
+      background 0.2s ease;
   }
 
   .nav.is-scrolled {
@@ -597,7 +705,10 @@ const githubStars = MARKETING_STATS.githubStars;
     color: var(--fg-muted);
     display: grid;
     place-items: center;
-    transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+    transition:
+      color 0.16s ease,
+      border-color 0.16s ease,
+      background 0.16s ease;
   }
 
   .nav-theme-btn:hover {
@@ -633,7 +744,9 @@ const githubStars = MARKETING_STATS.githubStars;
     font-weight: 500;
     letter-spacing: -0.01em;
     white-space: nowrap;
-    transition: color 0.16s ease, background 0.16s ease;
+    transition:
+      color 0.16s ease,
+      background 0.16s ease;
   }
 
   .nav-link:hover {
@@ -655,7 +768,9 @@ const githubStars = MARKETING_STATS.githubStars;
     font-weight: 500;
     letter-spacing: -0.01em;
     white-space: nowrap;
-    transition: border-color 0.16s ease, background 0.16s ease;
+    transition:
+      border-color 0.16s ease,
+      background 0.16s ease;
   }
 
   .nav-stars:hover {
@@ -695,7 +810,9 @@ const githubStars = MARKETING_STATS.githubStars;
     white-space: nowrap;
     list-style: none;
     cursor: pointer;
-    transition: color 0.16s ease, background 0.16s ease;
+    transition:
+      color 0.16s ease,
+      background 0.16s ease;
   }
 
   .nav-lang-trigger::-webkit-details-marker {
@@ -745,7 +862,9 @@ const githubStars = MARKETING_STATS.githubStars;
     color: var(--fg-muted);
     font-size: 13px;
     white-space: nowrap;
-    transition: color 0.16s ease, background 0.16s ease;
+    transition:
+      color 0.16s ease,
+      background 0.16s ease;
   }
 
   .nav-lang-menu a:hover {
@@ -837,7 +956,9 @@ const githubStars = MARKETING_STATS.githubStars;
     text-decoration: underline;
     text-decoration-color: var(--border-strong);
     text-underline-offset: 3px;
-    transition: color 0.16s ease, text-decoration-color 0.16s ease;
+    transition:
+      color 0.16s ease,
+      text-decoration-color 0.16s ease;
   }
 
   .footer-disclaimer a:hover {

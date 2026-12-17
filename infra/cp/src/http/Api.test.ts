@@ -9,16 +9,14 @@ import * as RelayTokens from "../auth/RelayTokens.ts";
 import * as Devices from "../agentActivity/Devices.ts";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Effect's Crypto has no generateKeyPairSync.
 import * as NodeCrypto from "node:crypto";
-import * as NodeHttpPlatform from "@effect/platform-node/NodeHttpPlatform";
-import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
-import * as Context from "effect/Context";
 import * as NodeCryptoLayer from "@effect/platform-node/NodeCrypto";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -27,13 +25,11 @@ import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import { EnvironmentId } from "@t3tools/contracts";
 import {
   RelayEnvironmentAuth,
-  RelayEnvironmentPrincipal,
   RelayApi,
   RelayEnvironmentLinkUnavailableError,
   RelayEnvironmentLinkRequest,
 } from "@t3tools/contracts/relay";
 import { OidcError, type OidcVerifiedPrincipal } from "@t3tools/shared/oidc";
-import { relayProtectedErrorMessage } from "@t3tools/client-runtime/relay";
 import { RELAY_MANAGED_TUNNEL_RECOVERY_TYP, signRelayJwt } from "@t3tools/shared/relayJwt";
 
 import {
@@ -53,8 +49,6 @@ import * as EnvironmentLinks from "../environments/EnvironmentLinks.ts";
 import * as Libp2pTunnelRegistry from "../environments/Libp2pTunnelRegistry.ts";
 import * as ManagedEndpointAllocations from "../environments/ManagedEndpointAllocations.ts";
 import * as ManagedEndpointProvider from "../environments/ManagedEndpointProvider.ts";
-import * as AgentActivityPublisher from "../agentActivity/AgentActivityPublisher.ts";
-import * as EnvironmentPublishSignatures from "../environments/EnvironmentPublishSignatures.ts";
 import * as HostRequests from "../environments/HostRequests.ts";
 
 const relaySettings = makeTestRelayConfiguration({
@@ -163,9 +157,8 @@ describe("managed endpoint provisioning errors", () => {
         traceId,
       });
       const error = yield* decodeLinkUnavailableError(body);
-      expect(relayProtectedErrorMessage(error)).toBe(
-        "Relay cannot provision the managed endpoint (managed_endpoint_provisioning_failed). Failed stage: record-tunnel.",
-      );
+      expect(error.reason).toBe("managed_endpoint_provisioning_failed");
+      expect(error.provisioningStage).toBe("record-tunnel");
     }).pipe(Effect.scoped);
   });
 });
@@ -380,6 +373,83 @@ describe("control plane public metadata & OIDC client authentication", () => {
       Effect.scoped,
     );
   });
+
+  it.effect(
+    "resolves OIDC verified email digests only when emailVerified is strictly true and subject matches",
+    () =>
+      Effect.gen(function* () {
+        const auth = yield* RelayClientAuth;
+        const addresses = yield* HostRequests.AccountAddresses;
+        const lookup = (token: string, userId: string) =>
+          Effect.gen(function* () {
+            let digests: ReadonlyArray<string> = [];
+            yield* auth.clientBearer(
+              Effect.gen(function* () {
+                digests = yield* addresses.verifiedDigests(userId).pipe(Effect.orDie);
+                return HttpServerResponse.empty();
+              }),
+              {
+                credential: Redacted.make(token),
+                endpoint: {} as never,
+                group: {} as never,
+              },
+            );
+            return digests;
+          });
+
+        const expected = [HostRequests.hostRequestAddressDigest("dev@example.test")];
+        expect(yield* lookup("verified", "user-1")).toEqual(expected);
+        expect(yield* lookup("verified", "other-user")).toEqual([]);
+        expect(yield* lookup("unverified", "user-1")).toEqual([]);
+        expect(yield* lookup("omitted", "user-1")).toEqual([]);
+        expect(yield* lookup("no-email", "user-1")).toEqual([]);
+      }).pipe(
+        Effect.provideService(
+          HttpServerRequest.HttpServerRequest,
+          HttpServerRequest.fromWeb(new Request("https://relay.test/v1/host-requests")),
+        ),
+        Effect.provideService(HttpServerRequest.ParsedSearchParams, {}),
+        Effect.provideService(HttpRouter.RouteContext, {
+          params: {},
+          route: {} as never,
+        }),
+        Effect.provide(
+          Layer.mergeAll(
+            RelayHttpApi.layerOidcAccountAddresses,
+            RelayHttpApi.layerClientAuth.pipe(
+              Layer.provide(
+                OidcAuth.layerTest((token): Effect.Effect<OidcVerifiedPrincipal, OidcError> => {
+                  const base = {
+                    subject: "user-1",
+                    issuer: "https://auth.example.test",
+                    claims: { sub: "user-1" },
+                  };
+                  if (token === "verified") {
+                    return Effect.succeed({
+                      ...base,
+                      email: "dev@example.test",
+                      emailVerified: true,
+                    });
+                  }
+                  if (token === "unverified") {
+                    return Effect.succeed({
+                      ...base,
+                      email: "dev@example.test",
+                      emailVerified: false,
+                    });
+                  }
+                  if (token === "omitted") {
+                    return Effect.succeed({ ...base, email: "dev@example.test" });
+                  }
+                  return Effect.succeed({ ...base, emailVerified: true });
+                }),
+              ),
+            ),
+          ),
+        ),
+        Effect.scoped,
+      ),
+  );
 });
 
 describe("relay environment authentication", () => {

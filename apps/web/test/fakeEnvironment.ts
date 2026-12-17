@@ -18,7 +18,6 @@ import {
   WS_METHODS,
   WsRpcGroup,
   type VcsStatusStreamEvent,
-  type ServerConfigStreamEvent,
   type ModelSelection,
   type OrchestrationProjectShell,
   type OrchestrationV2Command,

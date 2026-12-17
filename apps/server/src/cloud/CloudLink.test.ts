@@ -412,7 +412,7 @@ it.effect("keeps a new link retryable when the tunnel config cannot be saved", (
         cloudUserId: "cloud-user-2",
         environmentCredential: "t3env_new_credential",
         cloudMintPublicKey: cloudMintKeys.publicKey,
-        endpointRuntime: { providerKind: "cloudflare_tunnel", connectorToken: "test-token" },
+        endpointRuntime: { providerKind: "libp2p_tunnel", connectorToken: "test-token" },
       }).pipe(Effect.flip);
       assert.strictEqual(error._tag, "CloudLinkInternalError");
       assert.isTrue(stored.has(RELAY_ENVIRONMENT_CREDENTIAL_SECRET));

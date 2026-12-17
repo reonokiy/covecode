@@ -1,3 +1,4 @@
+// oxlint-disable effecttsgo/global-date, effecttsgo/global-timers -- libp2p-tunnel is a standalone transport package with no Effect dependency.
 import { raceSignal } from "race-signal";
 import type { Connection, Libp2p, PeerId } from "@libp2p/interface";
 

@@ -1,3 +1,4 @@
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers -- libp2p-tunnel is a standalone transport package with no Effect dependency.
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 import { peerIdFromPrivateKey } from "@libp2p/peer-id";

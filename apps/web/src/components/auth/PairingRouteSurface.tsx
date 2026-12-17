@@ -100,8 +100,8 @@ export function PairingRouteSurface({
     return (
       <StandalonePage>
         <StandalonePageHeader
-          title={gt("Pair with this environment")}
-          description={gt("Pair another environment to this client.")}
+          title={gt`Pair with this environment`}
+          description={gt`Pair another environment to this client.`}
         />
 
         {errorMessage ? (
@@ -113,7 +113,7 @@ export function PairingRouteSurface({
         {pinnedPairing.appLink ? (
           <div className="mt-6 flex flex-wrap gap-2">
             <Button render={<a href={pinnedPairing.appLink} />} size="sm">
-              {gt("Open in app")}
+              {gt`Open in app`}
             </Button>
           </div>
         ) : null}

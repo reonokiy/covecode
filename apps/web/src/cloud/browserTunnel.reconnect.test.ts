@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - starts a loopback HTTP/WebSocket RPC origin server for the real libp2p browser-tunnel E2E test.
+// oxlint-disable effecttsgo/node-builtin-import -- starts a loopback HTTP/WebSocket RPC origin server for the real libp2p browser-tunnel E2E test.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeHttp from "node:http";
@@ -462,11 +462,13 @@ const makeFullStackHarness = Effect.fn("BrowserTunnelReconnectHarness.make")(fun
     },
   });
   yield* Effect.addFinalizer(() =>
-    Effect.promise(async () => {
+    Effect.suspend(() => {
       const openPeers = [...peers.values()];
       peers.clear();
       tunnels.clear();
-      await Promise.all(openPeers.map((peer) => peer.close()));
+      return Effect.forEach(openPeers, (peer) => Effect.promise(() => peer.close()), {
+        concurrency: "unbounded",
+      });
     }),
   );
 
@@ -530,6 +532,9 @@ const makeFullStackHarness = Effect.fn("BrowserTunnelReconnectHarness.make")(fun
         }),
       listEnvironments: () => Effect.succeed([]),
       listDevices: () => Effect.succeed([]),
+      listHostRequests: () => Effect.succeed([]),
+      approveHostRequest: unsupportedRelayMethod("approveHostRequest"),
+      rejectHostRequest: unsupportedRelayMethod("rejectHostRequest"),
       createEnvironmentLinkChallenge: unsupportedRelayMethod("createEnvironmentLinkChallenge"),
       linkEnvironment: unsupportedRelayMethod("linkEnvironment"),
       unlinkEnvironment: unsupportedRelayMethod("unlinkEnvironment"),
@@ -577,6 +582,8 @@ const makeFullStackHarness = Effect.fn("BrowserTunnelReconnectHarness.make")(fun
       Persistence.ConnectionTargetStore.of({
         list: Effect.sync(() => [...storedTargets]),
         listDisabled: Effect.succeed([]),
+        listRemoved: Effect.succeed([]),
+        listPinned: Effect.succeed([]),
       }),
     ),
     Layer.succeed(
@@ -589,6 +596,8 @@ const makeFullStackHarness = Effect.fn("BrowserTunnelReconnectHarness.make")(fun
         setRoutes: () => Effect.void,
         remove: () => Effect.void,
         setEnabled: () => Effect.void,
+        forgetRemoved: Effect.void,
+        setPinned: () => Effect.void,
       }),
     ),
     Layer.succeed(

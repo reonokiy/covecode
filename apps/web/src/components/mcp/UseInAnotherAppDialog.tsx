@@ -486,11 +486,9 @@ function GateScreen({
     case "unsupported":
       return (
         <GateMessage
-          title={gt("Public MCP connections are not supported by Cove Connect")}
+          title={gt`Public MCP connections are not supported by Cove Connect`}
           lines={[
-            gt(
-              "Cove Connect uses encrypted libp2p connections. Its control-plane address cannot be used as an MCP URL by another app.",
-            ),
+            gt`Cove Connect uses encrypted libp2p connections. Its control-plane address cannot be used as an MCP URL by another app.`,
           ]}
         />
       );

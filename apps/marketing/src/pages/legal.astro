@@ -37,8 +37,10 @@ const documents = [
       <h1 class="display">Legal</h1>
       <p>
         Policies and notices for CoveCode, an independent, unofficial open-source fork derived from{" "}
-        <a href={UPSTREAM_REPOSITORY_URL} target="_blank" rel="noopener noreferrer">T3 Code</a>
-        {" "}and not affiliated with T3 Tools, Inc.
+        <a href={UPSTREAM_REPOSITORY_URL} target="_blank" rel="noopener noreferrer">
+          T3 Code
+        </a>{" "}
+        and not affiliated with T3 Tools, Inc.
       </p>
     </header>
 
@@ -50,7 +52,9 @@ const documents = [
             <strong>{document.title}</strong>
             <span>{document.description}</span>
           </span>
-          <span class="document-arrow" aria-hidden="true">&#8599;</span>
+          <span class="document-arrow" aria-hidden="true">
+            &#8599;
+          </span>
         </a>
       ))}
     </nav>
@@ -102,7 +106,9 @@ const documents = [
     gap: 20px;
     align-items: center;
     padding: 22px 24px;
-    transition: border-color 0.16s ease, background-color 0.16s ease;
+    transition:
+      border-color 0.16s ease,
+      background-color 0.16s ease;
   }
 
   .document-number {
@@ -134,7 +140,9 @@ const documents = [
   .document-arrow {
     color: var(--fg-dim);
     font-size: 1.2rem;
-    transition: color 0.16s ease, transform 0.16s ease;
+    transition:
+      color 0.16s ease,
+      transform 0.16s ease;
   }
 
   @media (hover: hover) and (pointer: fine) {

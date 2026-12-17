@@ -1,6 +1,6 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- RSA/Ed25519 key generation and RS256 signing for mock OIDC IdP.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- RSA/Ed25519 key generation and RS256 signing for mock OIDC IdP.
 import * as NodeCrypto from "node:crypto";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Local HTTP test fixtures and client helpers without global fetch.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Local HTTP test fixtures and client helpers without global fetch.
 import * as NodeHttp from "node:http";
 import type * as NodeNet from "node:net";
 import * as NodeServices from "@effect/platform-node/NodeServices";

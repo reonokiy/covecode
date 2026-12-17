@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Constructs an EnvironmentHttpServer fixture.
+// oxlint-disable effecttsgo/node-builtin-import -- Constructs an EnvironmentHttpServer fixture.
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   ENVIRONMENT_PEER_KEY_FILE,

@@ -109,7 +109,7 @@ describe("resolveMcpGate", () => {
     [
       "a hostname that is not a plain DNS name",
       { ...open, linkState: { ...tunnel, tunnelHostname: "a.com;touch$IFS/tmp/x" } },
-      "offline",
+      "unsupported",
     ],
   ] as const)("stays closed with %s", (_, input, kind) => {
     expect(resolveMcpGate(input).kind).toBe(kind);

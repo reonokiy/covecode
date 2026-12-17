@@ -618,6 +618,7 @@ export const connectCommand = Command.make("connect", {
         if (Option.isSome(flags.for)) {
           return yield* requestHostEnrollment({
             baseDir: flags.baseDir,
+            controlPlane: flags.controlPlane,
             address: flags.for.value,
             json: flags.json,
           });

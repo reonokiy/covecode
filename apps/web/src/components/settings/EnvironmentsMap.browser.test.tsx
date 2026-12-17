@@ -11,6 +11,8 @@ import { page } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { render } from "../../../test/render";
+import { AppRouteModal } from "../AppRouteModal";
+import { EnvironmentsMap } from "./EnvironmentsMap";
 import { FleetDetails } from "./EnvironmentsMapDetails";
 import {
   buildFleetGraph,
@@ -91,6 +93,18 @@ const hub: FleetEnvironmentInput = {
   hasLinkAddress: true,
   outgoing: { state: "loaded", links: hubLinks },
 };
+
+const renderSettingsMap = () =>
+  render(
+    <AppRouteModal label="Settings">
+      <EnvironmentsMap
+        onAddEnvironment={() => {}}
+        renderSavedEnvironment={() => null}
+        renderConnectMachine={() => null}
+      />
+    </AppRouteModal>,
+    { router: "/settings/connections" },
+  );
 
 describe("EnvironmentsMap", () => {
   it("adds a machine known only through a link as that machine, at its address", async () => {

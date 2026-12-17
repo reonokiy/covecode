@@ -292,6 +292,20 @@ export const withoutCapturedParentSpan = <A, E, R>(
     return effect.pipe(Effect.ensuring(Effect.sync(() => fiber.setContext(context))));
   });
 
+export class OidcVerifiedAccount extends Context.Service<
+  OidcVerifiedAccount,
+  { readonly userId: string; readonly email: string }
+>()("cove-cp/http/Api/OidcVerifiedAccount") {}
+
+export const layerOidcAccountAddresses = Layer.succeed(HostRequests.AccountAddresses, {
+  verifiedDigests: Effect.fn("HostRequests.AccountAddresses.verifiedDigests")(function* (userId) {
+    const account = yield* Effect.serviceOption(OidcVerifiedAccount);
+    return Option.isSome(account) && account.value.userId === userId
+      ? [HostRequests.hostRequestAddressDigest(account.value.email)]
+      : [];
+  }),
+});
+
 export const layerClientAuth = Layer.effect(
   RelayClientAuth,
   Effect.gen(function* () {
@@ -316,7 +330,7 @@ export const layerClientAuth = Layer.effect(
           "relay.auth.subject": verified.subject,
         });
 
-        return yield* httpEffect.pipe(
+        const scoped = httpEffect.pipe(
           withSpanAttributes({ "user.id": verified.subject }),
           Effect.provideService(RelayClientPrincipal, {
             userId: verified.subject,
@@ -324,6 +338,12 @@ export const layerClientAuth = Layer.effect(
             ...(verified.email !== undefined ? { email: verified.email } : {}),
           }),
         );
+        return yield* verified.email !== undefined && verified.emailVerified === true
+          ? Effect.provideService(scoped, OidcVerifiedAccount, {
+              userId: verified.subject,
+              email: verified.email,
+            })
+          : scoped;
       }),
     };
   }),

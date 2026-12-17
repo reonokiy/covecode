@@ -1,8 +1,8 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Effect Crypto lacks Ed25519 key pair generation.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Effect Crypto lacks Ed25519 key pair generation.
 import * as NodeCrypto from "node:crypto";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Node HTTP server hosts the control plane API.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Node HTTP server hosts the control plane API.
 import * as NodeHttp from "node:http";
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Socket stream type for rejecting HTTP upgrade requests.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Socket stream type for rejecting HTTP upgrade requests.
 import type * as NodeStream from "node:stream";
 import * as NodeCryptoLayer from "@effect/platform-node/NodeCrypto";
 import * as NodeHttpPlatform from "@effect/platform-node/NodeHttpPlatform";
@@ -16,7 +16,6 @@ import { RelayApi } from "@t3tools/contracts/relay";
 import { normalizeRelayIssuer } from "@t3tools/shared/relayJwt";
 
 import * as Context from "effect/Context";
-import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -75,7 +74,6 @@ import * as RelayHttpApi from "./http/Api.ts";
 
 const MAX_HTTP_BODY_BYTES = 4 * 1024 * 1024;
 const CLEANUP_INTERVAL = Duration.minutes(15);
-const TERMINAL_ACTIVITY_RETENTION_DAYS = 7;
 
 export interface ControlPlaneServerOptions {
   readonly host?: string;
@@ -146,35 +144,42 @@ export interface ControlPlaneServerHandle {
   readonly stop: () => Promise<void>;
 }
 
-const makeHookRateLimiter = (db: RelayDb.RelayDb["Service"]) => {
-  const check = (prefix: string, limit: number, periodSeconds: number) =>
-    Effect.fn("cp.hook.check_limit")(function* (key: string) {
-      const rows = yield* db.$client
-        .unsafe(
-          `INSERT INTO cove_hook_windows AS w VALUES ($1, ARRAY[statement_timestamp()], statement_timestamp()+$3 * interval '1 second')
+const checkRateLimit = (
+  db: RelayDb.RelayDb["Service"],
+  prefix: string,
+  limit: number,
+  periodSeconds: number,
+) =>
+  Effect.fn("cp.rate_limit.check")(function* (key: string) {
+    const rows = yield* db.$client
+      .unsafe(
+        `INSERT INTO cove_hook_windows AS w VALUES ($1, ARRAY[statement_timestamp()], statement_timestamp()+$3 * interval '1 second')
          ON CONFLICT (bucket) DO UPDATE SET hits=ARRAY(
            SELECT t FROM unnest(w.hits) t WHERE t > statement_timestamp()-$3 * interval '1 second'
          ) || excluded.hits, expires_at=excluded.expires_at
          WHERE cardinality(w.hits)<$2 OR w.hits[1] <= statement_timestamp()-$3 * interval '1 second'
          RETURNING bucket`,
-          [prefix + ":" + key, limit, periodSeconds],
-        )
-        .pipe(Effect.orDie);
-      return rows.length > 0;
-    });
-  return HookForwarder.HookRateLimiter.of({
-    allowHook: check(
+        [prefix + ":" + key, limit, periodSeconds],
+      )
+      .pipe(Effect.orDie);
+    return rows.length > 0;
+  });
+
+const makeHookRateLimiter = (db: RelayDb.RelayDb["Service"]) =>
+  HookForwarder.HookRateLimiter.of({
+    allowHook: checkRateLimit(
+      db,
       "hook",
       HookForwarder.RELAY_HOOK_RATE_LIMIT.limit,
       HookForwarder.RELAY_HOOK_RATE_LIMIT.periodSeconds,
     ),
-    allowEndpoint: check(
+    allowEndpoint: checkRateLimit(
+      db,
       "endpoint",
       HookForwarder.RELAY_HOOK_ENDPOINT_RATE_LIMIT.limit,
       HookForwarder.RELAY_HOOK_ENDPOINT_RATE_LIMIT.periodSeconds,
     ),
   });
-};
 
 function normalizePem(value: string): string {
   const trimmed = value.trim();
@@ -482,17 +487,12 @@ export async function startControlPlaneServer(
         Layer.provideMerge(Layer.mergeAll(baseLayer, dpopProofsLayer)),
       );
       const hostRequestStoreLayer = HostRequests.layerStore.pipe(Layer.provideMerge(baseLayer));
-      const hostRequestRateLimiterLayer = HostRequests.layerAllowAllRateLimiter;
-      // Stateless OIDC has no user-directory email lookup yet; fail closed until wired.
-      const accountAddressesLayer = Layer.succeed(HostRequests.AccountAddresses, {
-        verifiedDigests: () => Effect.succeed([]),
-      });
       const hostRequestsLayer = HostRequests.layer.pipe(
         Layer.provideMerge(
           Layer.mergeAll(
             baseLayer,
             hostRequestStoreLayer,
-            accountAddressesLayer,
+            RelayHttpApi.layerOidcAccountAddresses,
             dpopProofsLayer,
             relayTokensLayer,
             environmentLinkerLayer,
@@ -584,6 +584,25 @@ export async function startControlPlaneServer(
         HookForwarder.HookRateLimiter,
         makeHookRateLimiter(db),
       );
+      const hostRequestRateLimiterLayer = Layer.succeed(HostRequests.HostRequestRateLimiter, {
+        allowCreate: checkRateLimit(
+          db,
+          "host_req",
+          HostRequests.HOST_REQUEST_CREATE_RATE_LIMIT.limit,
+          HostRequests.HOST_REQUEST_CREATE_RATE_LIMIT.periodSeconds,
+        ),
+      });
+      const agentActivityPublishRateLimiterLayer = Layer.succeed(
+        AgentActivityPublisher.AgentActivityPublishRateLimiter,
+        {
+          allow: checkRateLimit(
+            db,
+            "activity",
+            AgentActivityPublisher.AGENT_ACTIVITY_PUBLISH_RATE_LIMIT.limit,
+            AgentActivityPublisher.AGENT_ACTIVITY_PUBLISH_RATE_LIMIT.periodSeconds,
+          ),
+        },
+      );
       const hookInboxLayer = HookInbox.layerPostgres.pipe(Layer.provideMerge(baseLayer));
       const heldHooksLayer = HeldHooks.layer.pipe(
         Layer.provideMerge(
@@ -625,6 +644,7 @@ export async function startControlPlaneServer(
         environmentConnectorLayer,
         publishSignaturesLayer,
         hostRequestRateLimiterLayer,
+        agentActivityPublishRateLimiterLayer,
         hostRequestsLayer,
         devicesLayer,
         liveActivitiesLayer,
@@ -695,14 +715,17 @@ export async function startControlPlaneServer(
         );
         if (!claimed.length) return;
         yield* db.$client.unsafe("DELETE FROM cove_held_hooks WHERE expires_at<=now()");
-        const now = yield* DateTime.now;
-        const terminalCutoff = DateTime.formatIso(
-          DateTime.subtract(now, { days: TERMINAL_ACTIVITY_RETENTION_DAYS }),
-        );
         const dpop = Context.get(sharedContext, DpopProofs.DpopProofReplay);
         const rows = Context.get(sharedContext, AgentActivityRows.AgentActivityRows);
         const attempts = Context.get(sharedContext, DeliveryAttempts.DeliveryAttempts);
         const hostRequests = Context.get(sharedContext, HostRequests.HostRequests);
+        const liveActivities = Context.get(sharedContext, LiveActivities.LiveActivities);
+        const devices = Context.get(sharedContext, Devices.Devices);
+        const links = Context.get(sharedContext, EnvironmentLinks.EnvironmentLinks);
+        const credentials = Context.get(
+          sharedContext,
+          EnvironmentCredentials.EnvironmentCredentials,
+        );
         const publisher = Context.get(sharedContext, AgentActivityPublisher.AgentActivityPublisher);
 
         yield* db.$client
@@ -711,13 +734,11 @@ export async function startControlPlaneServer(
         yield* dpop.pruneExpired.pipe(
           Effect.catch((error) => Effect.logWarning("Failed to prune DPoP proofs", { error })),
         );
-        yield* rows
-          .pruneTerminal({ updatedBefore: terminalCutoff })
-          .pipe(
-            Effect.catch((error) =>
-              Effect.logWarning("Failed to prune terminal agent activity rows", { error }),
-            ),
-          );
+        yield* rows.prune.pipe(
+          Effect.catch((error) =>
+            Effect.logWarning("Failed to prune agent activity rows", { error }),
+          ),
+        );
         yield* attempts.pruneExpired.pipe(
           Effect.catch((error) =>
             Effect.logWarning("Failed to prune delivery attempts", { error }),
@@ -726,6 +747,26 @@ export async function startControlPlaneServer(
         yield* hostRequests.pruneExpired.pipe(
           Effect.catch((error) =>
             Effect.logWarning("Failed to prune expired host requests", { error }),
+          ),
+        );
+        yield* liveActivities.clearExpiredAggregates.pipe(
+          Effect.catch((error) =>
+            Effect.logWarning("Failed to clear expired Live Activity aggregates", { error }),
+          ),
+        );
+        yield* devices.pruneTokenless.pipe(
+          Effect.catch((error) =>
+            Effect.logWarning("Failed to prune tokenless devices", { error }),
+          ),
+        );
+        yield* links.pruneRevoked.pipe(
+          Effect.catch((error) =>
+            Effect.logWarning("Failed to prune revoked environment links", { error }),
+          ),
+        );
+        yield* credentials.pruneRevoked.pipe(
+          Effect.catch((error) =>
+            Effect.logWarning("Failed to prune revoked environment credentials", { error }),
           ),
         );
         yield* publisher.endIdleLiveActivities.pipe(

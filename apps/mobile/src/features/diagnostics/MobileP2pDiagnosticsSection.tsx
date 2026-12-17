@@ -77,25 +77,25 @@ function tunnelStateTone(
   switch (state) {
     case "connected":
       return {
-        label: gt("Connected", { $context: "p2p tunnel state" }),
+        label: gt({ context: "p2p tunnel state" })`Connected`,
         pillClassName: "bg-adaptive-emerald-500-a12-a16",
         textClassName: "text-adaptive-emerald-700-300",
       };
     case "connecting":
       return {
-        label: gt("Connecting", { $context: "p2p tunnel state" }),
+        label: gt({ context: "p2p tunnel state" })`Connecting`,
         pillClassName: "bg-update",
         textClassName: "text-update-foreground",
       };
     case "failed":
       return {
-        label: gt("Failed", { $context: "p2p tunnel state" }),
+        label: gt({ context: "p2p tunnel state" })`Failed`,
         pillClassName: "bg-danger",
         textClassName: "text-danger-foreground",
       };
     case "closed":
       return {
-        label: gt("Closed", { $context: "p2p tunnel state" }),
+        label: gt({ context: "p2p tunnel state" })`Closed`,
         pillClassName: "bg-subtle",
         textClassName: "text-foreground-secondary",
       };
@@ -108,17 +108,17 @@ function managedTunnelStateLabel(
 ): string {
   switch (state) {
     case "disabled":
-      return gt("Disabled");
+      return gt`Disabled`;
     case "connecting":
-      return gt("Connecting");
+      return gt`Connecting`;
     case "connected":
-      return gt("Connected");
+      return gt`Connected`;
     case "reconnecting":
-      return gt("Reconnecting");
+      return gt`Reconnecting`;
     case "stopped":
-      return gt("Stopped");
+      return gt`Stopped`;
     case "failed":
-      return gt("Failed");
+      return gt`Failed`;
   }
 }
 
@@ -128,11 +128,11 @@ function authStatusLabel(
 ): string {
   switch (status) {
     case "loading":
-      return gt("Loading");
+      return gt`Loading`;
     case "signed-in":
-      return gt("Signed in");
+      return gt`Signed in`;
     case "signed-out":
-      return gt("Signed out");
+      return gt`Signed out`;
   }
 }
 
@@ -140,7 +140,7 @@ function reachabilityStatusLabel(
   status: "reachable" | "unreachable",
   gt: ReturnType<typeof useGT>,
 ): string {
-  return status === "reachable" ? gt("Reachable") : gt("Unreachable");
+  return status === "reachable" ? gt`Reachable` : gt`Unreachable`;
 }
 
 function routeKindLabel(
@@ -149,11 +149,11 @@ function routeKindLabel(
 ): string {
   switch (routeKind) {
     case "both":
-      return gt("Cove Connect + LAN");
+      return gt`Cove Connect + LAN`;
     case "managed":
-      return gt("Cove Connect");
+      return gt`Cove Connect`;
     case "lan":
-      return gt("LAN P2P");
+      return gt`LAN P2P`;
   }
 }
 
@@ -163,11 +163,11 @@ function transportLabel(
 ): string {
   switch (transport) {
     case "direct":
-      return gt("Direct", { $context: "P2P direct connection transport" });
+      return gt({ context: "P2P direct connection transport" })`Direct`;
     case "relay":
-      return gt("Relay");
+      return gt`Relay`;
     case "disconnected":
-      return gt("Disconnected");
+      return gt`Disconnected`;
   }
 }
 
@@ -295,12 +295,9 @@ export function MobileP2pDiagnosticsSection({
 
   const confirmForgetVerifiedPeer = (route: MobileP2pRouteSummary) => {
     Dialog.confirm({
-      title: gt("Forget verified peer"),
-      message: gt(
-        "Remove the saved peer ID pin for {label}? The next tunnel connection will ask to verify it again.",
-        { label: route.label },
-      ),
-      confirmText: gt("Forget pin"),
+      title: gt`Forget verified peer`,
+      message: gt`Remove the saved peer ID pin for ${{ label: route.label }}? The next tunnel connection will ask to verify it again.`,
+      confirmText: gt`Forget pin`,
       destructive: true,
       onConfirm: () => {
         const ids = knownIdsKey.length > 0 ? knownIdsKey.split("\u0000") : [];
@@ -354,75 +351,67 @@ export function MobileP2pDiagnosticsSection({
     if (hostData) {
       if (hostData.managedTunnel.running) {
         return hostData.managedTunnel.state === "connected"
-          ? gt("Connected ({count} relay)", { count: hostData.managedTunnel.readyConnections ?? 0 })
+          ? gt`Connected (${{ count: hostData.managedTunnel.readyConnections ?? 0 }} relay)`
           : managedTunnelStateLabel(hostData.managedTunnel.state, gt);
       }
-      if (hostData.managedTunnel.state === "failed") return gt("Failed");
-      if (hostData.lanHost.enabled) return gt("LAN only");
-      return gt("Not linked");
+      if (hostData.managedTunnel.state === "failed") return gt`Failed`;
+      if (hostData.lanHost.enabled) return gt`LAN only`;
+      return gt`Not linked`;
     }
-    if (!selectedHost) return gt("None connected");
-    if (!selectedHost.connected) return gt("Offline");
-    if (!selectedHost.canReadDiagnostics) return gt("Restricted");
-    if (!selectedHost.supportsP2pDiagnostics) return gt("Unsupported");
-    if (hostQuery.error) return gt("Failed");
-    return gt("Loading...");
+    if (!selectedHost) return gt`None connected`;
+    if (!selectedHost.connected) return gt`Offline`;
+    if (!selectedHost.canReadDiagnostics) return gt`Restricted`;
+    if (!selectedHost.supportsP2pDiagnostics) return gt`Unsupported`;
+    if (hostQuery.error) return gt`Failed`;
+    return gt`Loading...`;
   })();
 
   return (
     <>
-      <SettingsSection title={gt("P2P connections")}>
+      <SettingsSection title={gt`P2P connections`}>
         <ListRowLayout
           icon="cloud"
-          label={gt("Control plane")}
+          label={gt`Control plane`}
           description={authStatusLabel(authStatus, gt)}
-          detail={controlPlaneHost ?? gt("Not configured")}
+          detail={controlPlaneHost ?? gt`Not configured`}
         />
         <View className="border-t border-border-subtle">
           <ListRowLayout
             icon="wifi"
-            label={gt("Discovery")}
+            label={gt`Discovery`}
             description={
               discoveryError ??
               (discovery.refreshing
-                ? gt("Refreshing Cove Connect endpoints...")
+                ? gt`Refreshing Cove Connect endpoints...`
                 : discovery.offline
-                  ? gt("Offline")
+                  ? gt`Offline`
                   : discovery.listed
-                    ? gt("Listed")
-                    : gt("Not listed"))
+                    ? gt`Listed`
+                    : gt`Not listed`)
             }
-            detail={gt("{count} endpoints", { count: discovery.environments.size })}
+            detail={gt`${{ count: discovery.environments.size }} endpoints`}
           />
         </View>
         <View className="border-t border-border-subtle">
           <ListRowLayout
             icon="server.rack"
-            label={gt("Client tunnels")}
-            description={gt(
-              "{direct} direct · {relay} relay · {connecting} connecting · {failed} failed",
-              {
-                direct: summary.direct,
-                relay: summary.relay,
-                connecting: summary.connecting,
-                failed: summary.failed,
-              },
-            )}
-            detail={gt("{active} active", { active: summary.active })}
+            label={gt`Client tunnels`}
+            description={gt`${{ direct: summary.direct }} direct · ${{ relay: summary.relay }} relay · ${{ connecting: summary.connecting }} connecting · ${{ failed: summary.failed }} failed`}
+            detail={gt`${{ active: summary.active }} active`}
           />
         </View>
         <View className="border-t border-border-subtle">
           <ListRowLayout
             icon="server.rack"
-            label={gt("Host tunnel")}
-            description={selectedHost ? selectedHost.label : gt("No connected environment")}
+            label={gt`Host tunnel`}
+            description={selectedHost ? selectedHost.label : gt`No connected environment`}
             detail={hostStatusValue}
           />
         </View>
       </SettingsSection>
 
       <SettingsSection
-        title={gt("Active & recent tunnels")}
+        title={gt`Active & recent tunnels`}
         trailing={
           clientTunnels.length > 0 ? (
             <Text textRole="footnote" className="text-foreground-muted">
@@ -434,7 +423,7 @@ export function MobileP2pDiagnosticsSection({
         {clientTunnels.length === 0 ? (
           <View className="px-4 py-4">
             <Text textRole="footnote" className="text-foreground-muted">
-              {gt("No active or recent P2P client tunnels.")}
+              {gt`No active or recent P2P client tunnels.`}
             </Text>
           </View>
         ) : (
@@ -447,19 +436,13 @@ export function MobileP2pDiagnosticsSection({
               tunnel.live?.connections.filter((connection) => connection.status === "open")
                 .length ?? 0;
             const details: string[] = [
-              tunnel.kind === "managed" ? gt("Cove Connect") : gt("LAN"),
+              tunnel.kind === "managed" ? gt`Cove Connect` : gt`LAN`,
               shortenPeerId(tunnel.peerId),
-              gt("{direct} direct · {relay} relay", {
-                direct: tunnel.directMultiaddrs.length,
-                relay: tunnel.relayMultiaddrs.length,
-              }),
+              gt`${{ direct: tunnel.directMultiaddrs.length }} direct · ${{ relay: tunnel.relayMultiaddrs.length }} relay`,
             ];
             if (tunnel.live) {
               details.push(
-                gt("{transport} · {open} open", {
-                  transport: transportLabel(tunnel.live.transport, gt),
-                  open: openConnectionsCount,
-                }),
+                gt`${{ transport: transportLabel(tunnel.live.transport, gt) }} · ${{ open: openConnectionsCount }} open`,
               );
             }
             const errorLine = tunnel.lastError ?? tunnel.live?.lastError;
@@ -482,7 +465,7 @@ export function MobileP2pDiagnosticsSection({
       </SettingsSection>
 
       <SettingsSection
-        title={gt("Configured P2P routes")}
+        title={gt`Configured P2P routes`}
         trailing={
           configuredRoutes.length > 0 ? (
             <Text textRole="footnote" className="text-foreground-muted">
@@ -494,7 +477,7 @@ export function MobileP2pDiagnosticsSection({
         {configuredRoutes.length === 0 ? (
           <View className="px-4 py-4">
             <Text textRole="footnote" className="text-foreground-muted">
-              {gt("No Cove Connect or LAN P2P routes configured.")}
+              {gt`No Cove Connect or LAN P2P routes configured.`}
             </Text>
           </View>
         ) : (
@@ -502,21 +485,18 @@ export function MobileP2pDiagnosticsSection({
             const metaParts: string[] = [
               routeKindLabel(route.routeKind, gt),
               route.connectionPhase,
-              gt("{direct} direct · {relay} relay", {
-                direct: route.directMultiaddrs.length,
-                relay: route.relayMultiaddrs.length,
-              }),
+              gt`${{ direct: route.directMultiaddrs.length }} direct · ${{ relay: route.relayMultiaddrs.length }} relay`,
             ];
             if (route.discoveryAvailability) {
-              metaParts.push(gt("discovery: {status}", { status: route.discoveryAvailability }));
+              metaParts.push(gt`discovery: ${{ status: route.discoveryAvailability }}`);
             }
             if (route.peerId) {
               metaParts.push(shortenPeerId(route.peerId));
             }
             if (route.pinMatches === true) {
-              metaParts.push(gt("Pinned", { $context: "verified peer ID pin" }));
+              metaParts.push(gt({ context: "verified peer ID pin" })`Pinned`);
             } else if (route.pinMatches === false) {
-              metaParts.push(gt("Pin mismatch"));
+              metaParts.push(gt`Pin mismatch`);
             }
             if (route.discoveryEndpointFailure ?? route.discoveryOfflineReason) {
               metaParts.push(route.discoveryEndpointFailure ?? route.discoveryOfflineReason ?? "");
@@ -533,7 +513,7 @@ export function MobileP2pDiagnosticsSection({
                 <ListRowLayout
                   label={route.label}
                   description={metaParts.filter(Boolean).join(" · ")}
-                  detail={!route.enabled ? gt("Off") : undefined}
+                  detail={!route.enabled ? gt`Off` : undefined}
                 />
               </View>
             );
@@ -542,7 +522,7 @@ export function MobileP2pDiagnosticsSection({
       </SettingsSection>
 
       {pinnedRoutes.length > 0 ? (
-        <SettingsSection title={gt("Verified peer pins")}>
+        <SettingsSection title={gt`Verified peer pins`}>
           {pinnedRoutes.map((route, index) => (
             <View
               key={route.environmentId}
@@ -551,7 +531,7 @@ export function MobileP2pDiagnosticsSection({
               <SettingsActionRow
                 icon="trash"
                 tone="danger"
-                label={gt("Forget peer pin: {label}", { label: route.label })}
+                label={gt`Forget peer pin: ${{ label: route.label }}`}
                 description={route.pinnedPeerId ? shortenPeerId(route.pinnedPeerId) : undefined}
                 onPress={() => confirmForgetVerifiedPeer(route)}
               />
@@ -560,7 +540,7 @@ export function MobileP2pDiagnosticsSection({
         </SettingsSection>
       ) : null}
 
-      <SettingsSection title={gt("Host P2P status")}>
+      <SettingsSection title={gt`Host P2P status`}>
         {connectedHosts.length > 1
           ? connectedHosts.map((candidate, index) => (
               <ListChoiceRow
@@ -576,25 +556,25 @@ export function MobileP2pDiagnosticsSection({
         {selectedHost === null ? (
           <View className="px-4 py-4">
             <Text textRole="footnote" className="text-foreground-muted">
-              {gt("Connect an environment to inspect host P2P diagnostics.")}
+              {gt`Connect an environment to inspect host P2P diagnostics.`}
             </Text>
           </View>
         ) : !selectedHost.connected ? (
           <View className="px-4 py-4">
             <Text textRole="footnote" className="text-foreground-muted">
-              {gt("Connect this environment to inspect host P2P diagnostics.")}
+              {gt`Connect this environment to inspect host P2P diagnostics.`}
             </Text>
           </View>
         ) : !selectedHost.canReadDiagnostics ? (
           <View className="px-4 py-4">
             <Text textRole="footnote" className="text-foreground-muted">
-              {gt("Diagnostics access is required to inspect host P2P state.")}
+              {gt`Diagnostics access is required to inspect host P2P state.`}
             </Text>
           </View>
         ) : !selectedHost.supportsP2pDiagnostics ? (
           <View className="px-4 py-4">
             <Text textRole="footnote" className="text-foreground-muted">
-              {gt("Update the host server to inspect host P2P diagnostics.")}
+              {gt`Update the host server to inspect host P2P diagnostics.`}
             </Text>
           </View>
         ) : hostQuery.error ? (
@@ -609,57 +589,44 @@ export function MobileP2pDiagnosticsSection({
               className={connectedHosts.length > 1 ? "border-t border-border-subtle" : undefined}
             >
               <ListRowLayout
-                label={gt("Managed tunnel")}
+                label={gt`Managed tunnel`}
                 description={
                   hostData.managedTunnel.lastError ??
                   (hostData.managedTunnel.peerId
                     ? shortenPeerId(hostData.managedTunnel.peerId)
-                    : gt("No host peer ID"))
+                    : gt`No host peer ID`)
                 }
-                detail={gt("{state} · {mode}", {
-                  state: managedTunnelStateLabel(hostData.managedTunnel.state, gt),
-                  mode: hostData.managedTunnel.enableP2p ? "p2p" : "relay-only",
-                })}
+                detail={gt`${{ state: managedTunnelStateLabel(hostData.managedTunnel.state, gt) }} · ${{ mode: hostData.managedTunnel.enableP2p ? "p2p" : "relay-only" }}`}
               />
             </View>
             <View className="border-t border-border-subtle">
               <ListRowLayout
-                label={gt("LAN P2P host")}
+                label={gt`LAN P2P host`}
                 description={
                   hostData.lanHost.peerId
                     ? shortenPeerId(hostData.lanHost.peerId)
-                    : gt("No LAN peer active")
+                    : gt`No LAN peer active`
                 }
-                detail={hostData.lanHost.enabled ? gt("Enabled") : gt("Disabled")}
+                detail={hostData.lanHost.enabled ? gt`Enabled` : gt`Disabled`}
               />
             </View>
             <View className="border-t border-border-subtle">
               <ListRowLayout
-                label={gt("Host addresses & connections")}
-                description={gt(
-                  "{circuit} circuit · {direct} direct · {lan} LAN · {open} open connections",
-                  {
-                    circuit: hostData.managedTunnel.circuitMultiaddrs.length,
-                    direct: hostData.managedTunnel.directMultiaddrs.length,
-                    lan: hostData.lanHost.directMultiaddrs.length,
-                    open: hostData.managedTunnel.connections.length,
-                  },
-                )}
-                detail={gt("{count} relay", {
-                  count: hostData.managedTunnel.readyConnections ?? 0,
-                })}
+                label={gt`Host addresses & connections`}
+                description={gt`${{ circuit: hostData.managedTunnel.circuitMultiaddrs.length }} circuit · ${{ direct: hostData.managedTunnel.directMultiaddrs.length }} direct · ${{ lan: hostData.lanHost.directMultiaddrs.length }} LAN · ${{ open: hostData.managedTunnel.connections.length }} open connections`}
+                detail={gt`${{ count: hostData.managedTunnel.readyConnections ?? 0 }} relay`}
               />
             </View>
             {hostReachability ? (
               <View className="border-t border-border-subtle">
                 <ListRowLayout
-                  label={gt("Reachability probe")}
+                  label={gt`Reachability probe`}
                   description={
                     hostReachability.status === "unreachable"
                       ? [hostReachability.reason, hostReachability.hint, hostReachability.fix]
                           .filter(Boolean)
                           .join(" · ")
-                      : gt("Relay reachability verified")
+                      : gt`Relay reachability verified`
                   }
                   detail={reachabilityStatusLabel(hostReachability.status, gt)}
                 />
@@ -669,23 +636,23 @@ export function MobileP2pDiagnosticsSection({
         ) : (
           <View className="px-4 py-4">
             <Text textRole="footnote" className="text-foreground-muted">
-              {gt("Loading host P2P diagnostics...")}
+              {gt`Loading host P2P diagnostics...`}
             </Text>
           </View>
         )}
       </SettingsSection>
 
-      <SettingsSection title={gt("P2P actions")}>
+      <SettingsSection title={gt`P2P actions`}>
         <SettingsActionRow
           icon="arrow.clockwise"
-          label={gt("Refresh P2P diagnostics")}
+          label={gt`Refresh P2P diagnostics`}
           loading={refreshingClient || hostQuery.isPending || discovery.refreshing}
           onPress={refreshAll}
         />
         <View className="border-t border-border-subtle">
           <SettingsActionRow
             icon={copied ? "checkmark" : "doc.on.doc"}
-            label={copied ? gt("Copied") : gt("Copy P2P report")}
+            label={copied ? gt`Copied` : gt`Copy P2P report`}
             onPress={copyReport}
           />
         </View>

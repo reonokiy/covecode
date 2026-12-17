@@ -1110,11 +1110,8 @@ describe("CodexAdapterV2 process exit", () => {
       }).pipe(
         Effect.scoped,
         Effect.provide(
-          Layer.mergeAll(
-            IdAllocator.layer,
-            McpProviderSessions.layer,
-            NodeServices.layer,
-            NodeCrypto.layer,
+          Layer.mergeAll(IdAllocator.layer, McpProviderSessions.layer, NodeServices.layer).pipe(
+            Layer.provideMerge(NodeCrypto.layer),
           ),
         ),
       ),

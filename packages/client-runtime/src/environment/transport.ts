@@ -1,4 +1,4 @@
-// @effect-diagnostics globalFetch:off - This adapter supplies the platform fetch used by the environment HttpClient.
+// oxlint-disable effecttsgo/global-fetch -- This adapter supplies the platform fetch used by the environment HttpClient.
 export const browserTunnelHost = /^[a-f0-9]{32}\.cove\.invalid$/u;
 
 interface EnvironmentPeerTransport {

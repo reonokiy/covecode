@@ -1,3 +1,4 @@
+// oxlint-disable effecttsgo/node-builtin-import -- libp2p-tunnel is a standalone transport package with no Effect dependency.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
