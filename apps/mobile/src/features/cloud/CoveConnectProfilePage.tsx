@@ -17,22 +17,25 @@ import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import * as Dialog from "../../components/ui/Dialog";
 import { Menu } from "../../components/ui/Menu";
+import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { m, type MessageResolver } from "../../i18n/messages";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { relayEnvironmentDiscovery } from "../../state/relay";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { HostRequestsSection } from "./HostRequestsSection";
 import {
   deregisterManagedRelayEnvironmentCommand,
   useManagedRelayEnvironments,
+  useManagedRelayHostRequests,
 } from "./managedRelayState";
 
-const linkedAtFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
-
-function linkedAtLabel(value: string, resolve: MessageResolver): string {
+function linkedAtLabel(value: string, locale: string, resolve: MessageResolver): string {
   const linkedAt = new Date(value);
   return Number.isNaN(linkedAt.getTime())
     ? resolve(msg("Link date unavailable"))
-    : resolve(msg("Linked {date}", { date: linkedAtFormatter.format(linkedAt) }));
+    : resolve(
+        msg`Linked ${{ date: new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(linkedAt) }}`,
+      );
 }
 
 function endpointLabel(
@@ -47,10 +50,7 @@ function endpointLabel(
 function confirmDeregister(environment: RelayClientEnvironmentRecord, onConfirm: () => void) {
   const title = m(msg("Deregister server?"));
   const message = m(
-    msg(
-      "“{environment}” will be removed from this account. {product} access will be revoked, any managed tunnel will be removed, and a host space will become available. Local connections on your devices are not changed.",
-      { environment: environment.label, product: "Cove Connect" },
-    ),
+    msg`“${{ environment: environment.label }}” will be removed from this account. ${{ product: "Cove Connect" }} access will be revoked, any managed tunnel will be removed, and a host space will become available. Local connections on your devices are not changed.`,
   );
   Dialog.confirm({
     title,
@@ -64,7 +64,9 @@ function confirmDeregister(environment: RelayClientEnvironmentRecord, onConfirm:
 export function CoveConnectProfilePage({ email }: { readonly email?: string | null } = {}) {
   const gt = useGT();
   const m = useMessages();
+  const locale = useFormattingLocale();
   const environmentsState = useManagedRelayEnvironments();
+  const hostRequests = useManagedRelayHostRequests();
   const deregisterEnvironment = useAtomCommand(deregisterManagedRelayEnvironmentCommand, {
     reportFailure: false,
   });
@@ -109,7 +111,7 @@ export function CoveConnectProfilePage({ email }: { readonly email?: string | nu
     const message =
       cause instanceof Error
         ? (errorDisplayMessage(cause, m) ?? cause.message)
-        : gt("Could not deregister the server.");
+        : gt`Could not deregister the server.`;
     const traceId = findErrorTraceId(cause);
     console.error("[cove-connect] Could not deregister environment", {
       environmentId: environment.environmentId,
@@ -118,15 +120,19 @@ export function CoveConnectProfilePage({ email }: { readonly email?: string | nu
       cause,
     });
     Dialog.alert(
-      gt("Could not deregister server"),
-      traceId ? gt("{message}\n\nTrace ID: {traceId}", { message, traceId }) : message,
+      gt`Could not deregister server`,
+      traceId
+        ? gt`${{ message }}
+
+Trace ID: ${{ traceId }}`
+        : message,
       traceId
         ? [
             {
-              text: gt("Copy trace ID"),
+              text: gt`Copy trace ID`,
               onPress: () => copyTextWithHaptic(traceId, { target: "connection-trace-id" }),
             },
-            { text: gt("OK"), style: "cancel" },
+            { text: gt`OK`, style: "cancel" },
           ]
         : undefined,
     );
@@ -146,7 +152,7 @@ export function CoveConnectProfilePage({ email }: { readonly email?: string | nu
   const environmentMenuActions = [
     {
       id: "deregister",
-      title: gt("Deregister"),
+      title: gt`Deregister`,
       image: "trash",
       attributes: { destructive: true },
     },
@@ -160,24 +166,28 @@ export function CoveConnectProfilePage({ email }: { readonly email?: string | nu
       refreshControl={
         <RefreshControl
           refreshing={environmentsState.isPending && environmentsState.data !== null}
-          onRefresh={environmentsState.refresh}
+          onRefresh={() => {
+            environmentsState.refresh();
+            hostRequests.refresh();
+          }}
         />
       }
     >
       {email ? (
         <Text className="px-6 pt-4 pb-1 text-sm text-clerk-foreground-muted">{email}</Text>
       ) : null}
-      <ClerkSectionHeader>{gt("Registered servers")}</ClerkSectionHeader>
+      <HostRequestsSection />
+      <ClerkSectionHeader>{gt`Registered servers`}</ClerkSectionHeader>
 
       {environmentsState.error ? (
         <>
           <ClerkRow
-            title={gt("Could not load {product} environments", { product: "Cove Connect" })}
+            title={gt`Could not load ${{ product: "Cove Connect" }} environments`}
             subtitle={environmentsState.error}
           />
           {errorTraceId ? (
             <ClerkButtonRow
-              label={gt("Copy trace ID")}
+              label={gt`Copy trace ID`}
               onPress={() => {
                 copyTextWithHaptic(errorTraceId, { target: "connection-trace-id" });
               }}
@@ -196,7 +206,7 @@ export function CoveConnectProfilePage({ email }: { readonly email?: string | nu
           <ClerkRow
             key={environment.environmentId}
             title={environment.label}
-            subtitle={`${linkedAtLabel(environment.linkedAt, m)} · ${endpointLabel(environment, m)}`}
+            subtitle={`${linkedAtLabel(environment.linkedAt, locale, m)} · ${endpointLabel(environment, m)}`}
             accessory={
               deregisteringEnvironmentId === environment.environmentId ? (
                 <AppActivityIndicator
@@ -213,9 +223,7 @@ export function CoveConnectProfilePage({ email }: { readonly email?: string | nu
                     }
                   >
                     <Pressable
-                      accessibilityLabel={gt("Actions for {environment}", {
-                        environment: environment.label,
-                      })}
+                      accessibilityLabel={gt`Actions for ${{ environment: environment.label }}`}
                       accessibilityRole="button"
                       disabled={deregisteringEnvironmentId !== null}
                       className="size-[30px] items-center justify-center active:opacity-60 disabled:opacity-50"
@@ -237,10 +245,8 @@ export function CoveConnectProfilePage({ email }: { readonly email?: string | nu
         ))
       ) : (
         <ClerkRow
-          title={gt("No servers registered")}
-          subtitle={gt("Link a server from its local Settings to reach it through {product}.", {
-            product: "Cove Connect",
-          })}
+          title={gt`No servers registered`}
+          subtitle={gt`Link a server from its local Settings to reach it through ${{ product: "Cove Connect" }}.`}
         />
       )}
 

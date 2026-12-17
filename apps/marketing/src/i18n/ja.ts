@@ -6,8 +6,9 @@ export const ja: Messages = {
     defaultDescription:
       "CoveCode。T3 Code から派生した独立系・非公式のオープンソースコーディングエージェント制御プレーン。",
     socialImageAlt:
-      "CoveCode：T3 Code の非公式オープンソースフォーク。Claude Code、Codex、Cursor、OpenCode、Grok、Antigravity に対応。",
+      "CoveCode：T3 Code の非公式オープンソースフォーク。Claude Code、Codex、OpenCode、Grok Build、Muse Code、Antigravity に対応。",
     homeLabel: "CoveCode ホーム",
+    docs: "ドキュメント",
     download: "ダウンロード",
     starsLabel: "GitHub で CoveCode にスターを付ける（{stars} スター）",
     githubStars: "GitHub スター {stars}",
@@ -27,7 +28,7 @@ export const ja: Messages = {
     forkBadge: "T3 Code の非公式フォーク · T3 Tools, Inc. とは無関係",
     heroTitle: ["オープンソースの", "コーディングエージェント", "制御プレーン。"],
     heroSub:
-      "Claude Code、Codex、Antigravity、OpenCode、Cursor、Grok をひとつの画面からオーケストレーション。手持ちのサブスクリプションをそのまま使い、すべてをセルフホストできます。",
+      "Claude Code、Codex、Antigravity、OpenCode、Grok Build、Muse Code をひとつの画面からオーケストレーション。手持ちのサブスクリプションをそのまま使い、すべてをセルフホストできます。",
     downloadForMac: "macOS 版をダウンロード",
     downloadForWindows: "Windows 版をダウンロード",
     downloadForLinux: "Linux 版をダウンロード",
@@ -66,7 +67,7 @@ export const ja: Messages = {
       "CoveCode は MIT ライセンスで公開されている {upstream} のソースコードから派生した非公式のオープンソースフォークです。T3 Tools, Inc. との提携・承認・保守関係はなく、独自のブランド、識別子、セルフホスト基盤を使用しています。",
     harnessTitle: "サブスクは持ち込みで",
     harnessBody:
-      "CoveCode はトークンの上乗せ販売を行いません。すでにお持ちの認証情報で、Claude Code、Codex、Antigravity、OpenCode、Cursor、Grok をつなぐだけ。CoveCode は制御プレーンのみを提供。プランは今のままで。",
+      "CoveCode はトークンの上乗せ販売を行いません。すでにお持ちの認証情報で、Claude Code、Codex、Antigravity、OpenCode、Grok Build、Muse Code をつなぐだけ。CoveCode は制御プレーンのみを提供。プランは今のままで。",
     googleSignIn: "Google でサインイン",
     harnessPoints: [
       "キーの再販なし。使用量の上限なし。",

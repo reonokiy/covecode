@@ -65,10 +65,8 @@ export function useCloudLinkController(environmentId: EnvironmentId | null) {
   const reportUpdateFailure = (cause: unknown, reason?: string) => {
     const message = thrownErrorMessage(cause, m) ?? m(msg("Could not update Cove Connect access."));
     const traceId = findErrorTraceId(cause);
-    console.error("[t3-connect] Could not update Cove Connect", { message, traceId, cause });
-    setOperationError(
-      traceId ? m(msg("{message} Trace ID: {traceId}", { message, traceId })) : message,
-    );
+    console.error("[cove-connect] Could not update Cove Connect", { message, traceId, cause });
+    setOperationError(traceId ? m(msg`${{ message }} Trace ID: ${{ traceId }}`) : message);
     toastManager.add(
       stackedThreadToast({
         type: "error",

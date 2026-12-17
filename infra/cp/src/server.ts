@@ -63,6 +63,7 @@ import * as EnvironmentCredentials from "./environments/EnvironmentCredentials.t
 import * as EnvironmentLinker from "./environments/EnvironmentLinker.ts";
 import * as EnvironmentLinks from "./environments/EnvironmentLinks.ts";
 import * as EnvironmentPublishSignatures from "./environments/EnvironmentPublishSignatures.ts";
+import * as HostRequests from "./environments/HostRequests.ts";
 import * as Libp2pTunnelRegistry from "./environments/Libp2pTunnelRegistry.ts";
 import * as ManagedEndpointAllocations from "./environments/ManagedEndpointAllocations.ts";
 import * as ManagedEndpointProvider from "./environments/ManagedEndpointProvider.ts";
@@ -480,6 +481,24 @@ export async function startControlPlaneServer(
       const publishSignaturesLayer = EnvironmentPublishSignatures.layer.pipe(
         Layer.provideMerge(Layer.mergeAll(baseLayer, dpopProofsLayer)),
       );
+      const hostRequestStoreLayer = HostRequests.layerStore.pipe(Layer.provideMerge(baseLayer));
+      const hostRequestRateLimiterLayer = HostRequests.layerAllowAllRateLimiter;
+      // Stateless OIDC has no user-directory email lookup yet; fail closed until wired.
+      const accountAddressesLayer = Layer.succeed(HostRequests.AccountAddresses, {
+        verifiedDigests: () => Effect.succeed([]),
+      });
+      const hostRequestsLayer = HostRequests.layer.pipe(
+        Layer.provideMerge(
+          Layer.mergeAll(
+            baseLayer,
+            hostRequestStoreLayer,
+            accountAddressesLayer,
+            dpopProofsLayer,
+            relayTokensLayer,
+            environmentLinkerLayer,
+          ),
+        ),
+      );
 
       const devicesLayer = Devices.layer.pipe(Layer.provideMerge(baseLayer));
       const liveActivitiesLayer = LiveActivities.layer.pipe(Layer.provideMerge(baseLayer));
@@ -605,6 +624,8 @@ export async function startControlPlaneServer(
         environmentLinkerLayer,
         environmentConnectorLayer,
         publishSignaturesLayer,
+        hostRequestRateLimiterLayer,
+        hostRequestsLayer,
         devicesLayer,
         liveActivitiesLayer,
         agentActivityRowsLayer,
@@ -681,6 +702,7 @@ export async function startControlPlaneServer(
         const dpop = Context.get(sharedContext, DpopProofs.DpopProofReplay);
         const rows = Context.get(sharedContext, AgentActivityRows.AgentActivityRows);
         const attempts = Context.get(sharedContext, DeliveryAttempts.DeliveryAttempts);
+        const hostRequests = Context.get(sharedContext, HostRequests.HostRequests);
         const publisher = Context.get(sharedContext, AgentActivityPublisher.AgentActivityPublisher);
 
         yield* db.$client
@@ -699,6 +721,11 @@ export async function startControlPlaneServer(
         yield* attempts.pruneExpired.pipe(
           Effect.catch((error) =>
             Effect.logWarning("Failed to prune delivery attempts", { error }),
+          ),
+        );
+        yield* hostRequests.pruneExpired.pipe(
+          Effect.catch((error) =>
+            Effect.logWarning("Failed to prune expired host requests", { error }),
           ),
         );
         yield* publisher.endIdleLiveActivities.pipe(
@@ -735,6 +762,7 @@ export async function startControlPlaneServer(
       RelayHttpApi.layerHealthApi,
       RelayHttpApi.layerMetadataApi,
       RelayHttpApi.layerMobileApi,
+      RelayHttpApi.layerHostEnrollmentApi,
       RelayHttpApi.layerClientApi,
       RelayHttpApi.layerTokenApi,
       RelayHttpApi.layerDpopClientApi,

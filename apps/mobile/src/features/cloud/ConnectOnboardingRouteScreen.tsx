@@ -66,10 +66,10 @@ function ConfiguredConnectOnboardingRouteScreen() {
   return (
     <View collapsable={false} className="flex-1 bg-sheet">
       <AppBar
-        title={gt("Set up {product}", { product: "Cove Connect" })}
+        title={gt`Set up ${{ product: "Cove Connect" }}`}
         onClose={handleClose}
         refresh={{
-          accessibilityLabel: gt("Refresh environments"),
+          accessibilityLabel: gt`Refresh environments`,
           disabled: isRefreshing,
           onPress: handleRefresh,
         }}
@@ -98,7 +98,7 @@ function ConfiguredConnectOnboardingRouteScreen() {
         ) : (
           <View collapsable={false} className="rounded-[24px] bg-grouped-card p-5">
             <Text className="text-sm leading-normal text-foreground-muted">
-              {gt("Sign in to your Cove account to set up {product}.", { product: "Cove Connect" })}
+              {gt`Sign in to your Cove account to set up ${{ product: "Cove Connect" }}.`}
             </Text>
           </View>
         )}
@@ -109,15 +109,13 @@ function ConfiguredConnectOnboardingRouteScreen() {
               <ConnectionTracesSwitch />
             </View>
             <Text className="px-2 text-sm leading-normal text-foreground-muted">
-              {gt(
-                "Helps the Cove Code team fix connection problems. Traces hold timings, error types, an ID for this app session, and the app version, never your threads, prompts, or code. You can change this in Settings > About Cove Code > Diagnostics.",
-              )}
+              {gt`Helps the Cove Code team fix connection problems. Traces hold timings, error types, an ID for this app session, and the app version, never your threads, prompts, or code. You can change this in Settings > About Cove Code > Diagnostics.`}
             </Text>
           </View>
         ) : null}
 
         {userId ? (
-          <Button label={gt("Don't show this again")} tone="text" onPress={handleDontShowAgain} />
+          <Button label={gt`Don't show this again`} tone="text" onPress={handleDontShowAgain} />
         ) : null}
       </ScrollView>
     </View>

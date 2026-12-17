@@ -13,6 +13,7 @@ import { withRelayClientTracing } from "@t3tools/shared/relayTracing";
 import {
   exchangeRemoteDpopAccessToken,
   type RemoteEnvironmentAuthError,
+  resolveDirectBearerWebSocketConnection,
   resolveRemoteDpopWebSocketConnectionUrl,
   resolveRemoteWebSocketConnectionUrl,
 } from "./remote.ts";
@@ -61,8 +62,17 @@ export interface AuthorizedRemoteEnvironment {
   readonly label: string;
   readonly httpBaseUrl: string;
   readonly socketUrl: string;
+  readonly socketHeaders?: Readonly<Record<string, string>>;
   readonly httpAuthorization: PreparedHttpAuthorization;
   readonly descriptor?: ExecutionEnvironmentDescriptor;
+}
+
+export interface RemoteEnvironmentAuthorizationOptions {
+  /**
+   * Send Bearer authorization directly on the WebSocket upgrade instead of minting a ticket first.
+   * Only enable when the runtime `Socket.WebSocketConstructor` accepts a `{ headers }` options object.
+   */
+  readonly directWebSocketHeaders?: boolean;
 }
 
 export interface AuthorizedRemoteHttpEnvironment {
@@ -136,10 +146,13 @@ interface IssuedDpopToken {
   readonly descriptor?: ExecutionEnvironmentDescriptor;
 }
 
-function mapDpopSocketError(error: RemoteEnvironmentAuthError | ConnectionAttemptError) {
+function mapDpopSocketError(
+  error: RemoteEnvironmentAuthError | ConnectionAttemptError,
+  connectionMethod: "relay" | "direct",
+) {
   return error._tag === "ConnectionTransientError" || error._tag === "ConnectionBlockedError"
     ? error
-    : mapRemoteDpopEnvironmentError(error);
+    : mapRemoteDpopEnvironmentError(error, connectionMethod);
 }
 
 function approvalPendingError(hostLabel: string, thumbprint: string, traceId: string) {
@@ -147,10 +160,7 @@ function approvalPendingError(hostLabel: string, thumbprint: string, traceId: st
   return new ConnectionTransientError({
     reason: "approval-pending",
     ...translatableDetail(
-      msg("Approve this device on {host}. It shows code {verificationCode}.", {
-        host: hostLabel,
-        verificationCode,
-      }),
+      msg`Approve this device on ${{ host: hostLabel }}. It shows code ${{ verificationCode }}.`,
     ),
     verificationCode,
     traceId,
@@ -171,7 +181,9 @@ const fetchDescriptor = Effect.fn("clientRuntime.connection.remote.fetchDescript
   }).pipe(Effect.mapError((error) => mapRemoteEnvironmentError(error, connectionMethod)));
 });
 
-export const make = Effect.gen(function* () {
+const makeWithOptions = Effect.fn("RemoteEnvironmentAuthorization.make")(function* (
+  options: RemoteEnvironmentAuthorizationOptions = {},
+) {
   const serviceScope = yield* Scope.Scope;
   const signer = yield* ManagedRelay.ManagedRelayDpopSigner;
   const relay = yield* ManagedRelay.ManagedRelayClient;
@@ -252,21 +264,31 @@ export const make = Effect.gen(function* () {
       readonly connectionMethod: ClientConnectionMethod;
     }) {
       const descriptor = yield* verifyDirectEndpoint(input);
-      const socketUrl = yield* resolveRemoteWebSocketConnectionUrl({
-        wsBaseUrl: input.wsBaseUrl,
-        httpBaseUrl: input.httpBaseUrl,
-        bearerToken: input.bearerToken,
-        clientMetadata: presentation.metadata,
-        connectionMethod: input.connectionMethod,
-      }).pipe(
-        Effect.mapError(mapRemoteEnvironmentError),
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-      );
+      const socket =
+        options.directWebSocketHeaders === true
+          ? yield* resolveDirectBearerWebSocketConnection({
+              wsBaseUrl: input.wsBaseUrl,
+              bearerToken: input.bearerToken,
+              clientMetadata: presentation.metadata,
+              connectionMethod: input.connectionMethod,
+            })
+          : {
+              socketUrl: yield* resolveRemoteWebSocketConnectionUrl({
+                wsBaseUrl: input.wsBaseUrl,
+                httpBaseUrl: input.httpBaseUrl,
+                bearerToken: input.bearerToken,
+                clientMetadata: presentation.metadata,
+                connectionMethod: input.connectionMethod,
+              }).pipe(
+                Effect.mapError(mapRemoteEnvironmentError),
+                Effect.provideService(HttpClient.HttpClient, httpClient),
+              ),
+            };
       return {
         environmentId: descriptor.environmentId,
         label: descriptor.label,
         httpBaseUrl: input.httpBaseUrl,
-        socketUrl,
+        ...socket,
         descriptor,
         httpAuthorization: {
           _tag: "Bearer" as const,
@@ -277,10 +299,15 @@ export const make = Effect.gen(function* () {
   );
 
   const createDpopSocketUrl = Effect.fn("clientRuntime.connection.remote.createDpopSocketUrl")(
-    function* (token: TokenStore.RemoteDpopAccessToken, timeoutMs?: number) {
+    function* (
+      token: TokenStore.RemoteDpopAccessToken,
+      timeoutMs?: number,
+      directEndpoint?: { readonly httpBaseUrl: string; readonly wsBaseUrl: string },
+    ) {
+      const endpoint = directEndpoint ?? token.endpoint;
       return yield* resolveRemoteDpopWebSocketConnectionUrl({
-        wsBaseUrl: token.endpoint.wsBaseUrl,
-        httpBaseUrl: token.endpoint.httpBaseUrl,
+        wsBaseUrl: endpoint.wsBaseUrl,
+        httpBaseUrl: endpoint.httpBaseUrl,
         accessToken: token.accessToken,
         createProof: (proof) =>
           signer.createProof(proof).pipe(
@@ -293,7 +320,7 @@ export const make = Effect.gen(function* () {
             ),
           ),
         clientMetadata: presentation.metadata,
-        connectionMethod: "relay",
+        connectionMethod: directEndpoint === undefined ? "relay" : "direct",
         ...(timeoutMs === undefined ? {} : { timeoutMs }),
       });
     },
@@ -717,7 +744,13 @@ export const make = Effect.gen(function* () {
       let credential = yield* directDpopToken(connection);
       let socket = yield* openSocket(credential);
       // A token the host refuses before its expiry, such as after a clock jump, renews once.
-      if (Result.isFailure(socket) && socket.failure._tag === "EnvironmentAuthInvalidError") {
+      if (
+        Result.isFailure(socket) &&
+        socket.failure._tag === "EnvironmentAuthInvalidError" &&
+        socket.failure.reason === "invalid_credential" &&
+        socket.failure.credentialFailureReason !== "session_revoked" &&
+        socket.failure.dpopFailureReason === undefined
+      ) {
         credential = yield* directDpopToken(connection, credential.accessToken);
         socket = yield* openSocket(credential);
       }
@@ -755,6 +788,16 @@ export const make = Effect.gen(function* () {
   const authorizeDpop = Effect.fn("clientRuntime.connection.remote.authorizeDpop")(function* (
     input: Parameters<RemoteEnvironmentAuthorization["Service"]["authorizeDpop"]>[0],
   ) {
+    const endpoint = input.directEndpoint;
+    const connectionMethod = endpoint === undefined ? "relay" : "direct";
+    const directDescriptor =
+      endpoint === undefined
+        ? undefined
+        : yield* verifyDirectEndpoint({
+            expectedEnvironmentId: input.expectedEnvironmentId,
+            httpBaseUrl: endpoint.httpBaseUrl,
+            connectionMethod: "direct",
+          });
     const authorized = (
       token: TokenStore.RemoteDpopAccessToken,
       socketUrl: string,
@@ -762,23 +805,42 @@ export const make = Effect.gen(function* () {
     ) => ({ ...httpAuthorization(token), socketUrl, descriptor });
     // A cached token comes without a descriptor. That read needs no ticket, so
     // it runs beside the ticket request, and a failed ticket abandons it.
-    const openSocket = Effect.fnUntraced(function* (issued: IssuedDpopToken, timeoutMs?: number) {
-      const socket = createDpopSocketUrl(issued.token, timeoutMs);
-      const known = issued.descriptor;
+    type OpenSocketResult = Result.Result<
+      ReturnType<typeof authorized>,
+      RemoteEnvironmentAuthError | ConnectionAttemptError
+    >;
+    let staleRelayDescriptor = false;
+    const openSocket = Effect.fnUntraced(function* (
+      issued: IssuedDpopToken,
+      timeoutMs?: number,
+    ): Effect.fn.Return<OpenSocketResult, ConnectionAttemptError> {
+      staleRelayDescriptor = false;
+      const socket = createDpopSocketUrl(issued.token, timeoutMs, endpoint).pipe(Effect.result);
+      const known = directDescriptor ?? issued.descriptor;
       if (known !== undefined) {
-        return authorized(issued.token, yield* socket, known);
+        return Result.map(yield* socket, (socketUrl) => authorized(issued.token, socketUrl, known));
       }
       const reading = yield* fetchDescriptor(issued.token.endpoint.httpBaseUrl, "relay").pipe(
         Effect.provideService(HttpClient.HttpClient, httpClient),
         Effect.forkChild,
       );
-      const opened = yield* socket.pipe(Effect.result);
+      const opened = yield* socket;
       if (Result.isFailure(opened)) {
         yield* Fiber.interrupt(reading);
-        return yield* opened.failure;
+        return Result.fail(opened.failure);
       }
-      return authorized(issued.token, opened.success, yield* Fiber.join(reading));
-    }, Effect.result);
+      const descriptor = yield* Fiber.join(reading);
+      if (descriptor.environmentId !== input.expectedEnvironmentId) {
+        staleRelayDescriptor = true;
+        return Result.fail(
+          environmentMismatchError({
+            expected: input.expectedEnvironmentId,
+            actual: descriptor.environmentId,
+          }),
+        );
+      }
+      return Result.succeed(authorized(issued.token, opened.success, descriptor));
+    });
     let selected = yield* getDpopToken(input);
     if (selected.fromCache) {
       const cachedSocket = yield* openSocket(selected, CACHED_ENDPOINT_SOCKET_TIMEOUT_MS);
@@ -786,13 +848,19 @@ export const make = Effect.gen(function* () {
         yield* assertSession(selected.identity);
         return cachedSocket.success;
       }
-      if (cachedSocket.failure._tag === "ConnectionBlockedError") {
-        return yield* mapDpopSocketError(cachedSocket.failure);
+      if (cachedSocket.failure._tag === "ConnectionBlockedError" && !staleRelayDescriptor) {
+        return yield* mapDpopSocketError(cachedSocket.failure, connectionMethod);
+      }
+      // An unreachable direct address says nothing about the token, so keep
+      // it for the Cove Connect route rather than forcing a relay round trip.
+      if (endpoint !== undefined && cachedSocket.failure._tag !== "EnvironmentAuthInvalidError") {
+        return yield* mapDpopSocketError(cachedSocket.failure, connectionMethod);
       }
       if (
-        cachedSocket.failure._tag === "RemoteEnvironmentAuthFetchError" ||
-        (cachedSocket.failure._tag === "ConnectionTransientError" &&
-          cachedSocket.failure.reason === "network")
+        endpoint === undefined &&
+        (cachedSocket.failure._tag === "RemoteEnvironmentAuthFetchError" ||
+          (cachedSocket.failure._tag === "ConnectionTransientError" &&
+            cachedSocket.failure.reason === "network"))
       ) {
         relay.tunnels?.release?.(input.expectedEnvironmentId);
       }
@@ -804,11 +872,15 @@ export const make = Effect.gen(function* () {
     }
     const socket = yield* openSocket(selected);
     if (Result.isFailure(socket)) {
-      yield* tokenLock.withPermits(1)(
-        removeRejectedToken(input.expectedEnvironmentId, selected.token.accessToken),
-      );
-      const mapped = mapDpopSocketError(socket.failure);
-      releaseBrokenTunnel(input.expectedEnvironmentId, mapped);
+      if (endpoint === undefined || socket.failure._tag === "ConnectionBlockedError") {
+        yield* tokenLock.withPermits(1)(
+          removeRejectedToken(input.expectedEnvironmentId, selected.token.accessToken),
+        );
+      }
+      const mapped = mapDpopSocketError(socket.failure, connectionMethod);
+      if (endpoint === undefined) {
+        releaseBrokenTunnel(input.expectedEnvironmentId, mapped);
+      }
       return yield* mapped;
     }
     yield* assertSession(selected.identity);
@@ -879,4 +951,9 @@ export const make = Effect.gen(function* () {
   });
 });
 
-export const layer = Layer.effect(RemoteEnvironmentAuthorization, make);
+export const make = makeWithOptions();
+
+export const layerWithOptions = (options: RemoteEnvironmentAuthorizationOptions = {}) =>
+  Layer.effect(RemoteEnvironmentAuthorization, makeWithOptions(options));
+
+export const layer = layerWithOptions();

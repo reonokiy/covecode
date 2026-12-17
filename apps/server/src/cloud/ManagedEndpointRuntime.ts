@@ -296,10 +296,12 @@ export const make = Effect.fn("CloudManagedEndpointRuntime.make")(function* (
   const withRelayClientLog = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     relayClientLog ? Effect.withLogger(effect, relayClientLog) : effect;
 
-  const stopActive = Effect.gen(function* () {
-    const active = yield* Ref.getAndSet(activeRef, null);
-    yield* stopConnector(active);
-  });
+  const stopActive = Effect.uninterruptible(
+    Effect.gen(function* () {
+      const active = yield* Ref.getAndSet(activeRef, null);
+      yield* stopConnector(active);
+    }),
+  );
 
   const resolveEffectiveOrigin = Effect.fn("CloudManagedEndpointRuntime.resolveEffectiveOrigin")(
     function* (explicitOrigin?: RelayManagedEndpointOrigin) {

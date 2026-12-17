@@ -5,8 +5,9 @@ export const zh: Messages = {
     defaultTitle: "CoveCode",
     defaultDescription: "CoveCode：派生自 T3 Code 的独立非官方开源编程智能体控制中心。",
     socialImageAlt:
-      "CoveCode：派生自 T3 Code 的非官方开源编程智能体控制中心，支持 Claude Code、Codex、Cursor、OpenCode、Grok 和 Antigravity。",
+      "CoveCode：派生自 T3 Code 的非官方开源编程智能体控制中心，支持 Claude Code、Codex、OpenCode、Grok Build、Muse Code 和 Antigravity。",
     homeLabel: "CoveCode 首页",
+    docs: "文档",
     download: "下载",
     starsLabel: "在 GitHub 上为 CoveCode 加星标，已有 {stars} 个星标",
     githubStars: "{stars} GitHub 星标",
@@ -26,7 +27,7 @@ export const zh: Messages = {
     forkBadge: "非官方开源 Fork 自 T3 Code · 与 T3 Tools, Inc. 无任何官方联系",
     heroTitle: ["开源的", "编程智能体", "控制中心。"],
     heroSub:
-      "在同一个界面里调度 Claude Code、Codex、Antigravity、OpenCode、Cursor 和 Grok。用你自己的订阅。全栈可自托管。",
+      "在同一个界面里调度 Claude Code、Codex、Antigravity、OpenCode、Grok Build 和 Muse Code。用你自己的订阅。全栈可自托管。",
     downloadForMac: "下载 macOS 版",
     downloadForWindows: "下载 Windows 版",
     downloadForLinux: "下载 Linux 版",
@@ -65,7 +66,7 @@ export const zh: Messages = {
       "CoveCode 是基于 MIT 许可证开源项目 {upstream} 派生的非官方独立分支。本项目与 T3 Tools, Inc. 无任何官方关联、授权或维护关系，并使用完全独立的品牌标识、应用标识符与自托管基础设施。",
     harnessTitle: "自带订阅",
     harnessBody:
-      "CoveCode 不转售 token。用你现有的凭据接入 Claude Code、Codex、Antigravity、OpenCode、Cursor 或 Grok。我们负责调度，你的套餐还是你的。",
+      "CoveCode 不转售 token。用你现有的凭据接入 Claude Code、Codex、Antigravity、OpenCode、Grok Build 或 Muse Code。我们负责调度，你的套餐还是你的。",
     googleSignIn: "Google 登录",
     harnessPoints: [
       "不转售密钥，不设额度上限。",

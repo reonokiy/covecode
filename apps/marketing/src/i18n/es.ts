@@ -6,8 +6,9 @@ export const es: Messages = {
     defaultDescription:
       "CoveCode. Un fork independiente y no oficial de código abierto de T3 Code para orquestar agentes de programación.",
     socialImageAlt:
-      "CoveCode: un fork no oficial de código abierto de T3 Code para agentes de programación, con Claude Code, Codex, Cursor, OpenCode, Grok y Antigravity.",
+      "CoveCode: un fork no oficial de código abierto de T3 Code para agentes de programación, con Claude Code, Codex, OpenCode, Grok Build, Muse Code y Antigravity.",
     homeLabel: "Inicio de CoveCode",
+    docs: "Docs",
     download: "Descargar",
     starsLabel: "Dale una estrella a CoveCode en GitHub, {stars} estrellas",
     githubStars: "{stars} estrellas en GitHub",
@@ -27,7 +28,7 @@ export const es: Messages = {
     forkBadge: "Fork no oficial de T3 Code · Sin afiliación con T3 Tools, Inc.",
     heroTitle: ["El panel de control", "de código abierto", "para agentes de código."],
     heroSub:
-      "Orquesta Claude Code, Codex, Antigravity, OpenCode, Cursor y Grok desde un solo lugar. Usa tu propia suscripción. Aloja todo por tu cuenta.",
+      "Orquesta Claude Code, Codex, Antigravity, OpenCode, Grok Build y Muse Code desde un solo lugar. Usa tu propia suscripción. Aloja todo por tu cuenta.",
     downloadForMac: "Descargar para macOS",
     downloadForWindows: "Descargar para Windows",
     downloadForLinux: "Descargar para Linux",
@@ -66,7 +67,7 @@ export const es: Messages = {
       "CoveCode es un fork no oficial de código abierto derivado del código fuente de {upstream} bajo licencia MIT. No está afiliado, respaldado ni mantenido por T3 Tools, Inc., y emplea su propia marca, identificadores e infraestructura.",
     harnessTitle: "Trae tu propia suscripción",
     harnessBody:
-      "CoveCode no revende tokens. Conecta Claude Code, Codex, Antigravity, OpenCode, Cursor o Grok con las credenciales que ya tienes. Nosotros los orquestamos, tú conservas tu plan.",
+      "CoveCode no revende tokens. Conecta Claude Code, Codex, Antigravity, OpenCode, Grok Build o Muse Code con las credenciales que ya tienes. Nosotros los orquestamos, tú conservas tu plan.",
     googleSignIn: "Inicio de sesión con Google",
     harnessPoints: [
       "Sin venta de claves. Sin límites de cuota.",

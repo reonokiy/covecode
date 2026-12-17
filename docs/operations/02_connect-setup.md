@@ -53,6 +53,8 @@ one does not prove the other grant is configured. Sign-up restrictions,
 passkeys, and account revocation are configured at the OIDC provider, not in
 Clerk-specific native application allowlists.
 
+Each deletion whose `user.deleted` event carries the user's primary email address gets a notice once it completes, saying the account's data will be gone within 30 days. The address is kept in `notify_email` only until then. The relay sends through Cloudflare Email Sending from `noreply@mail.<RELAY_API_ZONE_NAME>`. The `prod` stage creates that sending subdomain, and every other stage sends from it, so those stages can send only after `prod` has deployed it. A notice that keeps failing is retried on each sweep and given up after a day; `notify_email` is cleared either way.
+
 ## Android FCM push setup
 
 The control plane sends Android push notifications directly through FCM HTTP

@@ -3,7 +3,9 @@ import {
   type EnvironmentConnectReachability,
   formatConnectReachable,
 } from "@t3tools/contracts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { normalizeSecureRelayUrl } from "@t3tools/shared/relayUrl";
+import { SpawnExecutableResolution } from "@t3tools/shared/shell";
 import { readTailscaleExitNode, type TailscaleExitNode } from "@t3tools/tailscale";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -17,10 +19,11 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SynchronizedRef from "effect/SynchronizedRef";
-import { HttpClient } from "effect/http";
+import { FetchHttpClient, HttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import { saveUptime } from "./alwaysOn.ts";
 import { CLOUD_ENDPOINT_RUNTIME_CONFIG, RELAY_URL_SECRET } from "./config.ts";
 import * as ManagedEndpointRuntime from "./ManagedEndpointRuntime.ts";
 import { relayUrlConfig } from "./publicConfig.ts";
@@ -197,12 +200,21 @@ function originHealthUrl(endpointBase: string): string | null {
   }
 }
 
+/** Turning T3 Connect off and on stores the same config again but starts a new connector. */
+export interface CheckedTunnel {
+  readonly configured: boolean;
+  readonly connectorPid: number | null;
+}
+
 export class ConnectReachability extends Context.Service<
   ConnectReachability,
   {
     /** Runs a check now. The server also runs one when the tunnel's readiness changes. */
     readonly check: Effect.Effect<EnvironmentConnectReachability>;
-    readonly latest: Effect.Effect<Option.Option<EnvironmentConnectReachability>>;
+    /** The last result, if it was checked against the tunnel the caller sees running now. */
+    readonly latest: (
+      tunnel: CheckedTunnel,
+    ) => Effect.Effect<Option.Option<EnvironmentConnectReachability>>;
   }
 >()("t3/cloud/ConnectReachability") {}
 
@@ -211,7 +223,11 @@ const make = Effect.gen(function* () {
   const secrets = yield* ServerSecretStore.ServerSecretStore;
   const httpClient = yield* HttpClient.HttpClient;
   const latestRef = yield* Ref.make(
-    Option.none<{ readonly order: number; readonly result: EnvironmentConnectReachability }>(),
+    Option.none<{
+      readonly order: number;
+      readonly tunnel: CheckedTunnel;
+      readonly result: EnvironmentConnectReachability;
+    }>(),
   );
   const checkCounter = yield* Ref.make(0);
   const lastHealthyOrder = yield* Ref.make(0);
@@ -229,10 +245,28 @@ const make = Effect.gen(function* () {
     restartOrder: 0,
   });
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const hostPlatform = yield* HostProcess.Platform;
+  const hostEnv = yield* HostProcess.Environment;
+  const resolveExecutable = yield* SpawnExecutableResolution;
   const scope = yield* Scope.Scope;
-  const readExitNode = readTailscaleExitNode.pipe(
-    Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-    Effect.orElseSucceed(() => null),
+  // Looks up the command readTailscaleExitNode runs, so a machine without Tailscale does not
+  // log a failed spawn on every unreachable check.
+  const hasTailscaleCli = Effect.promise(async () => {
+    const command = hostPlatform === "win32" ? "tailscale.exe" : "tailscale";
+    try {
+      return (await resolveExecutable(command, hostPlatform, hostEnv)) !== undefined;
+    } catch {
+      return false;
+    }
+  });
+  const readExitNode = Effect.flatMap(hasTailscaleCli, (available) =>
+    available
+      ? readTailscaleExitNode.pipe(
+          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+          Effect.provideService(HostProcess.Platform, hostPlatform),
+          Effect.orElseSucceed(() => null),
+        )
+      : Effect.succeed(null),
   );
 
   const probeEndpoint = Effect.fn("ConnectReachability.probeEndpoint")(
@@ -241,9 +275,11 @@ const make = Effect.gen(function* () {
         ? endpointBaseUrl
         : `${endpointBaseUrl}/`;
       const probeUrl = new URL(".well-known/cove-tunnel", normalizedBase).toString();
-      const response = yield* httpClient
-        .get(probeUrl, { acceptJson: true })
-        .pipe(Effect.timeoutOption(ENDPOINT_REQUEST_TIMEOUT));
+      // Like the relay's health check, a redirect is the endpoint's answer, never followed.
+      const response = yield* httpClient.get(probeUrl, { acceptJson: true }).pipe(
+        Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
+        Effect.timeoutOption(ENDPOINT_REQUEST_TIMEOUT),
+      );
       if (Option.isNone(response)) return { kind: "timeout" } satisfies EndpointProbe;
       const { status } = response.value;
       if (status !== 502 && status !== 503) {
@@ -399,14 +435,23 @@ const make = Effect.gen(function* () {
   const check: Effect.Effect<EnvironmentConnectReachability> = Effect.gen(function* () {
     const order = yield* Ref.updateAndGet(checkCounter, (count) => count + 1);
     const facts = yield* gatherFacts;
+    const tunnel: CheckedTunnel = {
+      configured: facts.managedTunnelConfigured,
+      connectorPid: facts.connector?.pid ?? null,
+    };
     const result = classifyReachability(facts, DateTime.formatIso(yield* DateTime.now));
     if (result.status === "reachable") {
       yield* Ref.update(lastHealthyOrder, (healthy) => Math.max(healthy, order));
     }
+    // Without T3 Connect nothing measures reachability, so a running server counts. A machine
+    // that sleeps runs no check, and that leaves the gap.
+    if (result.status === "reachable" || result.cause === "not_linked") {
+      yield* saveUptime(secrets);
+    }
     const previous = yield* Ref.modify(latestRef, (current) =>
       Option.isSome(current) && current.value.order > order
         ? [null, current]
-        : [current, Option.some({ order, result })],
+        : [current, Option.some({ order, tunnel, result })],
     );
     if (previous === null) return result;
     const started = yield* restartDeadConnector(facts, result, order);
@@ -455,7 +500,14 @@ const make = Effect.gen(function* () {
 
   return ConnectReachability.of({
     check,
-    latest: Ref.get(latestRef).pipe(Effect.map(Option.map(({ result }) => result))),
+    latest: Effect.fn("ConnectReachability.latest")(function* (tunnel) {
+      return Option.flatMap(yield* Ref.get(latestRef), (latest) =>
+        latest.tunnel.configured === tunnel.configured &&
+        latest.tunnel.connectorPid === tunnel.connectorPid
+          ? Option.some(latest.result)
+          : Option.none(),
+      );
+    }),
   });
 });
 

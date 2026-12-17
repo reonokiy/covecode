@@ -52,6 +52,16 @@ around browser transport restrictions; these boundaries are enforced in
 [Libp2pTunnelRegistry](../../infra/cp/src/environments/Libp2pTunnelRegistry.ts)
 and the [server](../../infra/cp/src/server.ts).
 
+## Host requests
+
+`cove connect --for <email>` lets a host wait for approval after the CLI exits. The usual device
+grant expires too soon for unattended setup and would sign the host into the account.
+
+The control plane matches a verified account address and binds approval to the host key the user saw.
+The displayed code helps the user identify the machine. It grants no access. The control plane consumes
+the approval once, before the normal link operation. If that attempt fails, the user must approve
+a new request. This keeps a past approval from restoring a link after the user removes it.
+
 ## A link outlives its transport
 
 CLI authorization, desired exposure, managed allocation, and a running

@@ -6,8 +6,9 @@ export const ru: Messages = {
     defaultDescription:
       "CoveCode. Независимый неофициальный форк T3 Code с открытым исходным кодом для оркестрации ИИ-агентов.",
     socialImageAlt:
-      "CoveCode: неофициальный открытый форк T3 Code для ИИ-агентов программирования. Claude Code, Codex, Cursor, OpenCode, Grok и Antigravity.",
+      "CoveCode: неофициальный открытый форк T3 Code для ИИ-агентов программирования. Claude Code, Codex, OpenCode, Grok Build, Muse Code и Antigravity.",
     homeLabel: "Главная страница CoveCode",
+    docs: "Документация",
     download: "Скачать",
     starsLabel: "Поставить звезду CoveCode на GitHub, звёзд: {stars}",
     githubStars: "{stars} звёзд на GitHub",
@@ -27,7 +28,7 @@ export const ru: Messages = {
     forkBadge: "Неофициальный форк T3 Code · Не связан с T3 Tools, Inc.",
     heroTitle: ["Открытый пульт", "управления", "ИИ-агентами для кода."],
     heroSub:
-      "Управляйте Claude Code, Codex, Antigravity, OpenCode, Cursor и Grok из одного окна. Пользуйтесь своей подпиской. Разворачивайте всё на своих серверах.",
+      "Управляйте Claude Code, Codex, Antigravity, OpenCode, Grok Build и Muse Code из одного окна. Пользуйтесь своей подпиской. Разворачивайте всё на своих серверах.",
     downloadForMac: "Скачать для macOS",
     downloadForWindows: "Скачать для Windows",
     downloadForLinux: "Скачать для Linux",
@@ -66,7 +67,7 @@ export const ru: Messages = {
       "CoveCode представляет собой неофициальный форк с открытым исходным кодом, созданный на основе {upstream} по лицензии MIT. Проект не связан с T3 Tools, Inc., не поддерживается ею и использует собственный бренд, идентификаторы и инфраструктуру.",
     harnessTitle: "Со своей подпиской",
     harnessBody:
-      "CoveCode не перепродаёт токены. Подключайте Claude Code, Codex, Antigravity, OpenCode, Cursor или Grok с учётными данными, которые у вас уже есть. Мы управляем агентами, тариф остаётся вашим.",
+      "CoveCode не перепродаёт токены. Подключайте Claude Code, Codex, Antigravity, OpenCode, Grok Build или Muse Code с учётными данными, которые у вас уже есть. Мы управляем агентами, тариф остаётся вашим.",
     googleSignIn: "Вход через Google",
     harnessPoints: [
       "Никакой перепродажи ключей. Никаких лимитов.",

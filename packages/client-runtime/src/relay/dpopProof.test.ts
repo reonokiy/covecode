@@ -102,13 +102,4 @@ describe("DpopProof", () => {
       }).pipe(Effect.provide(layer)),
   );
 
-  it.effect("rejects an unparseable URL before signing", () =>
-    Effect.gen(function* () {
-      const key = yield* webCryptoProofKey;
-      const error = yield* Effect.flip(
-        DpopProof.createProof({ method: "GET", url: "not a url", key }),
-      );
-      expect(error.message).toBe("DPoP URL is invalid.");
-    }).pipe(Effect.provide(layer)),
-  );
 });

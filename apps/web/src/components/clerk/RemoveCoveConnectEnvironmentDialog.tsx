@@ -51,7 +51,7 @@ export function RemoveCoveConnectEnvironmentDialog({
       <T>Cove Connect settings</T>
     </InlineButton>
   ) : (
-    gt("Cove Connect settings")
+    gt`Cove Connect settings`
   );
 
   return (
@@ -79,7 +79,7 @@ export function RemoveCoveConnectEnvironmentDialog({
                   <Var>{accountPageLink}</Var> to free it.
                 </T>
               ) : shown.registration === "unregistered" ? (
-                gt("It's no longer on your Cove Connect account.")
+                gt`It's no longer on your Cove Connect account.`
               ) : (
                 <T>
                   This doesn't change your Cove Connect account. To deregister it there, use{" "}

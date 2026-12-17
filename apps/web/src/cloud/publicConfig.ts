@@ -127,6 +127,6 @@ export function resolveRelayTracingConfig() {
 }
 
 /** Cloud is available when a relay URL is configured; OIDC settings come from the control plane at runtime. */
-export function hasCloudPublicConfig(): boolean {
-  return resolveCloudPublicConfig().relayUrl !== null;
+export function hasCloudPublicConfig(config = resolveCloudPublicConfig()): boolean {
+  return config.relayUrl !== null;
 }

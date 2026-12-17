@@ -6,8 +6,9 @@ export const fr: Messages = {
     defaultDescription:
       "CoveCode. Un fork open source indépendant et non officiel de T3 Code pour orchestrer vos agents de codage.",
     socialImageAlt:
-      "CoveCode : un fork open source non officiel de T3 Code pour agents de codage, avec Claude Code, Codex, Cursor, OpenCode, Grok et Antigravity.",
+      "CoveCode : un fork open source non officiel de T3 Code pour agents de codage, avec Claude Code, Codex, OpenCode, Grok Build, Muse Code et Antigravity.",
     homeLabel: "Accueil CoveCode",
+    docs: "Docs",
     download: "Télécharger",
     starsLabel: "Mettre une étoile à CoveCode sur GitHub, {stars} étoiles",
     githubStars: "{stars} étoiles sur GitHub",
@@ -27,7 +28,7 @@ export const fr: Messages = {
     forkBadge: "Fork non officiel de T3 Code · Non affilié à T3 Tools, Inc.",
     heroTitle: ["Le poste de pilotage", "open source", "pour agents de codage."],
     heroSub:
-      "Orchestrez Claude Code, Codex, Antigravity, OpenCode, Cursor et Grok depuis une seule interface. Utilisez votre propre abonnement. Auto-hébergez tout.",
+      "Orchestrez Claude Code, Codex, Antigravity, OpenCode, Grok Build et Muse Code depuis une seule interface. Utilisez votre propre abonnement. Auto-hébergez tout.",
     downloadForMac: "Télécharger pour macOS",
     downloadForWindows: "Télécharger pour Windows",
     downloadForLinux: "Télécharger pour Linux",
@@ -66,7 +67,7 @@ export const fr: Messages = {
       "CoveCode est un fork open source non officiel dérivé du code source sous licence MIT de {upstream}. Il n'est ni affilié à, ni approuvé par, ni maintenu par T3 Tools, Inc., et utilise sa propre marque, ses identifiants et son infrastructure.",
     harnessTitle: "Apportez votre abonnement",
     harnessBody:
-      "CoveCode ne revend pas de tokens. Branchez Claude Code, Codex, Antigravity, OpenCode, Cursor ou Grok avec les identifiants que vous avez déjà. Nous les orchestrons, vous gardez votre abonnement.",
+      "CoveCode ne revend pas de tokens. Branchez Claude Code, Codex, Antigravity, OpenCode, Grok Build ou Muse Code avec les identifiants que vous avez déjà. Nous les orchestrons, vous gardez votre abonnement.",
     googleSignIn: "Connexion Google",
     harnessPoints: [
       "Aucune clé revendue. Aucun quota imposé.",

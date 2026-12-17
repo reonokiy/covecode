@@ -6,13 +6,13 @@
 
 <p align="center">An unofficial, security-focused open-source fork based on the T3 Code source code.</p>
 
-> **Unofficial Fork Notice**: Cove Code is an independent, unofficial project derived from the MIT-licensed [T3 Code](https://github.com/pingdotgg/t3code) source code (`v0.1.13`). It is **not affiliated with, endorsed by, or maintained by T3 Tools, Inc.** All T3 Code names, wordmarks, logos, and icons have been replaced.
+> **Unofficial Fork Notice**: Cove Code is an independent, unofficial project derived from the MIT-licensed [T3 Code](https://github.com/pingdotgg/t3code) source code (`v0.1.16`). It is **not affiliated with, endorsed by, or maintained by T3 Tools, Inc.** All T3 Code names, wordmarks, logos, and icons have been replaced.
 
 ## Overview
 
 Cove Code runs the coding agents on your machine and gives them one fast, security-hardened interface across desktop, web, and mobile. It uses isolated local state (`~/.cove`), its own CLI binary (`cove`), URL scheme (`covecode://`), default port (`3774`), and application identifier (`net.nokiy.cove`) so it can coexist cleanly alongside other installations.
 
-It works with Claude Code, Codex, Cursor, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, and any [ACP](./docs/user/providers-acp.md) agent.
+It works with Claude Code, Codex, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, and any [ACP](./docs/user/providers-acp.md) agent. If an agent is set up on your computer, Cove Code can control it.
 
 ## Releases
 

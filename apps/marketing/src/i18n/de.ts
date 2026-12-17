@@ -6,8 +6,9 @@ export const de: Messages = {
     defaultDescription:
       "CoveCode. Ein unabhängiger, inoffizieller Open-Source-Fork von T3 Code zur Orchestrierung von Coding-Agenten.",
     socialImageAlt:
-      "CoveCode: ein inoffizieller Open-Source-Fork von T3 Code für Coding-Agenten mit Claude Code, Codex, Cursor, OpenCode, Grok und Antigravity.",
+      "CoveCode: ein inoffizieller Open-Source-Fork von T3 Code für Coding-Agenten mit Claude Code, Codex, OpenCode, Grok Build, Muse Code und Antigravity.",
     homeLabel: "Startseite von CoveCode",
+    docs: "Doku",
     download: "Download",
     starsLabel: "CoveCode auf GitHub einen Stern geben, {stars} Sterne",
     githubStars: "{stars} GitHub-Sterne",
@@ -27,7 +28,7 @@ export const de: Messages = {
     forkBadge: "Inoffizieller Fork von T3 Code · Keine Verbindung zu T3 Tools, Inc.",
     heroTitle: ["Die Open-Source-", "Steuerzentrale", "für Coding-Agenten."],
     heroSub:
-      "Steuere Claude Code, Codex, Antigravity, OpenCode, Cursor und Grok von einer Oberfläche aus. Nutze dein eigenes Abo. Hoste alles selbst.",
+      "Steuere Claude Code, Codex, Antigravity, OpenCode, Grok Build und Muse Code von einer Oberfläche aus. Nutze dein eigenes Abo. Hoste alles selbst.",
     downloadForMac: "Für macOS herunterladen",
     downloadForWindows: "Für Windows herunterladen",
     downloadForLinux: "Für Linux herunterladen",
@@ -66,7 +67,7 @@ export const de: Messages = {
       "CoveCode ist ein inoffizieller Open-Source-Fork auf Basis des MIT-lizenzierten Quellcodes von {upstream}. Das Projekt wird nicht von T3 Tools, Inc. gepflegt oder unterstützt und nutzt eigene Marken, Kennungen und Infrastruktur.",
     harnessTitle: "Bring dein eigenes Abo mit",
     harnessBody:
-      "CoveCode verkauft keine Tokens weiter. Verbinde Claude Code, Codex, Antigravity, OpenCode, Cursor oder Grok mit den Zugangsdaten, die du schon hast. Wir orchestrieren sie, du behältst dein Abo.",
+      "CoveCode verkauft keine Tokens weiter. Verbinde Claude Code, Codex, Antigravity, OpenCode, Grok Build oder Muse Code mit den Zugangsdaten, die du schon hast. Wir orchestrieren sie, du behältst dein Abo.",
     googleSignIn: "Google-Anmeldung",
     harnessPoints: [
       "Keine weiterverkauften Keys. Keine Kontingentgrenzen.",

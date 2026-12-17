@@ -7,6 +7,7 @@ import "./index.css";
 import { trackKeyboardLayout } from "./keyboardLayout";
 import { ManagedRelayAuthProvider } from "./cloud/managedAuth";
 import { startCloudAuth } from "./cloud/oidcAuth";
+import { isElectron } from "./env";
 import { startAppServices } from "./appInit";
 import { AppRoot } from "./AppRoot";
 import { whenLocaleReady } from "./i18n/runtime";
@@ -20,8 +21,17 @@ export const startup = (async () => {
   // Restore the pre-login route before the router reads its initial location.
   if (query.has("state") && (query.has("code") || query.has("error"))) await startCloudAuth();
   const router = startAppServices();
+  const initialRouteLoad = router.load();
+  if (isElectron) {
+    // Preload the /_chat route chunk while Electron's root auth check waits on the local server.
+    const chatRoute = router.routesById["/_chat"];
+    const { matchedRoutes } = router.getMatchedRoutes(router.state.location.pathname);
+    if (matchedRoutes.includes(chatRoute)) {
+      void router.loadRouteChunk(chatRoute)?.catch(() => undefined);
+    }
+  }
   // Chained so settings have usually hydrated; English resolves without a chunk load.
-  await router.load().then(whenLocaleReady);
+  await initialRouteLoad.then(whenLocaleReady);
   // Route chunk failures resolve router.load() and surface later through the error boundary.
   if (chunkLoadState.reloadScheduled) return;
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(

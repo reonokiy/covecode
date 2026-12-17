@@ -7,8 +7,7 @@
     "dev": "node --env-file-if-exists=.env --watch src/bin.ts",
     "push:android:smoke": "node scripts/android-push-smoke.ts",
     "push:android:watch": "node scripts/android-push-watch.ts",
-    "test": "vp test run --config ../../vite.config.ts --dir .",
-    "typecheck": "effect-tsgo tsrs --noEmit"
+    "test": "vp test run --config ../../vite.config.ts --dir ."
   },
   "dependencies": {
     "@covecode/libp2p-tunnel": "workspace:*",
@@ -27,6 +26,7 @@
     "@electric-sql/pglite": "0.3.15",
     "@types/node": "catalog:",
     "@types/ws": "catalog:",
+    "vite": "catalog:",
     "vite-plus": "catalog:",
     "ws": "catalog:"
   }

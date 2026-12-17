@@ -6,8 +6,9 @@ export const en = {
     defaultDescription:
       "CoveCode. An independent, unofficial open-source fork of T3 Code for orchestrating coding agents.",
     socialImageAlt:
-      "CoveCode: an unofficial open-source fork of T3 Code for coding agents, with Claude Code, Codex, Cursor, OpenCode, Grok, and Antigravity.",
+      "CoveCode: an unofficial open-source fork of T3 Code for coding agents, with Claude Code, Codex, OpenCode, Grok Build, Muse Code, and Antigravity.",
     homeLabel: "CoveCode home",
+    docs: "Docs",
     download: "Download",
     starsLabel: "Star CoveCode on GitHub, {stars} stars",
     githubStars: "{stars} GitHub stars",
@@ -27,7 +28,7 @@ export const en = {
     forkBadge: "Unofficial fork of T3 Code · Not affiliated with T3 Tools, Inc.",
     heroTitle: ["The open-source", "control plane", "for coding agents."],
     heroSub:
-      "Orchestrate Claude Code, Codex, Antigravity, OpenCode, Cursor, and Grok from one surface. Bring your own subscription. Self-host everything.",
+      "Orchestrate Claude Code, Codex, Antigravity, OpenCode, Grok Build, and Muse Code from one surface. Bring your own subscription. Self-host everything.",
     downloadForMac: "Download for macOS",
     downloadForWindows: "Download for Windows",
     downloadForLinux: "Download for Linux",
@@ -66,7 +67,7 @@ export const en = {
       "CoveCode is an unofficial open-source fork derived from the MIT-licensed {upstream} source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc., and uses its own branding, identifiers, and self-hosted infrastructure.",
     harnessTitle: "Bring your own sub",
     harnessBody:
-      "CoveCode doesn't resell tokens. Plug in Claude Code, Codex, Antigravity, OpenCode, Cursor, or Grok with the credentials you already have. We orchestrate them, you keep your plan.",
+      "CoveCode doesn't resell tokens. Plug in Claude Code, Codex, Antigravity, OpenCode, Grok Build, or Muse Code with the credentials you already have. We orchestrate them, you keep your plan.",
     googleSignIn: "Google sign-in",
     harnessPoints: [
       "No keys resold. No quota caps.",

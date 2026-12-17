@@ -100,7 +100,7 @@ function bundledPath(viewBox) {
   if (!path) throw new Error(`Could not read the ${viewBox} logo from ProviderIcon.tsx`);
   return path;
 }
-const chipProviders = ["cursor", "fx", "grok", "kiro", "muse", "opencode", "pi", "traecli"].map(
+const chipProviders = ["cursor", "fx", "kiro", "muse", "opencode", "pi", "traecli"].map(
   (driver) => {
     const client = getProviderClient(driver);
     if (!client?.icon) throw new Error(`Missing provider icon for ${driver}`);

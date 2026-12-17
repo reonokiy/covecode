@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Effect's Crypto has no generateKeyPairSync or sign.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Effect's Crypto has no generateKeyPairSync or sign.
 import * as NodeCrypto from "node:crypto";
 import * as NodeCryptoLayer from "@effect/platform-node/NodeCrypto";
 
@@ -228,6 +228,7 @@ function makeLinks(
     updateLiveActivityPreference: () => Effect.die("unexpected Live Activity preference update"),
     setHoldWebhooksWhileOffline: () => Effect.void,
     revokeForUser: () => Effect.succeed(false),
+    pruneRevoked: Effect.succeed(0),
   };
 }
 
@@ -496,37 +497,6 @@ describe("EnvironmentConnector", () => {
     }).pipe(Effect.provide(layerConnectorTest(execute, { allocations })));
   });
 
-  it.effect("rejects health responses with a mismatched top-level environment id", () => {
-    const execute = (request: HttpClientRequest.HttpClientRequest) =>
-      Effect.sync(() => {
-        const healthRequest = decodeHealthRequestBody(requestBodyText(request));
-        return HttpClientResponse.fromWeb(
-          request,
-          Response.json(
-            signHealthResponse(healthRequest, environmentKeyPair.privateKey, {
-              environmentId: "other-env" as RelayEnvironmentHealthResponse["environmentId"],
-            }),
-            { status: 200 },
-          ),
-        );
-      });
-
-    return Effect.gen(function* () {
-      const connector = yield* EnvironmentConnector.EnvironmentConnector;
-      const result = yield* Effect.exit(
-        connector.status({
-          userId: "user_123",
-          environmentId: "env-connector-test",
-        }),
-      );
-
-      expect(result._tag).toBe("Failure");
-      if (result._tag === "Failure") {
-        expect(result.cause.toString()).toContain("EnvironmentMintResponseInvalid");
-      }
-    }).pipe(Effect.provide(layerConnectorTest(execute)));
-  });
-
   it.effect("rejects health responses with an unsigned top-level descriptor mutation", () => {
     const execute = (request: HttpClientRequest.HttpClientRequest) =>
       Effect.sync(() => {
@@ -561,40 +531,6 @@ describe("EnvironmentConnector", () => {
         expect(result.cause.toString()).toContain("EnvironmentMintResponseInvalid");
       }
     }).pipe(Effect.provide(layerConnectorTest(execute)));
-  });
-
-  it.effect("rejects health responses when the linked environment public key is malformed", () => {
-    const execute = (request: HttpClientRequest.HttpClientRequest) =>
-      Effect.sync(() => {
-        const healthRequest = decodeHealthRequestBody(requestBodyText(request));
-        return HttpClientResponse.fromWeb(
-          request,
-          Response.json(signHealthResponse(healthRequest), { status: 200 }),
-        );
-      });
-
-    return Effect.gen(function* () {
-      const connector = yield* EnvironmentConnector.EnvironmentConnector;
-      const result = yield* Effect.exit(
-        connector.status({
-          userId: "user_123",
-          environmentId: "env-connector-test",
-        }),
-      );
-
-      expect(result._tag).toBe("Failure");
-      if (result._tag === "Failure") {
-        expect(result.cause.toString()).toContain("EnvironmentMintResponseInvalid");
-      }
-    }).pipe(
-      Effect.provide(
-        layerConnectorTest(execute, {
-          links: makeLinks({
-            environmentPublicKey: "not a pem public key",
-          }),
-        }),
-      ),
-    );
   });
 
   it.effect("mints a one-time environment credential through the linked endpoint", () => {

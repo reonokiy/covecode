@@ -6,8 +6,9 @@ export const ptBR: Messages = {
     defaultDescription:
       "CoveCode. Um fork independente e não oficial de código aberto do T3 Code para orquestrar agentes de programação.",
     socialImageAlt:
-      "CoveCode: um fork não oficial de código aberto do T3 Code para agentes de programação, com Claude Code, Codex, Cursor, OpenCode, Grok e Antigravity.",
+      "CoveCode: um fork não oficial de código aberto do T3 Code para agentes de programação, com Claude Code, Codex, OpenCode, Grok Build, Muse Code e Antigravity.",
     homeLabel: "Página inicial do CoveCode",
+    docs: "Docs",
     download: "Baixar",
     starsLabel: "Dê uma estrela ao CoveCode no GitHub, {stars} estrelas",
     githubStars: "{stars} estrelas no GitHub",
@@ -27,7 +28,7 @@ export const ptBR: Messages = {
     forkBadge: "Fork não oficial do T3 Code · Sem vínculo com a T3 Tools, Inc.",
     heroTitle: ["O painel de controle", "open source para", "agentes de código."],
     heroSub:
-      "Orquestre Claude Code, Codex, Antigravity, OpenCode, Cursor e Grok em um só lugar. Use sua própria assinatura. Auto-hospede tudo.",
+      "Orquestre Claude Code, Codex, Antigravity, OpenCode, Grok Build e Muse Code em um só lugar. Use sua própria assinatura. Auto-hospede tudo.",
     downloadForMac: "Baixar para macOS",
     downloadForWindows: "Baixar para Windows",
     downloadForLinux: "Baixar para Linux",
@@ -66,7 +67,7 @@ export const ptBR: Messages = {
       "CoveCode é um fork não oficial de código aberto derivado do código-fonte de {upstream} sob licença MIT. Não é afiliado, endossado ou mantido pela T3 Tools, Inc., e usa sua própria marca, identificadores e infraestrutura.",
     harnessTitle: "Traga sua própria assinatura",
     harnessBody:
-      "O CoveCode não revende tokens. Conecte Claude Code, Codex, Antigravity, OpenCode, Cursor ou Grok com as credenciais que você já tem. Nós orquestramos, você mantém seu plano.",
+      "O CoveCode não revende tokens. Conecte Claude Code, Codex, Antigravity, OpenCode, Grok Build ou Muse Code com as credenciais que você já tem. Nós orquestramos, você mantém seu plano.",
     googleSignIn: "Login com Google",
     harnessPoints: [
       "Sem revenda de chaves. Sem limite de cota.",
