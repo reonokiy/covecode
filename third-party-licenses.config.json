@@ -367,7 +367,7 @@
     },
     {
       "name": "@libp2p/websockets",
-      "version": "10.1.26",
+      "version": "10.1.29",
       "noticeFile": "third-party-licenses/libp2p-dependencies.txt"
     },
     {
