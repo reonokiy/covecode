@@ -2457,9 +2457,9 @@
   "1264a8595d7f54c0": "このデバイスの時計がずれています",
   "4b3c32488aeb6888": ["このデバイスの ", ["host"], " でのセッションが期限切れになりました"],
   "4f999b756625e3c9": ["このデバイスの ", ["host"], " へのアクセスが取り消されました"],
-  "d215605e44267b5b": ["Cove Code on ", ["host"], " did not receive this device's sign-in"],
-  "7fbef7ee7048e232": "Cove Connect rejected this device's sign-in proof",
-  "74da0c3f5d688ba7": ["Cove Code on ", ["host"], " rejected this device's sign-in proof"],
+  "d215605e44267b5b": [["host"], " の Cove Code がこのデバイスのサインインを受け取れませんでした"],
+  "7fbef7ee7048e232": "Cove Connect がこのデバイスのサインイン証明を拒否しました",
+  "74da0c3f5d688ba7": [["host"], " の Cove Code がこのデバイスのサインイン証明を拒否しました"],
   "cad6bc91b588efbc": [["host"], " はあなたの Cove Connect アカウントにリンクされていません"],
   "6ab5f7454204dc0f": "Cove Connect がエラーを返しました",
   "9cb566bb725d2984": [["host"], " のトンネルはまだ設定中です"],
@@ -2501,11 +2501,11 @@
     " に接続済みのデバイスで [設定] > [共有とアクセス] を開き、このデバイスを承認してください。"
   ],
   "e5576ee855cc83c3": [
-    "Or run `cove auth connect-device approve ",
-    ["code"],
-    "` on ",
+    "または ",
     ["host"],
-    "."
+    " で `cove auth connect-device approve ",
+    ["code"],
+    "` を実行してください。"
   ],
   "17858ad6d64fba32": [
     ["host"],
@@ -2518,9 +2518,9 @@
     " で日付と時刻の自動設定をオンにしてから、再試行してください。"
   ],
   "f274b5acd49a8c90": [
-    "This device's session on ",
+    "このデバイスの ",
     ["host"],
-    " expired. Retry, or sign out of Cove Connect and sign in again."
+    " でのセッションが期限切れになりました。再試行するか、Cove Connect からサインアウトして再度サインインしてください。"
   ],
   "296de0abdaad2844": [
     "このデバイスの ",
@@ -2543,7 +2543,7 @@
     ["host"],
     " の新しいペアリングリンクでもう一度ペアリングしてください。"
   ],
-  "c82a5e1bb0e4275b": "Retry. If it keeps failing, sign out of Cove Connect and sign in again.",
+  "c82a5e1bb0e4275b": "再試行してください。失敗が続く場合は、Cove Connect からサインアウトして再度サインインしてください。",
   "16c7db717f07a9cc": [
     ["host"],
     " の前にあるリバースプロキシが Authorization ヘッダーを削除していないか確認するか、",
@@ -2585,9 +2585,9 @@
   "78e71c35396e1200": "このデバイスの VPN、ファイアウォール、DNS フィルターがトンネルをブロックしている可能性があります。",
   "1a91e028fcc66d25": "別のネットワークを試すか、Tailscale アドレスなどの直接ルートを追加してください。",
   "e03c9ad5a134889c": [
-    "This device's sign-in to ",
+    "このデバイスの ",
     ["host"],
-    " does not grant the required access. Retry, or sign out of Cove Connect and sign in again."
+    " へのサインインに必要なアクセス権がありません。再試行するか、Cove Connect からサインアウトして再度サインインしてください。"
   ],
   "be9c037310085460": [
     "このデバイスの ",
@@ -2597,9 +2597,8 @@
     " のペアリングリンクでもう一度ペアリングしてください。"
   ],
   "c5c88ecb9a22acdd": [
-    "Cove Code on ",
     ["host"],
-    " did not accept this device's sign-in. Retry, or sign out of Cove Connect and sign in again."
+    " の Cove Code がこのデバイスのサインインを受け付けませんでした。再試行するか、Cove Connect からサインアウトして再度サインインしてください。"
   ],
   "a13e24621d73dee1": [
     "このデバイスの ",
@@ -2627,11 +2626,11 @@
   "f5ab5f07f6647836": ["接続プロファイル ", ["connectionId"], " は利用できません。"],
   "1b71a62f4551088c": ["接続の資格情報 ", ["connectionId"], " は利用できません。"],
   "12c7421c4c03f0b6": [
-    "This address now runs a different Cove Code install (",
-    ["actual"],
-    ", not ",
+    "このアドレスでは別の Cove Code が動作しています（",
     ["expected"],
-    "). Remove this connection and add it again."
+    " ではなく ",
+    ["actual"],
+    "）。この接続を削除して、もう一度追加してください。"
   ],
   "57b997ea239b01eb": "環境はこのリクエストの資格情報を受け取りませんでした。",
   "4e35f20768655e8d": "環境のセッションが期限切れになりました。",
@@ -2869,7 +2868,7 @@
   "1f7e00f982232eb0": "Cove Connect のセッショントークンの取得がタイムアウトしました。",
   "c6dbd2f858718afb": "Cove Connect のセッショントークンは利用できません。",
   "6512e080ed19ee03": "環境の登録を解除する前に Cove Connect にサインインしてください。",
-  "d1f558eaa006b254": "Sign in to Cove Connect before adding or rejecting a machine.",
+  "d1f558eaa006b254": "マシンを追加または拒否する前に Cove Connect にサインインしてください。",
   "0ad5e1ff8885c647": "リレーのデータを読み込む前に Cove Connect にサインインしてください。",
   "0634b68f55a1d442": "Cove Connect のデータを読み込めませんでした。",
   "045442d24c7615e0": "環境の識別情報が確認されませんでした。",
@@ -3230,19 +3229,19 @@
   "a73d2c3ed489108b": ["環境 ", ["environmentId"], " はブロックされています。"],
   "c1600e511e771dce": ["環境 ", ["environmentId"], " は接続されていません。"],
   "fed32188211703d6": [
-    "Could not confirm that the server resumed on cove@",
+    "サーバーが cove@",
     ["version"],
-    ". Reconnect to check the update outcome."
+    " で再開したことを確認できませんでした。更新の結果を確認するには再接続してください。"
   ],
   "056a760fe93cb95e": [
-    "The cove@",
+    "サーバーが再起動を受け付ける前に cove@",
     ["version"],
-    " update ended before the server accepted the restart."
+    " の更新が終了しました。"
   ],
   "a21dc78925a16ea3": "デスクトップアプリは準備済みの更新をインストールせずに再開しました。",
-  "9bd29f799316373c": ["The cove@", ["version"], " update committed."],
-  "8e904bf300600a41": ["The cove@", ["version"], " update rolled-back."],
-  "51bb70cf9c8e355a": ["The cove@", ["version"], " update failed."],
+  "9bd29f799316373c": ["cove@", ["version"], " の更新が確定しました。"],
+  "8e904bf300600a41": ["cove@", ["version"], " の更新はロールバックされました。"],
+  "51bb70cf9c8e355a": ["cove@", ["version"], " の更新に失敗しました。"],
   "271334d88b8554f9": "サーバーの更新に失敗しました。",
   "65a0c52354e19a48": [
     "この ",
@@ -5400,7 +5399,7 @@
   "dd4c9171aa1932db": "コンテキストを引き継ぎました",
   "93518930036bf744": "スレッドをフォークしました",
   "680804065f42e3a9": "スレッドを作成しました",
-  "ada5272193c4b25f": "Feedback for the Cove team",
+  "ada5272193c4b25f": "Cove チームへのフィードバック",
   "fd895c390f33d87d": "このスレッドを移動",
   "804788512db53b4b": [["target"], " をリンク"],
   "3731506899160dae": "ツール呼び出し",
@@ -6049,14 +6048,12 @@
   "7ac4455553fe632a": "続行",
   "b97a10ebe1db9cc4": "ピア ID のコピー中にクリップボード API を利用できません。",
   "3b019002d90d70f0": "ピア ID をクリップボードにコピーできませんでした。",
-  "6d8d32205bae0c38": [["count"], " more waiting"],
+  "6d8d32205bae0c38": ["ほか ", ["count"], " 件が待機中"],
   "cb14e7cd6293b7f3": "ピア ID をコピーしました",
   "9afe05f24f597576": "ピア ID をコピー",
   "d7f1f798954cc434": "ピア ID が変更されました",
   "2353da746b75b2ff": "環境の識別情報を確認",
   "4a2b4c43b507d8cf": [
-    "The peer ID for",
-    " ",
     {
       "t": "strong",
       "i": 1,
@@ -6065,13 +6062,11 @@
         "v": "v"
       }
     },
-    " ",
-    "does not match the one you previously verified."
+    " のピア ID が、以前に確認したものと一致しません。"
   ],
   "e30024ae49e8470b": "この環境のピア ID は前回確認したものと一致しません。",
   "79cbad012939d1e5": [
-    "Before connecting to",
-    " ",
+    "Cove Connect 経由で ",
     {
       "t": "strong",
       "i": 1,
@@ -6080,8 +6075,7 @@
         "v": "v"
       }
     },
-    " ",
-    "over Cove Connect, verify its peer ID on that computer."
+    " に接続する前に、そのコンピューターでピア ID を確認してください。"
   ],
   "6ceba6c37cebc7e7": "Cove Connect で接続する前に、そのコンピューターでこの環境のピア ID を確認してください。",
   "7abeb0c4b370992a": "新しいピア ID を信頼",
@@ -7571,7 +7565,7 @@
   "ec8df24926ead85a": [["serverLabel"], " の更新に失敗しました"],
   "29a18fcd5f9d57b0": [["serverLabel"], " を更新しました"],
   "4b827101f8a6eebf": ["デスクトップアプリを ", ["version"], " で再起動しました。"],
-  "82fd031584e1c478": ["Reconnected on cove@", ["version"], "."],
+  "82fd031584e1c478": ["cove@", ["version"], " で再接続しました。"],
   "90d7f42565532a9d": "更新コマンドをコピーする際にクリップボード API を利用できませんでした。",
   "a44c52a5872e5f6a": "更新コマンドをクリップボードにコピーできませんでした。",
   "d301890d58e8e79d": "再起動コマンドをコピーする際にクリップボード API を利用できませんでした。",
@@ -7584,18 +7578,16 @@
   "fcd997c4fbc229c5": "更新コマンドをコピーしました",
   "8b21f11b7c0996f8": "再起動コマンドをコピーしました",
   "6525c2716aab0fd1": [
-    "Run `",
-    ["command"],
-    "` on ",
     ["serverLabel"],
-    ", then restart cove with your usual options."
+    " で `",
+    ["command"],
+    "` を実行してから、いつものオプションで cove を再起動してください。"
   ],
   "3904408fadce0802": [
-    "Stop cove on ",
     ["serverLabel"],
-    ", then relaunch with `",
+    " で cove を停止してから、同じサブコマンドとオプションで `",
     ["command"],
-    "` using the same subcommand and options. This does not update an installed cove command."
+    "` を使って再起動してください。インストール済みの cove コマンドは更新されません。"
   ],
   "bb3c0629dd10fa7b": "更新コマンドをコピーできませんでした",
   "8b81845248535e54": [
@@ -8370,15 +8362,15 @@
   ],
   "8b4d1db243b7dd0d": [
     ["label"],
-    " runs Cove Code ",
+    " では Cove Code ",
     ["serverVersion"],
-    ", but this desktop is ",
+    " が実行されていますが、このデスクトップは ",
     ["appVersion"],
-    ", and that server could not accept its pairing. Restart the Cove server on ",
+    " のため、サーバーがペアリングを受け付けられませんでした。",
     ["label"],
-    " so it runs ",
+    " の Cove サーバーを再起動して ",
     ["appVersion"],
-    ", then retry."
+    " を実行してから、再試行してください。"
   ],
   "8ac7c4e129871ef7": "この環境を接続するには Cove Connect にサインインしてください。",
   "b45e5bc5cc9bd0a6": "Cove Connect のセッションを利用できません。",
@@ -9582,7 +9574,7 @@
   "2b36dc7c5be8ad4e": "次のメディア",
   "49e543f73bb88d18": "この環境に再接続してから、もう一度メディアを開いてください。",
   "d6b607cda6d4b09c": "環境から無効なメディア URL が返されました。",
-  "d5bfb35b5ba45c98": "Send this report to the Cove team?",
+  "d5bfb35b5ba45c98": "このレポートを Cove チームに送信しますか？",
   "87d0ae0723ba75d1": "この内容だけがこのマシンから送信されます。「送信」を押すまで何も送信されません。",
   "bf19826f81484328": "会話を含める",
   "ddb7e6f8ce99e657": "このマシンでエージェントを実行できる人だけが、送信または拒否できます。",
@@ -11508,22 +11500,22 @@
   ],
   "e4881cc289fa945c": "ここに保存されているペアリング、資格情報、キャッシュされたスレッドが削除されます。",
   "3b39d269fdb20375": [
-    "It stays on your Cove Connect account and keeps its host space. Deregister it in",
+    "Cove Connect アカウントには残り、ホストの枠も使用し続けます。枠を空けるには",
     " ",
     {
       "i": 1,
       "v": "v"
     },
-    " to free it."
+    " で登録を解除してください。"
   ],
   "8f31b8b248959e02": [
-    "This doesn't change your Cove Connect account. To deregister it there, use",
+    "Cove Connect アカウントは変更されません。そちらで登録を解除するには",
     " ",
     {
       "i": 1,
       "v": "v"
     },
-    "."
+    " を使用してください。"
   ],
   "3bd17825c03a079e": "このデバイスから削除",
   "227bba1d22ddb1ec": "Cove Connect のルートを追加しました",
@@ -11627,8 +11619,6 @@
   "525b4957642458df": "この SSH の確認プロンプトは期限切れです。もう一度接続してください。",
   "f76ea65218a25f9f": "SSH の確認が必要です",
   "c7ad03fe7659170b": [
-    "Enter the password or verification code required by",
-    " ",
     {
       "t": "code",
       "i": 1,
@@ -11637,7 +11627,7 @@
         "v": "v"
       }
     },
-    ". Cove Code passes your response to the local SSH process and keeps it in memory to reuse for this host. Cove Code does not write it to disk."
+    " が要求するパスワードまたは確認コードを入力してください。Cove Code は応答をローカルの SSH プロセスに渡し、このホストで再利用するためにメモリに保持します。ディスクには書き込みません。"
   ],
   "1c26f62937f27d39": "SSH キーでパスワードを代用できる場合もありますが、サーバーによっては確認コードが必要です。",
   "542ef10ed251b050": "折りたたみコマンドがタイムアウトしました。",
@@ -12541,7 +12531,7 @@
   "d3be0244005cb3ff": "確認なしでコマンドを実行し、ファイルを編集します",
   "832bf164aa82a72b": ["このデバイスには ", ["environment"], " のアクセス管理の権限が必要です。"],
   "cf4ca2ac7999d102": ["このデバイスは ", ["environment"], " でこれを許可できません。"],
-  "8aee63a9717c1c9d": [["environment"], "'s Cove Connect is offline"],
+  "8aee63a9717c1c9d": [["environment"], " の Cove Connect はオフラインです"],
   "f0c2ac6c41057fec": [["environment"], " の Cove Connect を確認できません"],
   "51184b277423facb": "Cove Connect にサインイン",
   "4f22714726648d59": [
@@ -12597,12 +12587,11 @@
   "4185ab55471fc0a7": "Cove Connect を確認しています…",
   "94fba99bca63be3b": "Cove Connect にサインイン",
   "77a090f93a8a398e": [
-    "Restart Cove Code on ",
     {
       "i": 1,
       "v": "v"
     },
-    "."
+    " で Cove Code を再起動してください。"
   ],
   "82b53d699f86a160": "どのアプリですか？",
   "9df5ffc1581d2291": "その他…",
@@ -12638,8 +12627,8 @@
   "6241613a3f318352": "Control UI を開き、[+]、[Plugins] の順に選んで、[Add MCP server] を選択します。",
   "32d4f2bfe10b233d": "URL を貼り付け、Streamable HTTP と OAuth を選択します。",
   "5788fa069068d1f3": "[Settings] → [MCP] で、そのサーバーの [Sign in] を選択します。",
-  "c1935b8af70b6cfc": "Add covecode under mcp_servers in ~/.hermes/config.yaml, with the URL and auth: oauth.",
-  "00249d6f1257c53a": "Run hermes mcp login covecode.",
+  "c1935b8af70b6cfc": "~/.hermes/config.yaml の mcp_servers に、URL と auth: oauth を指定して covecode を追加します。",
+  "00249d6f1257c53a": "hermes mcp login covecode を実行します。",
   "6ab787ab74ebe25a": "リモートホストの場合は、求められたら最終的な URL を貼り付けます。",
   "e6f1128f8a926ccc": "OAuth を使用するリモート MCP サーバーを追加します。",
   "40c30cb1f107e528": ["URL をコピーして ", ["app"], " を開く"],
@@ -12691,7 +12680,7 @@
   "271368293f28803c": "ようこそ",
   "47707c446d5d4f6b": "今はスキップ",
   "131b0bf0737a1efd": "Cove Code へようこそ",
-  "ad4d7d5f2b5aa2db": "Sign in to Cove Connect for the best experience",
+  "ad4d7d5f2b5aa2db": "最適な体験のために Cove Connect にサインインしてください",
   "4c55f95d7bf70897": "設定を読み取れませんでした",
   "a88b5d1676f9a308": "接続中です",
   "a57764994115b134": "保存された設定を読み込めませんでした。",
@@ -12898,14 +12887,14 @@
   "e91952ce5869d80c": "たった今",
   "216ab7514aea1d61": "エージェントなしで開始",
   "c5ec23b071142db5": [
-    "Cove Code collects pseudonymous product usage data to improve the app. To opt out, see the",
+    "Cove Code はアプリの改善のために仮名化された製品の使用状況データを収集します。オプトアウトの方法は",
     " ",
     {
       "t": "a",
       "i": 1,
-      "c": "privacy policy"
+      "c": "プライバシーポリシー"
     },
-    "."
+    " をご覧ください。"
   ],
   "b33f35083757b42c": [
     {
@@ -12974,34 +12963,32 @@
   ],
   "9d9b9624c7bd95df": "その他のフォルダー",
   "5881c9beb302d443": [
-    "Added to ",
     {
       "i": 1,
       "v": "v"
     },
-    ". Open a new terminal to use",
+    " に追加しました。",
     " ",
     {
       "t": "code",
       "i": 2,
       "c": "cove"
     },
-    "."
+    " を使うには新しいターミナルを開いてください。"
   ],
   "1d440cb96ec39b86": [
-    "Use ",
     {
       "t": "code",
       "i": 1,
       "c": "cove"
     },
-    " from any terminal. Adds one line to",
+    " をどのターミナルからでも使えるようにします。",
     " ",
     {
       "i": 2,
       "v": "v"
     },
-    "."
+    " に 1 行追加します。"
   ],
   "f5d986fad54b4670": "PATH に追加",
   "7f5a37821edc1814": "許可済み",
@@ -13165,15 +13152,10 @@
       "count",
       "plural",
       {
-        "one": [
-          "Cove Code removed ",
-          ["count"],
-          " hidden character. Read the prompt before you send it."
-        ],
         "other": [
-          "Cove Code removed ",
+          "Cove Code は ",
           ["count"],
-          " hidden characters. Read the prompt before you send it."
+          " 個の隠し文字を削除しました。送信する前にプロンプトを読んでください。"
         ]
       }
     ]
@@ -15039,7 +15021,7 @@
   "20f3cb39c1f669d7": "ACP プロバイダーを無効にできませんでした",
   "47d6ece51d3ebbb2": "ACP エージェントからログアウトできませんでした",
   "d625821545e3ae43": "ネイティブセッション",
-  "43e5ffa8f422c42e": "Resume agent-owned conversations as Cove threads.",
+  "43e5ffa8f422c42e": "エージェントが保持している会話を Cove のスレッドとして再開します。",
   "e516960215bf709e": "セッションをインポートする前にプロジェクトを追加してください。",
   "8b3cdd5bc557db66": "ログアウトしています",
   "5271f62a8c9e39ef": "ログアウト",
@@ -15094,9 +15076,8 @@
   "92d06a062c5b5236": "環境を追加",
   "57523972fdd8efe5": "このマシンを別のアドレス (Tailscale の名前など) でもう一度ペアリングします。2 台目のマシンとして追加されるのではなく、既存のルートに加わります。",
   "d9d288506e3e80a1": [
-    "Create a pairing code on ",
     ["environment"],
-    ", in its Settings → Sharing & access or with `cove auth pairing create`, and enter it here."
+    " の設定 → 共有とアクセス、または `cove auth pairing create` でペアリングコードを作成し、ここに入力してください。"
   ],
   "6376c778fad07067": "バックエンドのホストとペアリングコードを入力してください。",
   "b9ef8b708adba03c": "バックエンドにはローカルの SSH 構成、エージェント、トンネルを使用します。",
@@ -15400,7 +15381,7 @@
   "5247ed94e26abd56": "ブランチの命名をデフォルトにリセット",
   "9a835a956650e76e": "ワークツリーのブランチの命名",
   "74676ac4a7cd9524": "ブランチのプレフィックス",
-  "838b0b2889c426c2": "For example, cove or t3/ produces t3/add-search. Leave empty for no prefix.",
+  "838b0b2889c426c2": "たとえば cove または t3/ を指定すると t3/add-search になります。プレフィックスなしにするには空欄のままにします。",
   "d6f4fc131b68cf58": "ブランチのプレフィックスをデフォルトにリセット",
   "b61b6fd318d4cd4c": "プレフィックスなし",
   "ea59a37d51ad7dd7": "ブランチの命名の指示",
@@ -15489,20 +15470,19 @@
   ],
   "33e46d95a6e43975": "終了しました",
   "e9be95c446faf77b": [
-    "Let Cove Code read ",
+    "Cove Code に ",
     {
       "i": 1,
       "v": "v"
     },
-    "’s cookies"
+    " の Cookie の読み取りを許可"
   ],
   "13117eada2ea84cd": [
-    "To import cookies from ",
     {
       "i": 1,
       "v": "v"
     },
-    ", Cove Code needs Full Disk Access. Turn it on in System Settings, then come back to finish the import. You can revoke it again once the import is done."
+    " から Cookie をインポートするには、Cove Code にフルディスクアクセスが必要です。システム設定でオンにしてから戻り、インポートを完了してください。インポートが終わったら再び取り消せます。"
   ],
   "defcbc970d66a405": [
     {
@@ -15586,13 +15566,13 @@
   "efa55bbb1d3aa45e": "変更を確認",
   "3e02b74615e20d82": "手動セットアップ",
   "74cc2381ab442d5c": [
-    "Turn capture off in Cove Code to stop it. Remove the shortcut from",
-    " ",
+    "停止するには Cove Code でキャプチャをオフにしてください。キーを解放するには ",
     {
       "i": 1,
       "v": "v"
     },
-    " to free up the keys."
+    " ",
+    "からショートカットを削除してください。"
   ],
   "4bf700ad94c0c486": "ショートカットを追加しました",
   "cfbbe439fd61d6dd": "接続する ChatGPT アカウント",
@@ -15776,7 +15756,7 @@
   "90f46dbf8782cfde": "接続",
   "2c2103f711ffceb5": "ブラウザーでサインインを試す",
   "f2400365e53495c3": "その他の接続方法",
-  "5bc784a8a81d3ad1": "Use Cove desktop for automatic return",
+  "5bc784a8a81d3ad1": "自動で戻るには Cove デスクトップを使用",
   "ee07cdc25d1562d0": "Codex を更新",
   "c4e68ca143d1cb28": "アカウントを変更",
   "d356add77d113720": "切断",
@@ -16047,17 +16027,16 @@
     " を回収しますか？"
   ],
   "425891113a2d6180": [
-    "Cove Code on ",
     {
       "i": 1,
       "v": "v"
     },
-    " stops, rebuilds its database, and starts again. It will be offline for about ",
+    " の Cove Code は停止してデータベースを再構築し、再び起動します。約 ",
     {
       "i": 2,
       "v": "v"
     },
-    " min. Running agents stop when it restarts."
+    " 分間オフラインになります。再起動すると実行中のエージェントは停止します。"
   ],
   "c56b618d212bf018": "再起動して回収",
   "2f712bd044f73b7d": "環境を確認しています…",
@@ -16174,7 +16153,7 @@
   "e2ac02a6e1c73828": [["signal"], " を送信できませんでした。"],
   "ce6972cd8f367f64": [["signal"], " を送信できませんでした"],
   "ffdd21efa04271ce": "プロセスはすでに終了しています",
-  "580ff77f9582d52c": "The process is not a child of the Cove Server. It might already have exited.",
+  "580ff77f9582d52c": "このプロセスは Cove Server の子プロセスではありません。すでに終了している可能性があります。",
   "270f82cc5b8196a8": "ホストのプロセス、リソーステレメトリ、ログを表示するには環境を接続してください。",
   "09dcfad3da6317c4": "診断へのアクセスを確認しています…",
   "3eb589386105b027": "実行中のプロセス",
@@ -16397,7 +16376,7 @@
   ],
   "1ae9644ca7a4dd0c": [
     ["label"],
-    ", on your Cove Connect account, not added to this app. ",
+    "、Cove Connect アカウントにあり、このアプリには未追加。",
     ["status"]
   ],
   "386326d53cb75a3d": [["status"], "。リンクは不明"],
@@ -16880,9 +16859,9 @@
   "30744965b7824336": "オフ",
   "67b629d0f2dcabdb": "依頼したとき",
   "7649181bd2173f19": "自動",
-  "7b54b9f3c10378fb": "Agents send no feedback to the Cove team.",
-  "8d3467d8819151e7": "When you ask, agents show you a short report about Cove Code and send it to the Cove team if you approve.",
-  "14213469ed32a57c": "Agents also report Cove Code problems they hit on their own, such as a Cove tool that failed.",
+  "7b54b9f3c10378fb": "エージェントは Cove チームにフィードバックを送信しません。",
+  "8d3467d8819151e7": "依頼すると、エージェントが Cove Code についての短いレポートを表示し、承認した場合に Cove チームへ送信します。",
+  "14213469ed32a57c": "エージェントが自ら遭遇した Cove Code の問題も報告します。たとえば、Cove ツールの失敗などです。",
   "9d32746c0e493ffb": "ベータ",
   "305873990baf4738": "サイドバーのスレッドをプロジェクトフォルダーにまとめます。ピン留めしたスレッドは上部に残り、スヌーズ中と対応済みはフォルダーの下に表示されます。",
   "ccc1e5c173b087a2": "シンプルなサイドバー(プロジェクトでグループ化)",
@@ -16894,7 +16873,7 @@
   "d5955ff43dc976f4": "スレッドのポップアウトウィンドウ",
   "0bc4deb22d46ec15": "スレッドをゲストと共有します。ゲストはブラウザーでライブで閲覧し、あなたが承認したメッセージを送信できます。ゲストリンクを使うには Cove Connect にサインインしてください。",
   "8d64869059ad6f90": "ゲストリンク",
-  "9debbab44b7199f1": "Run multi-step workflows from files in the workflows folder of this server's Cove home. Open them from the command palette. While off, nothing in that folder runs; runs wait until it is on again.",
+  "9debbab44b7199f1": "このサーバーの Cove ホームにある workflows フォルダーのファイルから、複数ステップのワークフローを実行します。コマンドパレットから開けます。オフの間はそのフォルダーの内容は実行されず、実行はオンに戻るまで待機します。",
   "b43641ed4dc3539a": "ワークフロー",
   "1740c3938dd7faa9": "各ワークフローが履歴に残すスキップされた実行の数です。古いスキップされた実行は削除されます。何かを行った実行は常に残ります。",
   "a8db80235fa5f820": "保持するスキップされた実行をデフォルトに戻す",
@@ -16904,7 +16883,7 @@
   "4674823505f89562": "エージェントは T3 Code を経由して HTTP MCP サーバーに接続します。T3 Code がサインインを行い、その情報をエージェントの設定に含めません。他の場所でサインインしたサーバーは、ここで改めてサインインします。開いているスレッドは、エージェントの再起動時に切り替わります。",
   "889c35cc22f62748": "MCP ゲートウェイ",
   "a9a30551ce8c448f": "Simlock デバイスホスト",
-  "9d1e6fbca67decba": "On a Mac, clone new worktrees from a checkout cached in the Cove home folder instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache.",
+  "9d1e6fbca67decba": "Mac では、すべてのファイルを書き込む代わりに、Cove ホームフォルダーにキャッシュしたチェックアウトから新しいワークツリーを複製します。できない場合は Git の通常のチェックアウトを使います。オフにするとキャッシュは削除されます。",
   "eaa192350a5a77de": "高速ワークツリーチェックアウト",
   "c883c4e2a030429c": "選択したマシンでは、エージェントのフィードバックモードが異なります。",
   "81db114dcfa23e26": "エージェントのフィードバック",
@@ -17047,9 +17026,9 @@
   ],
   "0c2beb684fd0c722": [["label"], " が応答しませんでした"],
   "1d367801116addcf": [
-    "Revoke \"Cove Code · …\" in ",
+    "そこでのセッションも終了するには、",
     ["label"],
-    "'s Sharing & access to end the session there too."
+    " の「共有とアクセス」で \"Cove Code · …\" を取り消してください。"
   ],
   "135dc50eb50cd920": "リンクを削除できませんでした",
   "130e51beb6cf5aad": "環境をリンク",
@@ -17165,17 +17144,17 @@
   "003aa9115365f752": "並べ替え",
   "736406a96ddadcd8": "ダウンロード済みのみ",
   "c3c7c4f959d19725": [
-    "We do not recommend managing multiple ",
+    "Cove Code で複数の ",
     {
       "i": 1,
       "v": "v"
     },
-    " accounts in Cove Code.",
+    " アカウントを管理することはお勧めしません。",
     " ",
     {
       "t": "a",
       "i": 2,
-      "c": "More info"
+      "c": "詳細"
     }
   ],
   "58b1b47a0de2da85": "スレッドが完了、失敗したとき、または入力や承認が必要なときにシステム通知を表示します。Cove Code を開いている間、このデバイスに適用されます。",
@@ -18044,7 +18023,7 @@
   "400a0f9306c4cf67": "レンダラー",
   "c087e1da0dc9378b": "Electron ユーティリティ",
   "3cbac41eddac50a5": "モニター",
-  "6d4df49911e491b6": "Cove process",
+  "6d4df49911e491b6": "Cove プロセス",
   "addc78bb457301d6": "ストレージのバイト数",
   "dbcb24b060cb8669": "論理バイト数",
   "002cdca641ce0cb6": "全 I/O のバイト数",
@@ -18182,7 +18161,10 @@
   "217b8df0fc8e3f8c": "MCP の URL をコピーする際にクリップボード API を利用できませんでした。",
   "1cd9f4b9279781b9": "MCP の URL をクリップボードにコピーできませんでした。",
   "874677ba5dd6e121": "MCP URL をコピーしました",
-  "5c7c19aa878cbd86": ["Add it to an agent, e.g. claude mcp add --transport http cove ", ["url"]],
+  "5c7c19aa878cbd86": [
+    "エージェントに追加してください。例: claude mcp add --transport http cove ",
+    ["url"]
+  ],
   "2fb402f2177b704f": "MCP URL をコピーできませんでした",
   "98bf1d8f67015315": "トレース ID をコピーできませんでした",
   "5e7f506d8ccf54bb": "再起動中",
@@ -18504,12 +18486,12 @@
   "89f807b5e63060fe": "アカウントの表示を切り替え",
   "c65abbd37077ac5b": ["未対応のプロバイダー (", ["kind"], ")"],
   "553512e1de1b5076": [
-    "Update Cove Code on ",
+    "シークレットプロバイダーを管理するには、",
     {
       "i": 1,
       "v": "v"
     },
-    " to manage its secret providers."
+    " の Cove Code を更新してください。"
   ],
   "13d4f258e93f1dc1": "プロバイダー変数の読み取り元となるシークレットプロバイダーを管理するには、環境に接続してください。",
   "88466f5a03be2419": "環境全体の設定です。変更するには環境を選択してください。",
@@ -18837,7 +18819,7 @@
   ],
   "f21837892a7c1322": "エージェントの確認、プロジェクトのインポート、スマートフォンのセットアップができます。",
   "4caaafb5bd6e5556": "法的情報",
-  "4273bf1cc82a9e62": "How we handle your data, including the pseudonymous product usage data Cove Code collects.",
+  "4273bf1cc82a9e62": "Cove Code が収集する仮名化された製品の使用状況データを含め、データの取り扱いについて。",
   "839480a750be0623": ["データの取り扱いについて。", ["telemetryOff"]],
   "29244b9d5b1ac40c": "Cove Code が使用する依存関係、アセット、オプションのツールに関する通知。",
   "e39a57514be028e9": "レビュー",
@@ -19712,7 +19694,7 @@
   "4d6851557ad60082": "コミットされていない変更",
   "768b9a26068535b1": "編集された追跡対象ファイル",
   "80efb3b748eec039": ["すべてのマシンで ", ["counts"]],
-  "ee76c911cfe546cb": "Folder where new worktrees are created, on any drive, such as D:\\worktrees or ~/worktrees. Existing worktrees stay where they are. Leave empty to use the Cove home folder.",
+  "ee76c911cfe546cb": "新しいワークツリーを作成するフォルダーです (D:\\worktrees や ~/worktrees など、どのドライブでも可)。既存のワークツリーは移動しません。空のままにすると Cove ホームフォルダーを使用します。",
   "d8db23c37e3b4683": "ワークツリーの場所をデフォルトにリセット",
   "06488e13efb35ebc": "ワークツリーの場所",
   "95e2dbc011342486": [["label"], " を減らす"],
@@ -20780,7 +20762,7 @@
   "207a0947f5aa3793": "P2P 接続",
   "70f48a06e77861bd": "p2p libp2p リレー 直接 トンネル peerId multiaddr lan cove connect",
   "ea0d502436e6f1c7": "ログ トレース プロセス リソース履歴 失敗 スパン cpu メモリ p2p libp2p トンネル",
-  "262ef538633f301d": "report bug problem cove team send feedback agents tools automatic when i ask",
+  "262ef538633f301d": "報告 不具合 問題 cove チーム 送信 フィードバック エージェント ツール 自動 依頼したとき",
   "5201b8c26ff58c79": "キーボードショートカット ホットキー コマンド キーバインド JSON keybindings",
   "fd99201d73f2bd1d": "ウィンドウ キャプチャ スクリーンショット window capture",
   "e3a45cb8f4591ace": "アプリのテキストを含める",
@@ -20839,7 +20821,7 @@
   "9664d6196205ab00": "公開 バックエンド リモート ペアリング ローカルマシン インターフェイス ホスト 再起動 expose",
   "e40a92cba662a890": "serve MagicDNS エンドポイント リモート 安全 ネットワーク tailscale",
   "da569a02e37e8e7a": "Windows Subsystem for Linux ディストリビューション 2 つ目のサーバー プロジェクト 停止 Windows バックエンド 再起動 WSL のみ wsl",
-  "78140ecea2d7bb2a": "managed tunnel cloud other devices remote tunnels limit cove chat",
+  "78140ecea2d7bb2a": "マネージドトンネル クラウド 他のデバイス リモート トンネル 上限 Cove Chat tunnel",
   "cbd886a9eb4918dc": "MCP URL",
   "7d0153532b939385": "外部 エージェント chatgpt claude codex ホスト型 ボット oauth サーバー アドレス コピー",
   "87d884d58bb10a68": "Cove Connect デバイス 承認 拒否 信頼 取り消し ペアリングコード セキュリティ アカウント devices",
@@ -21242,7 +21224,7 @@
   "3d9a2f6b9c114039": "プロバイダー",
   "f4baf8deafbb227d": "スキップ",
   "f938bb483eb3d189": "最後に再起動",
-  "ca00440650cae521": "update Cove Code on that machine",
+  "ca00440650cae521": "そのマシンで Cove Code を更新してください",
   "4a537961b4c9ed6d": "未接続",
   "b65827a0bb2842d9": "手動での更新が必要",
   "034c3b83bc55849a": [["channel"], " チャネル"],
@@ -22396,5 +22378,6 @@
   "8a7fde7c3ead39fc": "レビューガイドの準備ができました",
   "6d7f7e9d1c304fbf": "レビューガイドの作成に失敗しました",
   "3c0251c48f1b09b1": "ガイドを開く",
-  "f105ebba00bd4f07": "レビューガイドを開始できませんでした"
+  "f105ebba00bd4f07": "レビューガイドを開始できませんでした",
+  "a12ba629b93d7100": [["label"], " の詳細"]
 }

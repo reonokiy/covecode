@@ -16,7 +16,7 @@ const metadataClient = (httpClient: HttpClient.HttpClient, httpBaseUrl: string) 
   );
 
 describe("environment HTTP API clients", () => {
-  it.effect("are reused per HTTP client and origin, and send through their own", () =>
+  it.effect("are reused per HTTP client and base path, and send through their own", () =>
     Effect.gen(function* () {
       const toFirst: Array<string> = [];
       const toSecond: Array<string> = [];
@@ -24,7 +24,8 @@ describe("environment HTTP API clients", () => {
       const second = recordingClient(toSecond);
 
       const client = yield* metadataClient(first, "https://a.test/some/path");
-      expect(yield* metadataClient(first, "https://a.test/")).toBe(client);
+      expect(yield* metadataClient(first, "https://a.test/some/path/?q=1#frag")).toBe(client);
+      expect(yield* metadataClient(first, "https://a.test/")).not.toBe(client);
 
       yield* Effect.ignore((yield* metadataClient(first, "https://b.test/")).descriptor());
       yield* Effect.ignore((yield* metadataClient(second, "https://a.test/")).descriptor());
@@ -32,6 +33,9 @@ describe("environment HTTP API clients", () => {
       expect(toSecond).toEqual(["https://a.test/.well-known/t3/environment"]);
 
       expect(makeEnvironmentHttpApiUrlBuilder("https://a.test/x")).toBe(
+        makeEnvironmentHttpApiUrlBuilder("https://a.test/x/"),
+      );
+      expect(makeEnvironmentHttpApiUrlBuilder("https://a.test/x")).not.toBe(
         makeEnvironmentHttpApiUrlBuilder("https://a.test/"),
       );
       expect(makeEnvironmentHttpApiUrlBuilder("https://b.test/").metadata.descriptor()).toBe(

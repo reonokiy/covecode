@@ -255,11 +255,11 @@ it.layer(NodeServices.layer)("t3 update launcher", (it) => {
       yield* fs.writeFileString(launcher, `@echo off\r\n"${launchedAs}" %*`);
       yield* fs.writeFileString(path.join(runtimeDir, "launchers"), `${launcher}\r\n`);
       // The shim on PATH runs the same runtime and moves with it.
-      const onPath = path.join(root, "path bin", "t3.cmd");
+      const onPath = path.join(root, "path bin", "cove.cmd");
       yield* fs.makeDirectory(path.dirname(onPath), { recursive: true });
       yield* fs.writeFileString(onPath, `@echo off\r\n"${launchedAs}" %*`);
       // An edited shim is the user's own wrapper.
-      const wrapper = path.join(root, "wrapper bin", "t3.cmd");
+      const wrapper = path.join(root, "wrapper bin", "cove.cmd");
       const wrapped = `@echo off\r\nset T3_FLAG=1\r\n"${launchedAs}" %*`;
       yield* fs.makeDirectory(path.dirname(wrapper), { recursive: true });
       yield* fs.writeFileString(wrapper, wrapped);
@@ -290,9 +290,9 @@ it.layer(NodeServices.layer)("t3 update launcher", (it) => {
         const physicalVersions = path.join(physicalHome, "runtime", "versions");
         yield* fs.makeDirectory(physicalVersions, { recursive: true });
         yield* fs.symlink(physicalHome, linkedHome);
-        const launchedAs = path.join(physicalVersions, "1.0.0", "t3.exe");
-        const targetEntryPath = path.join(linkedHome, "runtime", "versions", "2.0.0", "t3.exe");
-        const shim = path.join(root, "bin", "t3.cmd");
+        const launchedAs = path.join(physicalVersions, "1.0.0", "cove.exe");
+        const targetEntryPath = path.join(linkedHome, "runtime", "versions", "2.0.0", "cove.exe");
+        const shim = path.join(root, "bin", "cove.cmd");
         yield* fs.makeDirectory(path.dirname(shim), { recursive: true });
         yield* fs.writeFileString(shim, `@echo off\r\n"${launchedAs}" %*`);
 

@@ -247,7 +247,7 @@ describe("scoreThreadSearch", () => {
   it("matches pull request numbers, branches, and projects with every token somewhere", () => {
     const subject = thread("Trim model lists", {
       branch: "t3/trim-mcp-models",
-      projectTitle: "covecode",
+      projectTitle: "t3code",
       pullRequests: [{ number: 22889, title: "Smaller MCP payloads" }],
     });
     for (const query of ["#22889", "22889", "trim mcp", "payloads t3code", "models trim"]) {

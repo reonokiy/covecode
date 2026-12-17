@@ -42,6 +42,7 @@ vi.mock(import("../../cloud/oidcAuth"), () => ({
 }));
 
 vi.mock(import("../../cloud/managedRelayState"), () => ({
+  decideManagedRelayHostRequestCommand: {} as never,
   deregisterManagedRelayEnvironmentCommand: {} as never,
   useManagedRelayEnvironments: () => ({
     data: state.environments,
@@ -53,6 +54,14 @@ vi.mock(import("../../cloud/managedRelayState"), () => ({
   }),
   useManagedRelayDevices: () => ({
     data: state.devices,
+    error: null,
+    errorTraceId: null,
+    isPending: false,
+    accountId: "account-1",
+    refresh: () => {},
+  }),
+  useManagedRelayHostRequests: () => ({
+    data: [],
     error: null,
     errorTraceId: null,
     isPending: false,
