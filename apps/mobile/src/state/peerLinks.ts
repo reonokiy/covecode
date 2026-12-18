@@ -1,4 +1,5 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
+import { hasRelayRoute } from "@t3tools/client-runtime/connection";
 import {
   linkableMachines,
   linkedEnvironmentNames,
@@ -6,6 +7,7 @@ import {
 } from "@t3tools/client-runtime/link-request";
 import { createPeerLinkEnvironmentAtoms } from "@t3tools/client-runtime/state/peerLinks";
 import type { EnvironmentId } from "@t3tools/contracts";
+import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 import { useContext, useEffect, useEffectEvent, useMemo } from "react";
 
@@ -102,9 +104,25 @@ export function useLinkableMachines(environmentId: EnvironmentId, enabled: boole
   const refreshDiscovery = useAtomCommand(relayEnvironmentDiscovery.refresh, {
     reportFailure: false,
   });
-  // Connect hosts are listed only once something asked for them, so ask on open.
+  // Connect hosts are listed once requested, or refreshed when a relay peer lacks discovery details.
   const discoverIfUnasked = useEffectEvent(() => {
-    if (discovery.environments.size === 0 && !discovery.refreshing) void refreshDiscovery();
+    if (discovery.refreshing) return;
+    const needsRefresh =
+      discovery.environments.size === 0 ||
+      environments.some((environment) => {
+        if (environment.environmentId === environmentId || !hasRelayRoute(environment.entry)) {
+          return false;
+        }
+        const discovered = discovery.environments.get(environment.environmentId);
+        if (discovered === undefined) return true;
+        const statusEndpoint = Option.getOrUndefined(discovered.status)?.endpoint;
+        const endpoint =
+          statusEndpoint?.libp2pPeerId !== undefined
+            ? statusEndpoint
+            : discovered.environment.endpoint;
+        return endpoint.providerKind === "libp2p_tunnel" && !endpoint.libp2pPeerId;
+      });
+    if (needsRefresh) void refreshDiscovery();
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- discovery follows the picker's visibility, which a card's mount or a dialog's open sets
   useEffect(() => {

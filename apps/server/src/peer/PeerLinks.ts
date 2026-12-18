@@ -37,13 +37,15 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpApiClient from "effect/http-api/HttpApiClient";
-import { isLocalLoopbackHost, isTailnetHost } from "@t3tools/shared/hostClassification";
+import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
+import { describePeerUrl, parseLibp2pPeerUrl, peerUrlIdentity } from "@t3tools/shared/peerUrl";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as PeerNameLookup from "./PeerNameLookup.ts";
+import * as PeerTransport from "./PeerTransport.ts";
 
 const PeerHttpApi = HttpApi.make(EnvironmentHttpApi.identifier)
   .add(EnvironmentHttpApi.groups.metadata)
@@ -56,10 +58,18 @@ const LINK_REDIRECT_URI = "http://127.0.0.1/t3code-peer-link";
  * How long a peer's descriptor or MCP handshake may take before a route counts
  * as unreachable. A tailnet or relayed route to a machine that is waking up takes longer.
  */
-export const probeTimeout = (origin: string) =>
-  isLocalLoopbackHost(new URL(origin).hostname) ? Duration.seconds(3) : Duration.seconds(10);
+export const probeTimeout = (origin: string) => {
+  const p2p = parseLibp2pPeerUrl(origin);
+  if (p2p !== null) {
+    return p2p.relayOrigin === undefined && p2p.relayMultiaddrs.length === 0
+      ? Duration.seconds(4)
+      : Duration.seconds(15);
+  }
+  return isLocalLoopbackHost(new URL(origin).hostname) ? Duration.seconds(3) : Duration.seconds(10);
+};
 /** How long a listing waits on a link's addresses; a real call still gives a waking peer `probeTimeout`. */
 const LIST_PROBE_TIMEOUT = Duration.seconds(3);
+const LIBP2P_LIST_PROBE_TIMEOUT = Duration.seconds(8);
 
 /** Node's TLS verification code in a failed request's cause chain, if any. */
 const certificateErrorCode = (error: unknown) => {
@@ -86,6 +96,8 @@ export interface ResolvedPeerLink {
   readonly token: string;
   /** What the peer said it can do when it answered. */
   readonly capabilities: ExecutionEnvironmentCapabilities;
+  readonly httpBaseUrl?: string;
+  readonly httpClient?: HttpClient.HttpClient;
 }
 
 /** What a link's session is called in the peer's Connections, before this environment's label. */
@@ -170,37 +182,6 @@ const failStorage = (cause: unknown) =>
     ),
   );
 
-/**
- * The base URL a peer is reached at, normalised to its origin. The pairing
- * code and then the link's token travel to it, so plain http is accepted only
- * where the network already encrypts: this machine, or a Tailscale address.
- */
-const peerOrigin = (url: string) => {
-  const parsed = URL.parse(url);
-  if (parsed === null || (parsed.protocol !== "https:" && parsed.protocol !== "http:")) {
-    return Effect.fail(
-      new PeerLinkError({
-        reason: "unreachable",
-        // Never the address as given: it may hold a username, password or query.
-        message: "That address is not an http or https address.",
-      }),
-    );
-  }
-  if (
-    parsed.protocol === "http:" &&
-    !isLocalLoopbackHost(parsed.hostname) &&
-    !isTailnetHost(parsed.hostname)
-  ) {
-    return Effect.fail(
-      new PeerLinkError({
-        reason: "unreachable",
-        message: `${parsed.origin} is plain http, which would send the link's credentials unencrypted. Use its https address, or its Tailscale address.`,
-      }),
-    );
-  }
-  return Effect.succeed(parsed.origin);
-};
-
 /** The system error under a failed connection, such as ECONNREFUSED or ENOTFOUND. */
 const connectionCode = (cause: unknown) =>
   [cause, Predicate.hasProperty(cause, "cause") ? cause.cause : undefined]
@@ -213,23 +194,26 @@ const probeFailure = (
   error: HttpClientError.HttpClientError | Schema.SchemaError | Cause.TimeoutError,
   timeout: Duration.Duration,
 ) => {
+  const display = describePeerUrl(origin);
   const unreachable = (message: string) => new PeerLinkError({ reason: "unreachable", message });
   const certificate = certificateErrorCode(error);
   if (certificate !== undefined) {
-    return unreachable(`${origin} presented a certificate this machine rejected (${certificate}).`);
+    return unreachable(
+      `${display} presented a certificate this machine rejected (${certificate}).`,
+    );
   }
   if (Cause.isTimeoutError(error)) {
-    return unreachable(`${origin} did not answer within ${Duration.toSeconds(timeout)} seconds.`);
+    return unreachable(`${display} did not answer within ${Duration.toSeconds(timeout)} seconds.`);
   }
   if (HttpClientError.isHttpClientError(error) && error.reason._tag === "TransportError") {
     const code = connectionCode(error.reason.cause);
     return unreachable(
-      code === undefined ? `${origin} did not answer.` : `${origin} did not answer (${code}).`,
+      code === undefined ? `${display} did not answer.` : `${display} did not answer (${code}).`,
     );
   }
   return new PeerLinkError({
     reason: "not_a_t3_environment",
-    message: `${origin} answered, but not as a Cove Code environment this version understands.`,
+    message: `${display} answered, but not as a Cove Code environment this version understands.`,
   });
 };
 
@@ -249,6 +233,7 @@ const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom;
   const digest = yield* Digest.Digest;
   const httpClient = yield* HttpClient.HttpClient;
+  const peerTransport = yield* PeerTransport.PeerTransport;
   const environment = yield* ServerEnvironment.ServerEnvironment;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const isOwnLoopback = yield* LoopbackHost;
@@ -288,9 +273,18 @@ const make = Effect.gen(function* () {
     ),
   );
 
+  const endpointFor = (origin: string) =>
+    parseLibp2pPeerUrl(origin) === null
+      ? Effect.succeed({ baseUrl: origin, httpClient: peerHttpClient })
+      : peerTransport.endpointFor(origin);
+
   const clientFor = (origin: string) =>
-    HttpApiClient.make(PeerHttpApi, { baseUrl: origin }).pipe(
-      Effect.provideService(HttpClient.HttpClient, peerHttpClient),
+    endpointFor(origin).pipe(
+      Effect.flatMap(({ baseUrl, httpClient: client }) =>
+        HttpApiClient.make(PeerHttpApi, { baseUrl }).pipe(
+          Effect.provideService(HttpClient.HttpClient, client),
+        ),
+      ),
     );
 
   /** The environment answering at `origin`, or why nothing there answers as Cove Code. */
@@ -350,7 +344,10 @@ const make = Effect.gen(function* () {
   /** Signs in to the peer's `/mcp` with a pairing code: register, decide, exchange. */
   const signIn = Effect.fn("PeerLinks.signIn")(
     function* (origin: string, input: PeerLinkCreateInput, clientName: string) {
-      const client = yield* clientFor(origin);
+      const { baseUrl, httpClient: clientHttp } = yield* endpointFor(origin);
+      const client = yield* HttpApiClient.make(PeerHttpApi, { baseUrl }).pipe(
+        Effect.provideService(HttpClient.HttpClient, clientHttp),
+      );
       // Only the peer's own refusals are rejections. A dropped connection or
       // an answer this version cannot read is classified below.
       const registered = yield* client.mcpOAuth
@@ -377,7 +374,7 @@ const make = Effect.gen(function* () {
         yield* digest.digest(Digest.sha256, new TextEncoder().encode(verifier)).pipe(Effect.orDie),
       );
       const state = Base64Url.encode(yield* random.randomBytes(16));
-      const resource = `${origin}/mcp`;
+      const resource = `${baseUrl}/mcp`;
       const decided = yield* client.mcpOAuth
         .decision({
           headers: {},
@@ -406,7 +403,7 @@ const make = Effect.gen(function* () {
       if (redirect === null) {
         return yield* new PeerLinkError({
           reason: "incompatible",
-          message: `${origin} answered the sign-in with an address this version cannot read. Update both environments.`,
+          message: `${describePeerUrl(origin)} answered the sign-in with an address this version cannot read. Update both environments.`,
         });
       }
       const code = redirect.searchParams.get("code");
@@ -449,7 +446,7 @@ const make = Effect.gen(function* () {
             Effect.fail(
               new PeerLinkError({
                 reason: "incompatible",
-                message: `${origin} answered in a shape this version does not understand. Update both environments.`,
+                message: `${describePeerUrl(origin)} answered in a shape this version does not understand. Update both environments.`,
                 cause,
               }),
             ),
@@ -457,7 +454,7 @@ const make = Effect.gen(function* () {
             Effect.fail(
               new PeerLinkError({
                 reason: "unreachable",
-                message: `${origin} stopped answering while linking.`,
+                message: `${describePeerUrl(origin)} stopped answering while linking.`,
                 cause,
               }),
             ),
@@ -480,9 +477,9 @@ const make = Effect.gen(function* () {
       urls,
       (url) =>
         Effect.gen(function* () {
-          const origin = yield* peerOrigin(url);
+          const origin = yield* peerTransport.normalizeUrl(url);
           // Loopback is this machine, where anything may answer as the one picked.
-          if (isOwnLoopback(new URL(origin).hostname)) {
+          if (parseLibp2pPeerUrl(origin) === null && isOwnLoopback(new URL(origin).hostname)) {
             return yield* new PeerLinkError({
               reason: "unreachable",
               message: `${origin} is this machine, not ${name}.`,
@@ -492,7 +489,7 @@ const make = Effect.gen(function* () {
           if (descriptor.environmentId !== environmentId) {
             return yield* new PeerLinkError({
               reason: "unreachable",
-              message: `${origin} answered as another environment, ${descriptor.label}.`,
+              message: `${describePeerUrl(origin)} answered as another environment, ${descriptor.label}.`,
               answeredAs: descriptor.label,
             });
           }
@@ -522,7 +519,7 @@ const make = Effect.gen(function* () {
 
   /** The peer at `url`, with every address checked for credentials first. */
   const answeringAt = Effect.fn("PeerLinks.answeringAt")(function* (urls: ReadonlyArray<string>) {
-    const origins = yield* Effect.forEach(urls, peerOrigin);
+    const origins = yield* Effect.forEach(urls, peerTransport.normalizeUrl);
     const primary = origins[0]!;
     return { primary, peer: yield* probe(primary), origins };
   });
@@ -554,14 +551,16 @@ const make = Effect.gen(function* () {
     if (keepLinked && current !== undefined) return { link: current, alreadyLinked: true };
     // Anything can answer as a linked machine, so an address alone renews its
     // link only where the link already reaches it, and never moves it.
+    const primaryIdentity = peerUrlIdentity(primary);
     if (
       input.expectedEnvironmentId === undefined &&
       current !== undefined &&
-      !current.urls.includes(primary)
+      (primaryIdentity === undefined ||
+        !current.urls.some((url) => peerUrlIdentity(url) === primaryIdentity))
     ) {
       return yield* new PeerLinkError({
         reason: "pairing_rejected",
-        message: `${primary} answers as ${current.label}, which is already linked at another address. If ${current.label} moved, forget that link first.`,
+        message: `${describePeerUrl(primary)} answers as ${current.label}, which is already linked at another address. If ${current.label} moved, forget that link first.`,
       });
     }
     const self = yield* environment.getDescriptor;
@@ -650,11 +649,14 @@ const make = Effect.gen(function* () {
     if (DateTime.isLessThanOrEqualTo(link.expiresAt, now)) return { ...link, status: "expired" };
     // A race over no addresses never settles.
     if (link.urls.length === 0) return { ...link, status: "unreachable" };
+    const timeout = link.urls.some((url) => parseLibp2pPeerUrl(url) !== null)
+      ? LIBP2P_LIST_PROBE_TIMEOUT
+      : LIST_PROBE_TIMEOUT;
     const answered = yield* Effect.raceAll(
       link.urls.map((url) =>
         answersAs(url, link.environmentId).pipe(Effect.flatMap(Effect.fromOption)),
       ),
-    ).pipe(Effect.timeoutOption(LIST_PROBE_TIMEOUT), Effect.orElseSucceed(Option.none));
+    ).pipe(Effect.timeoutOption(timeout), Effect.orElseSucceed(Option.none));
     if (Option.isNone(answered)) return { ...link, status: "unreachable" };
     return { ...(yield* withLabel(link, answered.value.label)), status: "reachable" };
   });
@@ -813,7 +815,7 @@ const make = Effect.gen(function* () {
       if (Option.isNone(answered)) {
         return yield* new PeerLinkError({
           reason: "unreachable",
-          message: `${link.label} did not answer at ${link.urls.join(", ")}.`,
+          message: `${link.label} did not answer at ${link.urls.map(describePeerUrl).join(", ")}.`,
         });
       }
       const { url, peer } = answered.value;
@@ -825,11 +827,19 @@ const make = Effect.gen(function* () {
           message: `${link.label} runs a Cove Code version that cannot keep a linked agent's limits. Update it, then link again.`,
         });
       }
+      const tunnelEndpoint =
+        parseLibp2pPeerUrl(url) === null ? undefined : yield* peerTransport.endpointFor(url);
       return {
         link: yield* withLabel(link, peer.label),
         url,
         token: new TextDecoder().decode(stored.value),
         capabilities: peer.capabilities,
+        ...(tunnelEndpoint === undefined
+          ? {}
+          : {
+              httpBaseUrl: tunnelEndpoint.baseUrl,
+              httpClient: tunnelEndpoint.httpClient,
+            }),
       };
     },
   );
@@ -872,4 +882,4 @@ const make = Effect.gen(function* () {
   });
 });
 
-export const layer = Layer.effect(PeerLinks, make);
+export const layer = Layer.effect(PeerLinks, make).pipe(Layer.provide(PeerTransport.layer));

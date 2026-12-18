@@ -160,9 +160,15 @@ const make = Effect.gen(function* () {
   // sessions in memory, so a restart there answers 404 and we start a new one.
   const sessions = yield* Ref.make<ReadonlyMap<string, string>>(new Map());
 
-  const post = (url: string, token: string, body: unknown, headers: Record<string, string>) =>
-    httpClient.execute(
-      HttpClientRequest.post(`${url}/mcp`).pipe(
+  const post = (
+    targetClient: HttpClient.HttpClient,
+    baseUrl: string,
+    token: string,
+    body: unknown,
+    headers: Record<string, string>,
+  ) =>
+    targetClient.execute(
+      HttpClientRequest.post(`${baseUrl}/mcp`).pipe(
         HttpClientRequest.setHeaders({
           accept: "application/json, text/event-stream",
           authorization: `Bearer ${token}`,
@@ -192,13 +198,13 @@ const make = Effect.gen(function* () {
     );
 
   const openSession = Effect.fn("PeerMcpClient.openSession")(
-    function* (
-      { link, url, token }: PeerLinks.ResolvedPeerLink,
-      limitHeader: Record<string, string>,
-    ) {
+    function* (resolved: PeerLinks.ResolvedPeerLink, limitHeader: Record<string, string>) {
+      const targetClient = resolved.httpClient ?? httpClient;
+      const baseUrl = resolved.httpBaseUrl ?? resolved.url;
       const initialized = yield* post(
-        url,
-        token,
+        targetClient,
+        baseUrl,
+        resolved.token,
         {
           jsonrpc: "2.0",
           id: 0,
@@ -225,10 +231,11 @@ const make = Effect.gen(function* () {
               : `The linked environment refused to start an MCP session (HTTP ${initialized.status}).`,
         });
       }
-      yield* recordLinkExpiry(link, initialized.headers);
+      yield* recordLinkExpiry(resolved.link, initialized.headers);
       const notified = yield* post(
-        url,
-        token,
+        targetClient,
+        baseUrl,
+        resolved.token,
         { jsonrpc: "2.0", method: "notifications/initialized" },
         { ...limitHeader, "mcp-session-id": sessionId, "mcp-protocol-version": PROTOCOL_VERSION },
       );
@@ -274,10 +281,13 @@ const make = Effect.gen(function* () {
           `${PeerLinks.LINK_CLIENT_NAME_PREFIX}${(yield* environment.getDescriptor).label}`.toWellFormed(),
         ),
       };
+      const targetClient = resolved.httpClient ?? httpClient;
+      const baseUrl = resolved.httpBaseUrl ?? resolved.url;
       const sessionKey = `${input.environmentId} ${resolved.url}`;
       const callOnce = (sessionId: string) =>
         post(
-          resolved.url,
+          targetClient,
+          baseUrl,
           resolved.token,
           {
             jsonrpc: "2.0",

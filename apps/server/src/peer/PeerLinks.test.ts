@@ -1,22 +1,29 @@
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Mocked libp2p tunnel forwards requests with Host: cove.invalid.
+import * as NodeHttp from "node:http";
+import { createEnvironmentLibp2pTunnel, createRelayLibp2pNode } from "@covecode/libp2p-tunnel";
 import { NodeHttpServer } from "@effect/platform-node";
 import { type ExecutionEnvironmentDescriptor, OrchestratorMcpFailure } from "@t3tools/contracts";
+import { formatLibp2pPeerUrl } from "@t3tools/shared/peerUrl";
 import { expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 import { Tool, Toolkit } from "effect/ai";
 import {
   FetchHttpClient,
   HttpClient,
+  HttpClientResponse,
   HttpServer,
   HttpServerRequest,
   HttpServerResponse,
@@ -27,6 +34,7 @@ import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import * as McpToolAccess from "../mcp/McpToolAccess.ts";
 import * as PeerLinks from "./PeerLinks.ts";
+import * as PeerTransport from "./PeerTransport.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import {
   descriptorOf,
@@ -634,6 +642,413 @@ it.effect(
         expect(
           yield* a.links.link({ url: b.url, pairingCode: renewal.credential, access: "auto" }),
         ).toMatchObject({ urls: [b.url] });
+      }),
+    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+const SAMPLE_PEER_ID = "12D3KooWPjceQrSwdWXPyLLeABRXmuqt69Rg3sBYbU1Nft9HyQ6X";
+const SAMPLE_PEER_URL = formatLibp2pPeerUrl({
+  peerId: SAMPLE_PEER_ID,
+  relayOrigin: "https://relay.example",
+  relayMultiaddrs: [],
+  directMultiaddrs: [],
+});
+
+const syntheticPeerId = (index: number) => {
+  const suffix = String(index + 11)
+    .replaceAll("0", "A")
+    .padStart(4, "1");
+  return `12D3KooWPjceQrSwdWXPyLLeABRXmuqt69Rg3sBYbU1Nft9Hy${suffix}`;
+};
+
+it("computes probe timeouts by peer address kind", () => {
+  expect(Duration.toSeconds(PeerLinks.probeTimeout(`libp2p://${SAMPLE_PEER_ID}`))).toBe(4);
+  expect(Duration.toSeconds(PeerLinks.probeTimeout(SAMPLE_PEER_URL))).toBe(15);
+  expect(
+    Duration.toSeconds(
+      PeerLinks.probeTimeout(
+        formatLibp2pPeerUrl({
+          peerId: SAMPLE_PEER_ID,
+          relayMultiaddrs: [
+            "/ip4/203.0.113.1/tcp/4001/ws/p2p/12D3KooWRelay1111111111111111111111111111111111",
+          ],
+          directMultiaddrs: [],
+        }),
+      ),
+    ),
+  ).toBe(15);
+  expect(Duration.toSeconds(PeerLinks.probeTimeout("http://127.0.0.1:3773"))).toBe(3);
+  expect(Duration.toSeconds(PeerLinks.probeTimeout("https://peer.example"))).toBe(10);
+});
+
+it.effect("PeerTransport normalizes libp2p and http(s) peer URLs and rejects invalid ones", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const ctx = yield* Layer.build(
+        PeerTransport.layer.pipe(Layer.provide(FetchHttpClient.layer)),
+      );
+      const transport = Context.get(ctx, PeerTransport.PeerTransport);
+
+      const normalizedP2p = yield* transport.normalizeUrl(
+        `libp2p://${SAMPLE_PEER_ID}?relay=https://relay.example:443/ignored&addr=/ip4/127.0.0.1/tcp/4001/p2p/${SAMPLE_PEER_ID}&addr=/ip4/198.51.100.2/tcp/4001/p2p/${SAMPLE_PEER_ID}`,
+      );
+      expect(normalizedP2p).toBe(
+        `libp2p://${SAMPLE_PEER_ID}?relay=https%3A%2F%2Frelay.example&addr=%2Fip4%2F198.51.100.2%2Ftcp%2F4001%2Fp2p%2F${SAMPLE_PEER_ID}`,
+      );
+
+      for (const badP2p of [
+        "libp2p://not-valid",
+        `libp2p://${SAMPLE_PEER_ID}?relay=http://192.168.1.5:8080`,
+      ]) {
+        const failure = yield* transport.normalizeUrl(badP2p).pipe(Effect.flip);
+        expect(failure.reason).toBe("unreachable");
+        expect(failure.message).toBe("That address is not a valid Cove peer address.");
+      }
+
+      expect(yield* transport.normalizeUrl("https://peer.example/path?a=1")).toBe(
+        "https://peer.example",
+      );
+      expect(yield* transport.normalizeUrl("http://127.0.0.1:3773/path")).toBe(
+        "http://127.0.0.1:3773",
+      );
+      const plainLan = yield* transport.normalizeUrl("http://192.168.1.20:3773").pipe(Effect.flip);
+      expect(plainLan.message).toContain("plain http");
+      const ftp = yield* transport.normalizeUrl("ftp://peer.example").pipe(Effect.flip);
+      expect(ftp.message).toBe("That address is not an http or https address.");
+    }),
+  ),
+);
+
+it.effect(
+  "PeerTransport caches relay discovery, pools tunnels, evicts on failure/idle/cap, and stops on close",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        let controlPlaneCalls = 0;
+        let relayVersion = 1;
+        const created: Array<{
+          readonly targetPeerId: string;
+          readonly relayMultiaddrs: readonly string[];
+          readonly directMultiaddrs: readonly string[];
+          stopped: boolean;
+        }> = [];
+        let failNextFetch = false;
+
+        const fakeHttp = HttpClient.make((request) => {
+          if (request.url === "https://relay.example/.well-known/cove-control-plane") {
+            controlPlaneCalls += 1;
+            return Effect.succeed(
+              HttpClientResponse.fromWeb(
+                request,
+                new Response(
+                  JSON.stringify({
+                    controlPlaneUrl: "https://relay.example",
+                    oidc: null,
+                    libp2p: {
+                      enabled: true,
+                      peerId: "12D3KooWRelay1111111111111111111111111111111111",
+                      relayMultiaddrs: [`/dns4/relay.example/tcp/${4000 + relayVersion}/ws`],
+                    },
+                  }),
+                  { status: 200, headers: { "content-type": "application/json" } },
+                ),
+              ),
+            );
+          }
+          return Effect.succeed(
+            HttpClientResponse.fromWeb(request, new Response("", { status: 404 })),
+          );
+        });
+
+        const fakeCreateTunnel = async (options: {
+          readonly targetPeerId: string;
+          readonly relayMultiaddrs: readonly string[];
+          readonly directMultiaddrs?: readonly string[];
+        }): Promise<PeerTransport.ClientLibp2pTunnel> => {
+          const record = {
+            targetPeerId: options.targetPeerId,
+            relayMultiaddrs: [...options.relayMultiaddrs],
+            directMultiaddrs: [...(options.directMultiaddrs ?? [])],
+            stopped: false,
+          };
+          created.push(record);
+          return {
+            fetch: async (req) => {
+              if (failNextFetch) {
+                failNextFetch = false;
+                throw new Error("tunnel broken");
+              }
+              return new Response(JSON.stringify({ url: req.url }), {
+                status: 200,
+                headers: { "content-type": "application/json" },
+              });
+            },
+            stop: async () => {
+              record.stopped = true;
+            },
+          };
+        };
+
+        const transportScope = yield* Scope.fork(yield* Effect.scope);
+        const ctx = yield* Layer.build(
+          PeerTransport.layer.pipe(
+            Layer.provide(Layer.succeed(HttpClient.HttpClient, fakeHttp)),
+            Layer.provide(Layer.succeed(PeerTransport.CreateLibp2pClientTunnel, fakeCreateTunnel)),
+          ),
+        ).pipe(Scope.provide(transportScope));
+        const transport = Context.get(ctx, PeerTransport.PeerTransport);
+
+        const endpoint = yield* transport.endpointFor(SAMPLE_PEER_URL);
+        expect(endpoint.baseUrl).toBe("http://cove.invalid");
+
+        // Repeated calls within 60s reuse both relay discovery and the pooled tunnel.
+        yield* endpoint.httpClient.get(`${endpoint.baseUrl}/one`).pipe(Effect.scoped);
+        yield* endpoint.httpClient.get(`${endpoint.baseUrl}/two`).pipe(Effect.scoped);
+        expect(controlPlaneCalls).toBe(1);
+        expect(created).toHaveLength(1);
+        expect(created[0]!.stopped).toBe(false);
+
+        // Non-aborted fetch failure evicts the tunnel and invalidates the relay cache immediately.
+        failNextFetch = true;
+        relayVersion = 2;
+        yield* endpoint.httpClient
+          .get(`${endpoint.baseUrl}/three`)
+          .pipe(Effect.scoped, Effect.flip);
+        expect(created[0]!.stopped).toBe(true);
+
+        yield* endpoint.httpClient.get(`${endpoint.baseUrl}/four`).pipe(Effect.scoped);
+        expect(controlPlaneCalls).toBe(2);
+        expect(created).toHaveLength(2);
+        expect(created[1]!.relayMultiaddrs).toEqual(["/dns4/relay.example/tcp/4002/ws"]);
+
+        // Idle > 5 min evicts the older tunnel when another tunnel is acquired.
+        yield* TestClock.adjust(Duration.minutes(6));
+        for (let i = 0; i < 17; i++) {
+          const url = formatLibp2pPeerUrl({
+            peerId: syntheticPeerId(i),
+            relayOrigin: "https://relay.example",
+            relayMultiaddrs: [],
+            directMultiaddrs: [],
+          });
+          const ep = yield* transport.endpointFor(url);
+          yield* ep.httpClient.get(`${ep.baseUrl}/ping`).pipe(Effect.scoped);
+        }
+        // Entry 1 (past 5 min idle) and the oldest of the 17 entries (cap 16 idle) were stopped.
+        expect(created[1]!.stopped).toBe(true);
+        expect(created[2]!.stopped).toBe(true);
+        expect(created.at(-1)!.stopped).toBe(false);
+
+        // Closing the transport scope stops every remaining pooled tunnel.
+        yield* Scope.close(transportScope, Exit.void);
+        expect(created.every((entry) => entry.stopped)).toBe(true);
+      }),
+    ),
+);
+
+it.live(
+  "uses describePeerUrl in unreachable errors and renews libp2p links across updated hints",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const b = yield* serveB(box);
+        const a = yield* makeA(laptop);
+
+        const closedRelayOrigin = yield* Effect.scoped(
+          serveRaw(() => Effect.succeed(HttpServerResponse.empty({ status: 404 }))),
+        );
+        const unreachableUrl = formatLibp2pPeerUrl({
+          peerId: SAMPLE_PEER_ID,
+          relayOrigin: closedRelayOrigin,
+          relayMultiaddrs: [],
+          directMultiaddrs: [],
+        });
+        const failed = yield* a.links
+          .link({ url: unreachableUrl, pairingCode: "unused", access: "auto" })
+          .pipe(Effect.flip);
+        expect(failed.reason).toBe("unreachable");
+        expect(failed.message).toContain(
+          `${closedRelayOrigin} (${SAMPLE_PEER_ID.slice(0, 8)}…${SAMPLE_PEER_ID.slice(-4)})`,
+        );
+        expect(failed.message).not.toContain("?relay=");
+
+        // Serve peer B behind a mocked libp2p tunnel forwarding with Host: cove.invalid.
+        const peerPort = Number(new URL(b.url).port);
+        const fetchThroughB = async (req: Request): Promise<Response> => {
+          const parsed = new URL(req.url);
+          const bodyBytes = req.body ? Buffer.from(await req.arrayBuffer()) : undefined;
+          return new Promise<Response>((resolve, reject) => {
+            const proxyReq = NodeHttp.request(
+              {
+                host: "127.0.0.1",
+                port: peerPort,
+                method: req.method,
+                path: parsed.pathname + parsed.search,
+                headers: { ...Object.fromEntries(req.headers), host: "cove.invalid" },
+              },
+              (res) => {
+                const chunks: Array<Buffer> = [];
+                res.on("data", (chunk: Buffer) => chunks.push(chunk));
+                res.on("end", () => {
+                  const headers = new Headers();
+                  for (const [name, value] of Object.entries(res.headers)) {
+                    if (Array.isArray(value)) {
+                      for (const item of value) headers.append(name, item);
+                    } else if (value !== undefined) {
+                      headers.set(name, value);
+                    }
+                  }
+                  const status = res.statusCode ?? 500;
+                  const noBody = req.method === "HEAD" || [204, 205, 304].includes(status);
+                  resolve(new Response(noBody ? null : Buffer.concat(chunks), { status, headers }));
+                });
+              },
+            );
+            proxyReq.on("error", reject);
+            if (req.signal.aborted) {
+              proxyReq.destroy(new Error("Request aborted"));
+              return;
+            }
+            const onAbort = () => proxyReq.destroy(new Error("Request aborted"));
+            req.signal.addEventListener("abort", onAbort, { once: true });
+            proxyReq.on("close", () => req.signal.removeEventListener("abort", onAbort));
+            if (bodyBytes !== undefined && bodyBytes.byteLength > 0) {
+              proxyReq.write(bodyBytes);
+            }
+            proxyReq.end();
+          });
+        };
+        const fakeTunnel = async (): Promise<PeerTransport.ClientLibp2pTunnel> => ({
+          fetch: (req: Request) => fetchThroughB(req),
+          stop: async () => {},
+        });
+
+        const ctx = yield* Layer.build(
+          layerLinkingEnvironment(laptop).pipe(
+            Layer.provide(Layer.succeed(PeerTransport.CreateLibp2pClientTunnel, fakeTunnel)),
+          ),
+        );
+        const links = Context.get(ctx, PeerLinks.PeerLinks);
+        const firstUrl = formatLibp2pPeerUrl({
+          peerId: SAMPLE_PEER_ID,
+          relayMultiaddrs: [
+            "/ip4/203.0.113.10/tcp/4001/ws/p2p/12D3KooWRelay1111111111111111111111111111111111",
+          ],
+          directMultiaddrs: [],
+        });
+        const updatedUrl = formatLibp2pPeerUrl({
+          peerId: SAMPLE_PEER_ID,
+          relayMultiaddrs: [
+            "/ip4/203.0.113.20/tcp/4001/ws/p2p/12D3KooWRelay1111111111111111111111111111111111",
+          ],
+          directMultiaddrs: [],
+        });
+        const p1 = yield* b.auth.issuePairingCredential();
+        yield* links.link({ url: firstUrl, pairingCode: p1.credential, access: "auto" });
+        const p2 = yield* b.auth.issuePairingCredential();
+        const renewed = yield* links.link({
+          url: updatedUrl,
+          pairingCode: p2.credential,
+          access: "auto",
+        });
+        expect(renewed.urls).toEqual([updatedUrl]);
+      }),
+    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.live(
+  "links, lists, and calls MCP tools end-to-end over a real encrypted libp2p relay tunnel",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const b = yield* serveB(box);
+        const peerPort = Number(new URL(b.url).port);
+
+        const relay = yield* Effect.acquireRelease(
+          Effect.promise(() =>
+            createRelayLibp2pNode({
+              listenMultiaddrs: ["/ip4/127.0.0.1/tcp/0/ws"],
+              validateRegistration: () => true,
+            }),
+          ),
+          (node) => Effect.promise(() => node.stop()),
+        );
+
+        const tunnel = yield* Effect.acquireRelease(
+          Effect.promise(async () => {
+            const instance = await createEnvironmentLibp2pTunnel({
+              relayMultiaddrs: relay.getMultiaddrs(),
+              endpointId: box.environmentId,
+              endpointKey: "test-peer-endpoint",
+              connectorToken: "test-connector-token",
+              enableP2p: false,
+              localHost: "127.0.0.1",
+              localPort: peerPort,
+            });
+            await instance.waitForRelayReservation();
+            return instance;
+          }),
+          (instance) => Effect.promise(() => instance.stop()),
+        );
+
+        const controlPlaneUrl = yield* serveRaw((request) =>
+          request.url === "/.well-known/cove-control-plane"
+            ? Effect.succeed(
+                HttpServerResponse.text(
+                  JSON.stringify({
+                    controlPlaneUrl: `http://${request.headers.host ?? "127.0.0.1"}`,
+                    oidc: null,
+                    libp2p: {
+                      enabled: true,
+                      peerId: relay.peerId,
+                      relayMultiaddrs: relay.getMultiaddrs(),
+                    },
+                  }),
+                  { contentType: "application/json" },
+                ),
+              )
+            : Effect.succeed(HttpServerResponse.empty({ status: 404 })),
+        );
+
+        const a = yield* makeA(laptop);
+        const peerUrl = formatLibp2pPeerUrl({
+          peerId: tunnel.peerId,
+          relayOrigin: controlPlaneUrl,
+          relayMultiaddrs: [],
+          directMultiaddrs: [],
+        });
+        const pairing = yield* b.auth.issuePairingCredential({
+          access: "auto",
+          purpose: "peer-link",
+        });
+
+        const linked = yield* a.links.link({
+          url: peerUrl,
+          pairingCode: pairing.credential,
+          access: "auto",
+        });
+        expect(linked).toMatchObject({
+          environmentId: box.environmentId,
+          label: "Box",
+          urls: [peerUrl],
+          access: "auto",
+        });
+
+        expect(
+          (yield* a.links.list).map(({ environmentId, status }) => [environmentId, status]),
+        ).toEqual([[box.environmentId, "reachable"]]);
+
+        expect(yield* probe(a)).toEqual({
+          caller: "Cove Code · Laptop",
+          modes: "auto/default",
+        });
+        expect(
+          yield* probe(a, { runtimeMode: "approval-required", interactionMode: "plan" }),
+        ).toEqual({
+          caller: "Cove Code · Laptop",
+          modes: "approval-required/plan",
+        });
+        const refused = yield* probe(a, undefined, "refuse").pipe(Effect.flip);
+        expect(refused).toMatchObject({ code: "thread_not_found", message: "No such thread." });
       }),
     ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

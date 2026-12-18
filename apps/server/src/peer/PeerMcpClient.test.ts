@@ -424,3 +424,143 @@ it.effect.each([
     expect(outcomes).toEqual([]);
   }),
 );
+
+it.effect(
+  "uses resolved httpClient and httpBaseUrl when provided and isolates sessions by url",
+  () =>
+    Effect.gen(function* () {
+      const ambientUrls: Array<string> = [];
+      const transportRequests: Array<{ readonly url: string; readonly sessionId?: string }> = [];
+      const ambientHttp = HttpClient.make((request) =>
+        Effect.sync(() => {
+          ambientUrls.push(request.url);
+          return HttpClientResponse.fromWeb(request, new Response("", { status: 500 }));
+        }),
+      );
+      const makeTransportHttp = (label: string) =>
+        HttpClient.make((request) =>
+          Effect.sync(() => {
+            transportRequests.push({
+              url: request.url,
+              ...(request.headers["mcp-session-id"] === undefined
+                ? {}
+                : { sessionId: request.headers["mcp-session-id"] }),
+            });
+            return HttpClientResponse.fromWeb(
+              request,
+              new Response(
+                JSON.stringify({
+                  result: {
+                    content: [{ type: "text", text: JSON.stringify({ modes: label }) }],
+                  },
+                }),
+                {
+                  status: 200,
+                  headers: { "mcp-session-id": `session-${label}` },
+                },
+              ),
+            );
+          }),
+        );
+
+      const peerOne = descriptorOf("environment-p1", "Peer One");
+      const peerTwo = descriptorOf("environment-p2", "Peer Two");
+      const p1Url = "libp2p://12D3KooWPjceQrSwdWXPyLLeABRXmuqt69Rg3sBYbU1Nft9HyQ6X";
+      const p2Url = "libp2p://12D3KooWPjceQrSwdWXPyLLeABRXmuqt69Rg3sBYbU1Nft9HyQ6Y";
+      const httpOne = makeTransportHttp("p1");
+      const httpTwo = makeTransportHttp("p2");
+      const here = descriptorOf("environment-here", "Here");
+
+      const context = yield* Layer.build(
+        PeerMcpClient.layer.pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              Layer.succeed(HttpClient.HttpClient, ambientHttp),
+              Layer.succeed(ServerEnvironment.ServerEnvironment, {
+                getEnvironmentId: Effect.succeed(here.environmentId),
+                getDescriptor: Effect.succeed(here),
+              }),
+              Layer.mock(PeerLinks.PeerLinks)({
+                resolve: (envId) =>
+                  Effect.succeed(
+                    envId === peerOne.environmentId
+                      ? {
+                          link: {
+                            environmentId: peerOne.environmentId,
+                            label: peerOne.label,
+                            urls: [p1Url],
+                            access: "auto",
+                            linkedAt: DateTime.makeUnsafe(0),
+                            expiresAt: DateTime.makeUnsafe(1),
+                            lastReachedAt: null,
+                            lastError: null,
+                          },
+                          url: p1Url,
+                          token: "t1",
+                          capabilities: peerOne.capabilities,
+                          httpBaseUrl: "http://cove.invalid",
+                          httpClient: httpOne,
+                        }
+                      : {
+                          link: {
+                            environmentId: peerTwo.environmentId,
+                            label: peerTwo.label,
+                            urls: [p2Url],
+                            access: "auto",
+                            linkedAt: DateTime.makeUnsafe(0),
+                            expiresAt: DateTime.makeUnsafe(1),
+                            lastReachedAt: null,
+                            lastError: null,
+                          },
+                          url: p2Url,
+                          token: "t2",
+                          capabilities: peerTwo.capabilities,
+                          httpBaseUrl: "http://cove.invalid",
+                          httpClient: httpTwo,
+                        },
+                  ),
+                recordOutcome: () => Effect.void,
+                recordExpiry: () => Effect.void,
+              }),
+            ),
+          ),
+        ),
+      );
+      const client = Context.get(context, PeerMcpClient.PeerMcpClient);
+      expect(
+        yield* client.call({
+          environmentId: peerOne.environmentId,
+          tool: "probe",
+          arguments: {},
+          limits: { runtimeMode: "auto", interactionMode: "default" },
+          success: Result,
+        }),
+      ).toEqual({ modes: "p1" });
+      expect(
+        yield* client.call({
+          environmentId: peerTwo.environmentId,
+          tool: "probe",
+          arguments: {},
+          limits: { runtimeMode: "auto", interactionMode: "default" },
+          success: Result,
+        }),
+      ).toEqual({ modes: "p2" });
+      expect(ambientUrls).toEqual([]);
+      expect(transportRequests.map((entry) => entry.url)).toEqual([
+        "http://cove.invalid/mcp",
+        "http://cove.invalid/mcp",
+        "http://cove.invalid/mcp",
+        "http://cove.invalid/mcp",
+        "http://cove.invalid/mcp",
+        "http://cove.invalid/mcp",
+      ]);
+      expect(transportRequests.map((entry) => entry.sessionId)).toEqual([
+        undefined,
+        "session-p1",
+        "session-p1",
+        undefined,
+        "session-p2",
+        "session-p2",
+      ]);
+    }),
+);

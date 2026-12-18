@@ -1,5 +1,6 @@
 import { EnvironmentId, type ServerConfig, ThreadId, TurnItemId } from "@t3tools/contracts";
 import type { RelayEnvironmentStatusResponse } from "@t3tools/contracts/relay";
+import { formatLibp2pPeerUrl } from "@t3tools/shared/peerUrl";
 import * as Option from "effect/Option";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -119,7 +120,7 @@ const discovered = (
     endpoint: {
       httpBaseUrl: `https://${id}.t3.example`,
       wsBaseUrl: `wss://${id}.t3.example`,
-      providerKind: "libp2p_tunnel",
+      providerKind: "manual",
     },
     linkedAt: "2026-10-01T00:00:00.000Z",
   },
@@ -132,7 +133,7 @@ const discovered = (
           endpoint: {
             httpBaseUrl: `https://${id}.t3.example`,
             wsBaseUrl: `wss://${id}.t3.example`,
-            providerKind: "libp2p_tunnel",
+            providerKind: "manual",
           },
           status: "online",
           checkedAt: "2026-10-01T00:00:00.000Z",
@@ -257,6 +258,173 @@ describe("linkableMachines", () => {
         connect: new Map([["environment-local", published]]),
       })[0]?.urls,
     ).toEqual([]);
+  });
+
+  it("uses libp2p peer URLs for online Cove Connect tunnels and skips offline ones without peerId", () => {
+    const peerId = "12D3KooWB4mB9xQ7k2P8nV5rT6yU1wZ3aC4eF7gH9jK2mN5pQ8sT";
+    const here = presentation("environment-here", "Here", { saved: ["http://localhost:3773"] });
+    const onlineBox = presentation("environment-online", "Online Box");
+    const offlineBox = presentation("environment-offline", "Offline Box");
+
+    const onlineDiscovered: RelayDiscoveredEnvironment = {
+      environment: {
+        environmentId: onlineBox.environmentId,
+        label: "Online Box",
+        endpoint: {
+          httpBaseUrl: "https://online-box.cove-cp.example",
+          wsBaseUrl: "wss://online-box.cove-cp.example",
+          providerKind: "libp2p_tunnel",
+          libp2pRelayMultiaddrs: ["/dns4/relay.example/tcp/443/wss"],
+          libp2pDirectMultiaddrs: ["/ip4/127.0.0.1/tcp/3773"],
+        },
+        linkedAt: "2026-10-01T00:00:00.000Z",
+      },
+      availability: "online",
+      status: Option.some({
+        environmentId: onlineBox.environmentId,
+        endpoint: {
+          httpBaseUrl: "https://online-box.cove-cp.example",
+          wsBaseUrl: "wss://online-box.cove-cp.example",
+          providerKind: "libp2p_tunnel",
+          libp2pPeerId: peerId,
+          libp2pDirectMultiaddrs: ["/ip4/192.168.1.40/tcp/3773"],
+        },
+        status: "online",
+        checkedAt: "2026-10-01T00:00:00.000Z",
+      }),
+      error: Option.none(),
+      relayUrl: "https://connect.cove.example",
+    };
+
+    const offlineDiscovered: RelayDiscoveredEnvironment = {
+      environment: {
+        environmentId: offlineBox.environmentId,
+        label: "Offline Box",
+        endpoint: {
+          httpBaseUrl: "https://offline-box.cove-cp.example",
+          wsBaseUrl: "wss://offline-box.cove-cp.example",
+          providerKind: "libp2p_tunnel",
+        },
+        linkedAt: "2026-10-01T00:00:00.000Z",
+      },
+      availability: "offline",
+      status: Option.none(),
+      error: Option.none(),
+      relayUrl: "https://connect.cove.example",
+    };
+
+    const listed = linkableMachines({
+      environments: [here, onlineBox, offlineBox],
+      threadEnvironmentId: here.environmentId,
+      links: [],
+      connect: new Map([
+        [onlineBox.environmentId, onlineDiscovered],
+        [offlineBox.environmentId, offlineDiscovered],
+      ]),
+    });
+
+    expect(listed.map((machine) => [machine.label, machine.urls])).toEqual([
+      [
+        "Online Box",
+        [
+          formatLibp2pPeerUrl({
+            peerId,
+            relayOrigin: "https://connect.cove.example",
+            relayMultiaddrs: ["/dns4/relay.example/tcp/443/wss"],
+            directMultiaddrs: ["/ip4/192.168.1.40/tcp/3773"],
+          }),
+        ],
+      ],
+      ["Offline Box", []],
+    ]);
+  });
+
+  it("emits libp2p peer URLs from saved lanPeer routes, drops plain LAN HTTP reported endpoints, and falls back to serverConfig lanPeer", () => {
+    const savedPeerId = "12D3KooWB4mB9xQ7k2P8nV5rT6yU1wZ3aC4eF7gH9jK2mN5pQ8sT";
+    const fallbackPeerId = "12D3KooWR9kL2mN5pQ8sT1vW4xY7zA3bC6dE9fG2hJ5kM8nP1qR4";
+    const here = presentation("environment-here", "Here", { saved: ["http://localhost:3773"] });
+    const lanSavedId = EnvironmentId.make("environment-lan-saved");
+    const lanSaved: EnvironmentPresentation & { readonly environmentId: EnvironmentId } = {
+      environmentId: lanSavedId,
+      entry: {
+        target: new BearerConnectionTarget({
+          environmentId: lanSavedId,
+          label: "LAN Saved",
+          connectionId: "lan-conn",
+        }),
+        profile: Option.some(
+          new BearerConnectionProfile({
+            connectionId: "lan-conn",
+            environmentId: lanSavedId,
+            label: "LAN Saved",
+            lanPeer: {
+              peerId: savedPeerId,
+              direct: ["/ip4/192.168.1.15/tcp/3773"],
+            },
+            httpBaseUrl: "http://192.168.1.15:3773",
+            wsBaseUrl: "ws://192.168.1.15:3773",
+          }),
+        ),
+        enabled: true,
+      },
+      connection: { phase: "connected", error: null, traceId: null },
+      serverConfig: {
+        environment: { platform: { machine: "laptop" } },
+        directEndpoints: [{ kind: "lan", httpBaseUrl: "http://192.168.1.15:3773" }],
+      } as unknown as ServerConfig,
+      refusedRouteIds: [],
+    };
+    const lanFallbackId = EnvironmentId.make("environment-lan-fallback");
+    const lanFallback: EnvironmentPresentation & { readonly environmentId: EnvironmentId } = {
+      environmentId: lanFallbackId,
+      entry: {
+        target: new RelayConnectionTarget({ environmentId: lanFallbackId, label: "LAN Fallback" }),
+        profile: Option.none(),
+        enabled: true,
+      },
+      connection: { phase: "connected", error: null, traceId: null },
+      serverConfig: {
+        environment: {
+          platform: { machine: "server" },
+          lanPeer: {
+            peerId: fallbackPeerId,
+            direct: ["/ip4/192.168.1.25/tcp/3773"],
+          },
+        },
+        directEndpoints: [{ kind: "lan", httpBaseUrl: "http://192.168.1.25:3773" }],
+      } as unknown as ServerConfig,
+      refusedRouteIds: [],
+    };
+
+    const listed = linkableMachines({
+      environments: [here, lanSaved, lanFallback],
+      threadEnvironmentId: here.environmentId,
+      links: [],
+      connect: new Map(),
+    });
+
+    expect(listed.map((machine) => [machine.label, machine.urls])).toEqual([
+      [
+        "LAN Saved",
+        [
+          formatLibp2pPeerUrl({
+            peerId: savedPeerId,
+            relayMultiaddrs: [],
+            directMultiaddrs: ["/ip4/192.168.1.15/tcp/3773"],
+          }),
+        ],
+      ],
+      [
+        "LAN Fallback",
+        [
+          formatLibp2pPeerUrl({
+            peerId: fallbackPeerId,
+            relayMultiaddrs: [],
+            directMultiaddrs: ["/ip4/192.168.1.25/tcp/3773"],
+          }),
+        ],
+      ],
+    ]);
   });
 });
 
@@ -400,6 +568,45 @@ describe("linkRequestTarget", () => {
     expect(linkRequestTarget({}, [box], box.environmentId)).toMatchObject({ kind: "machine" });
     expect(linkRequestTarget({}, [box], ANOTHER_ADDRESS)).toEqual({ kind: "address" });
     expect(linkRequestTarget({}, [box], null)).toEqual({ kind: "none" });
+  });
+
+  it("matches libp2p peer URLs by peerId regardless of query params and formats their target name", () => {
+    const peerId = "12D3KooWB4mB9xQ7k2P8nV5rT6yU1wZ3aC4eF7gH9jK2mN5pQ8sT";
+    const peerMachine = {
+      environmentId: EnvironmentId.make("environment-peer"),
+      label: "Peer Box",
+      machine: "server" as const,
+      connected: true,
+      connectOnly: false,
+      linked: false,
+      saved: null,
+      urls: [
+        formatLibp2pPeerUrl({
+          peerId,
+          relayOrigin: "https://connect.cove.example",
+          relayMultiaddrs: [],
+          directMultiaddrs: ["/ip4/192.168.1.50/tcp/3773"],
+        }),
+      ],
+    };
+    const askedUrl = formatLibp2pPeerUrl({
+      peerId,
+      relayMultiaddrs: [],
+      directMultiaddrs: ["/ip4/192.168.1.50/tcp/3773"],
+    });
+    expect(linkRequestTarget({ url: askedUrl }, [peerMachine], null)).toEqual({
+      kind: "machine",
+      environmentId: peerMachine.environmentId,
+      label: "Peer Box",
+      urls: peerMachine.urls,
+      linked: false,
+    });
+    expect(
+      linkRequestTarget({ url: `libp2p://${peerId.toLowerCase()}` }, [peerMachine], null),
+    ).toEqual({ kind: "address" });
+    expect(linkRequestTargetName({ url: peerMachine.urls[0]! })).toBe(
+      "https://connect.cove.example (12D3KooW…Q8sT)",
+    );
   });
 });
 

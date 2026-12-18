@@ -6,6 +6,7 @@ import {
 } from "@t3tools/client-runtime/link-batch";
 import {
   ANOTHER_ADDRESS,
+  linkDestination,
   type LinkPairingInput,
   linkPairing,
   staleLinkChoices,
@@ -92,7 +93,7 @@ const failureToast = (title: string, description: string, fullDescription?: bool
 const linkFailureToast = (title: string, failure: unknown) =>
   failureToast(
     title,
-    String(failure),
+    failure instanceof Error ? failure.message : String(failure),
     typeof failure === "object" &&
       failure !== null &&
       "_tag" in failure &&
@@ -205,7 +206,9 @@ function LinkedEnvironmentRow({
           <p className="text-xs text-muted-foreground">
             {m(accessConfig[link.access].label)} · {status}
           </p>
-          <p className="truncate text-xs text-muted-foreground/80">{link.urls.join(", ")}</p>
+          <p className="truncate text-xs text-muted-foreground/80">
+            {link.urls.map(linkDestination).join(", ")}
+          </p>
         </div>
         {canUnlink ? (
           <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto sm:justify-end">
@@ -323,7 +326,12 @@ export function LinkEnvironmentDialog({
   // Enter then a click can both run before a re-render; this guard is synchronous.
   const inFlight = useRef(false);
   const formId = useId();
-  const link = useAtomCommand(peerLinkEnvironment.link, { label: LINK_COMMAND_LABEL });
+  const link = useAtomCommand(peerLinkEnvironment.link, {
+    label: LINK_COMMAND_LABEL,
+    // The failure cause holds the request and its pairing code; keep it out of the console.
+    reportFailure: false,
+    reportDefect: false,
+  });
   const linkOnTarget = useAtomCommand(peerLinkEnvironment.link, {
     label: "link environment back",
     // The failure cause holds the request, and with it the code; keep it out of the console.

@@ -6,6 +6,7 @@ import {
   peerLinkFailureKind,
   type PeerLinkSummary,
 } from "@t3tools/contracts";
+import { describePeerUrl, parseLibp2pPeerUrl } from "@t3tools/shared/peerUrl";
 import * as Console from "effect/Console";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -96,7 +97,7 @@ const formatLinks = (links: ReadonlyArray<PeerLinkSummary>) =>
     : `${links
         .map(
           (link) =>
-            `${link.label} (${link.environmentId})\n  ${link.status}, access ${link.access}, expires ${DateTime.formatIso(link.expiresAt)}\n  ${link.urls.join(", ")}${link.lastError === null ? "" : `\n  last error: ${link.lastError}`}`,
+            `${link.label} (${link.environmentId})\n  ${link.status}, access ${link.access}, expires ${DateTime.formatIso(link.expiresAt)}\n  ${link.urls.map(describePeerUrl).join(", ")}${link.lastError === null ? "" : `\n  last error: ${link.lastError}`}`,
         )
         .join("\n\n")}\n`;
 
@@ -133,6 +134,9 @@ const FAILURE_KIND_LABELS = {
  * password, path or query in it may be a credential and stdout is kept in logs.
  */
 const linkBatchEntryName = (entry: { readonly line: number; readonly url: string }) => {
+  if (parseLibp2pPeerUrl(entry.url) !== null) {
+    return describePeerUrl(entry.url);
+  }
   const parsed = URL.parse(entry.url);
   return parsed !== null && (parsed.protocol === "https:" || parsed.protocol === "http:")
     ? parsed.origin

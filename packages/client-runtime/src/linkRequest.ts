@@ -11,6 +11,12 @@ import {
   type ServerConfig,
 } from "@t3tools/contracts";
 import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
+import {
+  describePeerUrl,
+  formatLibp2pPeerUrl,
+  parseLibp2pPeerUrl,
+  peerUrlIdentity,
+} from "@t3tools/shared/peerUrl";
 import * as Option from "effect/Option";
 
 import {
@@ -66,14 +72,8 @@ const parsedUrl = (url: string) => {
   }
 };
 
-/** The http or https origin of an address: what the server links, and nothing else in it. */
-const originOf = (url: string) => {
-  const parsed = parsedUrl(url);
-  return parsed?.protocol === "http:" || parsed?.protocol === "https:" ? parsed.origin : undefined;
-};
-
 /** Where a link to `address` sends its pairing code, which a username or path in it can hide. */
-export const linkDestination = (address: string): string => originOf(address) ?? address.trim();
+export const linkDestination = (address: string): string => describePeerUrl(address);
 
 /** What the card calls the other environment: where the address asked for leads, never a name it answers with. */
 export const linkRequestTargetName = (
@@ -107,9 +107,54 @@ export interface LinkableMachine {
 
 /** A loopback address names whichever machine opens it: the linking server, not this one. */
 const isLoopbackUrl = (url: string) => {
+  if (parseLibp2pPeerUrl(url) !== null) return false;
   const hostname = parsedUrl(url)?.hostname;
   return hostname !== undefined && isLocalLoopbackHost(hostname);
 };
+
+function connectEndpointUrls(discovered: RelayDiscoveredEnvironment): ReadonlyArray<string> {
+  const statusEndpoint = Option.getOrUndefined(discovered.status)?.endpoint;
+  const baseEndpoint = discovered.environment.endpoint;
+  const endpoint = statusEndpoint?.libp2pPeerId !== undefined ? statusEndpoint : baseEndpoint;
+  if (endpoint.providerKind !== "libp2p_tunnel") {
+    return [endpoint.httpBaseUrl].filter((url) => !isLoopbackUrl(url));
+  }
+  if (!endpoint.libp2pPeerId) {
+    return [];
+  }
+  const parsedHttpBase = parsedUrl(endpoint.httpBaseUrl);
+  const fallbackRelayOrigin = parsedHttpBase?.pathname.startsWith("/t/")
+    ? parsedHttpBase.origin
+    : undefined;
+  const relayOrigin =
+    discovered.relayUrl && discovered.relayUrl.trim().length > 0
+      ? discovered.relayUrl
+      : fallbackRelayOrigin;
+  const relayMultiaddrs = [
+    ...(statusEndpoint?.libp2pRelayMultiaddrs ?? []),
+    ...(baseEndpoint.libp2pRelayMultiaddrs ?? []),
+  ];
+  const directMultiaddrs = [
+    ...(statusEndpoint?.libp2pDirectMultiaddrs ?? []),
+    ...(baseEndpoint.libp2pDirectMultiaddrs ?? []),
+  ];
+  const formatted = formatLibp2pPeerUrl({
+    peerId: endpoint.libp2pPeerId,
+    ...(relayOrigin ? { relayOrigin } : {}),
+    relayMultiaddrs,
+    directMultiaddrs,
+  });
+  const parsed = parseLibp2pPeerUrl(formatted);
+  if (
+    !parsed ||
+    (!parsed.relayOrigin &&
+      parsed.relayMultiaddrs.length === 0 &&
+      parsed.directMultiaddrs.length === 0)
+  ) {
+    return [];
+  }
+  return [formatted];
+}
 
 /**
  * The catalog's machines other than the thread's own, in catalog order, then those only T3
@@ -132,14 +177,33 @@ export function linkableMachines(input: {
   const saved = input.environments
     .filter((environment) => environment.environmentId !== input.threadEnvironmentId)
     .map((environment) => {
-      const reported = (environment.serverConfig?.directEndpoints ?? []).map(
-        (endpoint) => endpoint.httpBaseUrl,
+      const reported = (environment.serverConfig?.directEndpoints ?? []).flatMap((endpoint) =>
+        endpoint.kind !== "lan" || endpoint.httpBaseUrl.startsWith("https:")
+          ? [endpoint.httpBaseUrl]
+          : [],
       );
       const routes = connectionRoutes(environment.entry).flatMap((route) => {
-        const url = route.target._tag === "RelayConnectionTarget" ? null : routeHttpBaseUrl(route);
+        if (route.target._tag === "RelayConnectionTarget") return [];
+        const profile = Option.getOrNull(route.profile);
+        if (profile?._tag === "BearerConnectionProfile" && profile.lanPeer) {
+          return [
+            formatLibp2pPeerUrl({
+              peerId: profile.lanPeer.peerId,
+              relayMultiaddrs: [],
+              directMultiaddrs: profile.lanPeer.direct,
+            }),
+          ];
+        }
+        const url = routeHttpBaseUrl(route);
         return url === null ? [] : [url];
       });
-      const connect = input.connect.get(environment.environmentId)?.environment.endpoint;
+      const discovered = input.connect.get(environment.environmentId);
+      const connect = discovered === undefined ? [] : connectEndpointUrls(discovered);
+      const urls = [...new Set([...reported, ...routes, ...connect])].filter(
+        (url) => !isLoopbackUrl(url),
+      );
+      const fallbackLanPeer =
+        urls.length === 0 ? environment.serverConfig?.environment.lanPeer : undefined;
       return {
         environmentId: environment.environmentId,
         label: environment.entry.target.label,
@@ -148,13 +212,16 @@ export function linkableMachines(input: {
         connectOnly: false,
         linked: linkedIds.has(environment.environmentId),
         saved: { enabled: environment.entry.enabled, connection: environment.connection },
-        urls: [
-          ...new Set([
-            ...reported,
-            ...routes,
-            ...(connect === undefined ? [] : [connect.httpBaseUrl]),
-          ]),
-        ].filter((url) => !isLoopbackUrl(url)),
+        urls:
+          fallbackLanPeer === undefined
+            ? urls
+            : [
+                formatLibp2pPeerUrl({
+                  peerId: fallbackLanPeer.peerId,
+                  relayMultiaddrs: [],
+                  directMultiaddrs: fallbackLanPeer.direct,
+                }),
+              ],
       };
     });
   const savedIds = new Set<string>(saved.map((machine) => machine.environmentId));
@@ -164,7 +231,8 @@ export function linkableMachines(input: {
         environment.environmentId !== input.threadEnvironmentId &&
         !savedIds.has(environment.environmentId),
     )
-    .map(({ environment, status }) => {
+    .map((discovered) => {
+      const { environment, status } = discovered;
       const descriptor = Option.getOrUndefined(status)?.descriptor;
       return {
         environmentId: environment.environmentId,
@@ -176,7 +244,7 @@ export function linkableMachines(input: {
         connectOnly: true,
         linked: linkedIds.has(environment.environmentId),
         saved: null,
-        urls: [environment.endpoint.httpBaseUrl].filter((url) => !isLoopbackUrl(url)),
+        urls: connectEndpointUrls(discovered),
       };
     });
   return [...saved, ...connectOnly];
@@ -263,12 +331,12 @@ export function linkRequestTarget(
   choice: string | null,
   resolve: M = mFallback,
 ): LinkRequestTarget {
-  const asked = item.url === undefined ? undefined : originOf(item.url);
+  const asked = item.url === undefined ? undefined : peerUrlIdentity(item.url);
   // Two machines on separate networks can share a private address.
   const [reached, ...others] =
     asked === undefined
       ? []
-      : machines.filter((machine) => machine.urls.some((url) => originOf(url) === asked));
+      : machines.filter((machine) => machine.urls.some((url) => peerUrlIdentity(url) === asked));
   const chosen =
     item.url === undefined
       ? (item.environmentId ?? choice)

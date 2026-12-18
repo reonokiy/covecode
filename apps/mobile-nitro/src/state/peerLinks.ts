@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { hasRelayRoute } from "@t3tools/client-runtime/connection";
 import {
   linkableMachines,
   type LinkableMachine,
@@ -15,9 +16,10 @@ import {
 import { createPeerPairingCodeCommand } from "@t3tools/client-runtime/state/peerPairingCode";
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { AuthMcpClientAccess, EnvironmentId } from "@t3tools/contracts";
+import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 import * as Result from "effect/Result";
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 import { connectionAtomRuntime } from "../connection/runtime.ts";
 import { buildPairingUrl } from "../features/settings/pairing.ts";
@@ -60,15 +62,44 @@ export function useLinkableMachines(
 ): ReadonlyArray<LinkableMachine> {
   const presentations = useAtomValue(environmentPresentations.presentationsAtom);
   const discovery = useAtomValue(relayEnvironmentDiscovery.stateValueAtom);
+  const environments = [...presentations.entries()].map(([id, presentation]) => ({
+    ...presentation,
+    environmentId: id,
+  }));
+  // Connect hosts are listed once requested, or refreshed when a relay peer lacks discovery details.
+  const discoverIfUnasked = useEffectEvent(() => {
+    if (discovery.refreshing) return;
+    const needsRefresh =
+      discovery.environments.size === 0 ||
+      environments.some((environment) => {
+        if (environment.environmentId === environmentId || !hasRelayRoute(environment.entry)) {
+          return false;
+        }
+        const discovered = discovery.environments.get(environment.environmentId);
+        if (discovered === undefined) return true;
+        const statusEndpoint = Option.getOrUndefined(discovered.status)?.endpoint;
+        const endpoint =
+          statusEndpoint?.libp2pPeerId !== undefined
+            ? statusEndpoint
+            : discovered.environment.endpoint;
+        return endpoint.providerKind === "libp2p_tunnel" && !endpoint.libp2pPeerId;
+      });
+    if (needsRefresh) {
+      void runAtomCommand(appAtomRegistry, relayEnvironmentDiscovery.refresh, undefined, {
+        reportFailure: false,
+      });
+    }
+  });
+  // Discovery follows the picker's visibility, which a card's mount or a dialog's open sets.
+  useEffect(() => {
+    if (enabled) discoverIfUnasked();
+  }, [enabled]);
   const links = useAtomValue(
     enabled ? peerLinkEnvironment.list({ environmentId, input: {} }) : NO_LINKS,
   );
   if (!enabled) return [];
   return linkableMachines({
-    environments: [...presentations.entries()].map(([id, presentation]) => ({
-      ...presentation,
-      environmentId: id,
-    })),
+    environments,
     threadEnvironmentId: environmentId,
     links: AsyncResult.getOrElse(links, () => null)?.links ?? [],
     connect: discovery.environments,

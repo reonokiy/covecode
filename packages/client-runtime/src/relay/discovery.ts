@@ -33,6 +33,7 @@ export interface RelayDiscoveredEnvironment {
   readonly availability: RelayEnvironmentAvailability;
   readonly status: Option.Option<RelayEnvironmentStatusResponse>;
   readonly error: Option.Option<ConnectionAttemptError>;
+  readonly relayUrl?: string;
 }
 
 export interface RelayEnvironmentDiscoveryState {
@@ -289,6 +290,7 @@ export const make = Effect.fn("RelayEnvironmentDiscovery.make")(function* () {
           availability: "checking",
           status: Option.none(),
           error: Option.none(),
+          relayUrl: relay.relayUrl,
         });
       }
       yield* SubscriptionRef.update(state, (current) => ({

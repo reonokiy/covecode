@@ -13,6 +13,7 @@ import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
 import { mFallback, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
+import { parseLibp2pPeerUrl } from "@t3tools/shared/peerUrl";
 
 import {
   deriveRunlessWorkStartedAt,
@@ -106,7 +107,11 @@ export async function connectLinkedEnvironment(options: {
     if (host !== null) break;
   }
   if (pairing.type === "unsupported") {
-    return { type: "manual", label, host: host ?? urls[0] ?? null };
+    return {
+      type: "manual",
+      label,
+      host: host ?? urls.find((url) => parseLibp2pPeerUrl(url) === null) ?? null,
+    };
   }
   if (host === null) return { type: "unreachable", label };
   return (await options.pair({ host, pairingCode: pairing.credential }))
