@@ -631,6 +631,12 @@ describe("cove-cp", () => {
           nowIso: DateTime.formatIso(now),
         });
 
+        const probe = () =>
+          Effect.promise(() =>
+            httpRequestJson({ url: `${other.baseUrl}/t/${endpointKey}/.well-known/cove-tunnel` }),
+          );
+        expect(yield* probe()).toEqual({ status: 503, body: { error: "tunnel_unavailable" } });
+
         const connectorToken = deriveTunnelConnectorToken(tunnelSecret, {
           endpointKey,
           tunnelId,
@@ -651,6 +657,7 @@ describe("cove-cp", () => {
           (t) => Effect.promise(() => t.stop()).pipe(Effect.ignore),
         );
 
+        expect((yield* probe()).status).toBe(200);
         const envListConnected = yield* Effect.promise(() =>
           httpRequestJson({
             url: `${other.baseUrl}/v1/environments`,

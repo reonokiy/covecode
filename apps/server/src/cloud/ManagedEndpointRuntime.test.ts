@@ -314,6 +314,7 @@ describe("CloudManagedEndpointRuntime (libp2p)", () => {
       const runtime = yield* buildRuntime({
         connectRelay: async (opts) => {
           starts += 1;
+          if (starts === 3) throw new Error("Relay temporarily unreachable");
           opts.onStatusChange?.({
             state: "connected",
             peerId: `peer-${starts}`,
@@ -350,6 +351,12 @@ describe("CloudManagedEndpointRuntime (libp2p)", () => {
       expect(stops).toBe(1);
       expect(starts).toBe(2);
       expect((yield* runtime.inspectConnector)?.pid).toBe(2);
+
+      expect(yield* runtime.restartConnector(2, Effect.succeed(true))).toBe(false);
+      expect(yield* runtime.inspectConnector).toBeNull();
+      expect(Option.getOrNull(yield* Stream.runHead(runtime.recoveryRequests))).toEqual(
+        sampleConfig,
+      );
     }),
   );
 

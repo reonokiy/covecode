@@ -353,7 +353,7 @@ export const make = Effect.fn("CloudManagedEndpointRuntime.make")(function* (
 
   const reconcileConfig = Effect.fn("CloudManagedEndpointRuntime.reconcileConfig")(function* (
     config: RelayManagedEndpointRuntimeConfig | null,
-    options?: { readonly origin?: RelayManagedEndpointOrigin },
+    options?: { readonly origin?: RelayManagedEndpointOrigin; readonly recoverOnFailure?: boolean },
   ) {
     if (!connectAllowed || !config) {
       yield* stopActive;
@@ -392,6 +392,7 @@ export const make = Effect.fn("CloudManagedEndpointRuntime.make")(function* (
       }
     }
     if (relayMultiaddrs.length === 0) {
+      if (options?.recoverOnFailure) yield* Queue.offer(recoveryRequests, config);
       const reason = "Control plane did not advertise any libp2p relay multiaddrs.";
       yield* Ref.set(lastFailureRef, reason);
       yield* Effect.logWarning(reason, {
@@ -470,7 +471,7 @@ export const make = Effect.fn("CloudManagedEndpointRuntime.make")(function* (
         tunnelId: config.tunnelId,
         tunnelName: config.tunnelName,
       });
-      if (unauthorized) {
+      if (unauthorized || options?.recoverOnFailure) {
         yield* Queue.offer(recoveryRequests, config);
       }
       return {
@@ -590,8 +591,9 @@ export const make = Effect.fn("CloudManagedEndpointRuntime.make")(function* (
     yield* stopActive;
     const desired = yield* Ref.get(desiredConfigRef);
     if (!desired) return false;
-    yield* reconcileConfig(desired);
-    return true;
+    // Once stopped, there is no connector left for the reachability probe to retry.
+    const result = yield* reconcileConfig(desired, { recoverOnFailure: true });
+    return result.status === "running";
   }, reconcileSemaphore.withPermits(1));
 
   const inspectConnector = Effect.gen(function* () {

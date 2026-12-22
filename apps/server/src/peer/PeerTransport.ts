@@ -141,6 +141,7 @@ const normalizePeerUrl = (url: string): Effect.Effect<string, PeerLinkError> => 
 const make = Effect.gen(function* () {
   const httpClient = yield* HttpClient.HttpClient;
   const createTunnel = yield* CreateLibp2pClientTunnel;
+  const clock = yield* Clock.Clock;
   const baseFetchClient = Context.get(
     yield* Layer.build(FetchHttpClient.layer),
     HttpClient.HttpClient,
@@ -204,6 +205,42 @@ const make = Effect.gen(function* () {
         void stopEntry(entry);
       }
     }
+  };
+
+  const releaseEntry = (entry: PooledTunnel) => {
+    entry.inFlight -= 1;
+    entry.lastUsedAt = clock.currentTimeMillisUnsafe();
+    if (entry.retired && entry.inFlight === 0) void stopEntry(entry);
+    else evictIdleTunnels(entry.lastUsedAt);
+  };
+
+  // Fetch resolves at headers. A retired tunnel must outlive every open response body.
+  const holdResponse = (entry: PooledTunnel, result: Response, signal: AbortSignal) => {
+    if (!result.body) return result;
+    const reader = result.body.getReader();
+    entry.inFlight += 1;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const abort = () => {
+          controller.error(signal.reason);
+          void reader.cancel(signal.reason).catch(() => {});
+        };
+        const release = () => {
+          signal.removeEventListener("abort", abort);
+          releaseEntry(entry);
+        };
+        void reader.closed.then(release, release);
+        if (signal.aborted) abort();
+        else signal.addEventListener("abort", abort, { once: true });
+      },
+      async pull(controller) {
+        const { done, value } = await reader.read();
+        if (done) controller.close();
+        else controller.enqueue(value);
+      },
+      cancel: (reason) => reader.cancel(reason),
+    });
+    return new Response(body, result);
   };
 
   const invalidateEntry = (entry: PooledTunnel, relayOrigin: string | undefined) => {
@@ -424,7 +461,8 @@ const make = Effect.gen(function* () {
                 const webRequest =
                   input instanceof Request && init === undefined ? input : new Request(input, init);
                 try {
-                  return await tunnel.fetch(webRequest);
+                  const result = await tunnel.fetch(webRequest);
+                  return holdResponse(entry, result, webRequest.signal);
                 } catch (error) {
                   if (!webRequest.signal.aborted) {
                     invalidateEntry(entry, p2p.relayOrigin);
@@ -437,16 +475,7 @@ const make = Effect.gen(function* () {
                 Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
               );
             }),
-          (entry) =>
-            Effect.map(Clock.currentTimeMillis, (finishedAt) => {
-              entry.inFlight = Math.max(0, entry.inFlight - 1);
-              entry.lastUsedAt = finishedAt;
-              if (entry.retired && entry.inFlight === 0) {
-                void stopEntry(entry);
-              } else {
-                evictIdleTunnels(finishedAt);
-              }
-            }),
+          (entry) => Effect.sync(() => releaseEntry(entry)),
         );
       }),
     );

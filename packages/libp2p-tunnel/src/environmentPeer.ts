@@ -20,8 +20,7 @@ import {
 } from "./diagnostics.ts";
 import {
   createPeerConnector,
-  evictStaleRelayConnections,
-  isRelayRejection,
+  dialRelayCircuits,
   type ActivePeerTransport,
 } from "./peerConnector.ts";
 import { loadOrCreateLibp2pPrivateKey, type TunnelTransportMode } from "./protocols.ts";
@@ -156,35 +155,11 @@ export async function openEnvironmentPeer(options: EnvironmentPeerOptions) {
             await waitForEvent(changes, "address", signal);
         }
       }
-      let sawRelayTransportFailure = false;
-      for (const relayAddr of relayHints) {
-        const circuitAddr = buildCircuitTargetMultiaddr(relayAddr, options.targetPeerId);
-        try {
-          return await runTimedDial(
-            attempts,
-            "relay",
-            [circuitAddr],
-            () =>
-              node.dial(multiaddr(circuitAddr), {
-                signal: AbortSignal.any([lifetimeSignal, AbortSignal.timeout(10_000)]),
-              }),
-            (conn) => conn.remoteAddr.toString(),
-          );
-        } catch (error) {
-          lastError = error;
-          if (!isRelayRejection(error)) sawRelayTransportFailure = true;
-        }
-      }
-      if (
-        sawRelayTransportFailure &&
-        !lifetimeSignal.aborted &&
-        node.getConnections(targetPeer).every((conn) => conn.status !== "open")
-      ) {
-        evictStaleRelayConnections(
-          node,
-          targetPeer,
-          "Relay dial failed; evicting stale relay connection",
+      if (relayHints.length) {
+        const circuits = relayHints.map((address) =>
+          buildCircuitTargetMultiaddr(address, options.targetPeerId),
         );
+        return dialRelayCircuits(node, targetPeer, circuits, lifetimeSignal, attempts);
       }
       throw lastError instanceof Error
         ? lastError

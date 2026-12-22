@@ -872,7 +872,13 @@ export async function startControlPlaneServer(
               )
             : Promise.resolve(tunnelRegistry.isEndpointConnected(match.endpointKey));
           void online.then(
-            (ready) => res.writeHead(ready ? 200 : 503).end(),
+            (ready) => {
+              if (ready) res.writeHead(200).end();
+              else
+                res
+                  .writeHead(503, { "content-type": "application/json" })
+                  .end('{"error":"tunnel_unavailable"}');
+            },
             () => res.writeHead(503).end(),
           );
         } else {

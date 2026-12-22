@@ -733,6 +733,8 @@ it.effect(
           stopped: boolean;
         }> = [];
         let failNextFetch = false;
+        const pending = new TransformStream<Uint8Array>();
+        let cancelled = false;
 
         const fakeHttp = HttpClient.make((request) => {
           if (request.url === "https://relay.example/.well-known/cove-control-plane") {
@@ -778,6 +780,19 @@ it.effect(
                 failNextFetch = false;
                 throw new Error("tunnel broken");
               }
+              if (req.url.endsWith("/stream")) return new Response(pending.readable);
+              if (req.url.endsWith("/unread")) {
+                return new Response(
+                  new ReadableStream<Uint8Array>({
+                    start(controller) {
+                      controller.enqueue(new Uint8Array([1]));
+                    },
+                    cancel() {
+                      cancelled = true;
+                    },
+                  }),
+                );
+              }
               return new Response(JSON.stringify({ url: req.url }), {
                 status: 200,
                 headers: { "content-type": "application/json" },
@@ -802,8 +817,10 @@ it.effect(
         expect(endpoint.baseUrl).toBe("http://cove.invalid");
 
         // Repeated calls within 60s reuse both relay discovery and the pooled tunnel.
-        yield* endpoint.httpClient.get(`${endpoint.baseUrl}/one`).pipe(Effect.scoped);
-        yield* endpoint.httpClient.get(`${endpoint.baseUrl}/two`).pipe(Effect.scoped);
+        const getText = (client: HttpClient.HttpClient, path: string) =>
+          client.get(endpoint.baseUrl + path).pipe(Effect.flatMap((response) => response.text));
+        yield* getText(endpoint.httpClient, "/one");
+        yield* getText(endpoint.httpClient, "/two");
         expect(controlPlaneCalls).toBe(1);
         expect(created).toHaveLength(1);
         expect(created[0]!.stopped).toBe(false);
@@ -816,7 +833,7 @@ it.effect(
           .pipe(Effect.scoped, Effect.flip);
         expect(created[0]!.stopped).toBe(true);
 
-        yield* endpoint.httpClient.get(`${endpoint.baseUrl}/four`).pipe(Effect.scoped);
+        yield* getText(endpoint.httpClient, "/four");
         expect(controlPlaneCalls).toBe(2);
         expect(created).toHaveLength(2);
         expect(created[1]!.relayMultiaddrs).toEqual(["/dns4/relay.example/tcp/4002/ws"]);
@@ -831,12 +848,36 @@ it.effect(
             directMultiaddrs: [],
           });
           const ep = yield* transport.endpointFor(url);
-          yield* ep.httpClient.get(`${ep.baseUrl}/ping`).pipe(Effect.scoped);
+          yield* getText(ep.httpClient, "/ping");
         }
         // Entry 1 (past 5 min idle) and the oldest of the 17 entries (cap 16 idle) were stopped.
         expect(created[1]!.stopped).toBe(true);
         expect(created[2]!.stopped).toBe(true);
         expect(created.at(-1)!.stopped).toBe(false);
+
+        const first = yield* endpoint.httpClient.get(`${endpoint.baseUrl}/stream`);
+        const original = created.at(-1)!;
+        const updated = yield* transport.endpointFor(
+          `${SAMPLE_PEER_URL}&addr=/ip4/198.51.100.2/tcp/4001/p2p/${SAMPLE_PEER_ID}`,
+        );
+        yield* getText(updated.httpClient, "/new");
+        expect(original.stopped).toBe(false);
+        const body = yield* first.text.pipe(Effect.forkChild);
+        yield* Effect.promise(async () => {
+          const writer = pending.writable.getWriter();
+          await writer.write(new TextEncoder().encode("last chunk"));
+          await writer.close();
+        });
+        expect(yield* Fiber.join(body)).toBe("last chunk");
+        expect(original.stopped).toBe(true);
+
+        const unread = created.at(-1)!;
+        yield* HttpClient.withScope(updated.httpClient)
+          .get(`${updated.baseUrl}/unread`)
+          .pipe(Effect.scoped);
+        yield* getText(endpoint.httpClient, "/replaced");
+        expect(cancelled).toBe(true);
+        expect(unread.stopped).toBe(true);
 
         // Closing the transport scope stops every remaining pooled tunnel.
         yield* Scope.close(transportScope, Exit.void);

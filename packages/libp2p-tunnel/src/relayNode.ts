@@ -260,7 +260,7 @@ export async function createRelayLibp2pNode(
 
         const confirmTimeoutMs = options.registrationConfirmTimeoutMs ?? 15_000;
         const record: InternalRegistrationRecord = {
-          ready: !options.onEndpointReady,
+          ready: false,
           connection,
           endpointKey,
           endpointId,
@@ -286,14 +286,12 @@ export async function createRelayLibp2pNode(
             options.onEndpointDisconnected?.(endpointKey);
           }
         }
-        if (options.onEndpointReady) {
-          const timer = setTimeout(() => {
-            if (registrations.get(endpointKey) !== record || record.ready) return;
-            registrations.delete(endpointKey);
-            closeConnection(connection, "Tunnel reservation confirmation timed out");
-          }, confirmTimeoutMs);
-          record.clearReadyTimeout = () => clearTimeout(timer);
-        }
+        const timer = setTimeout(() => {
+          if (registrations.get(endpointKey) !== record || record.ready) return;
+          registrations.delete(endpointKey);
+          closeConnection(connection, "Tunnel reservation confirmation timed out");
+        }, confirmTimeoutMs);
+        record.clearReadyTimeout = () => clearTimeout(timer);
         registrations.set(endpointKey, record);
         if (
           previous &&
@@ -311,7 +309,7 @@ export async function createRelayLibp2pNode(
             closeConnection(previous.connection, "Superseded by newer tunnel registration");
           }
         }
-        await writeJsonLine(stream, { ok: true, confirmReservation: !!options.onEndpointReady });
+        await writeJsonLine(stream, { ok: true, confirmReservation: true });
       } catch (error) {
         stream.abort(error instanceof Error ? error : new Error(String(error)));
       }

@@ -327,7 +327,6 @@ describe("libp2p-tunnel", () => {
     const relay = await createRelayLibp2pNode({
       listenMultiaddrs: ["/ip4/127.0.0.1/tcp/0/ws"],
       validateRegistration: () => true,
-      onEndpointReady: () => {},
       registrationConfirmTimeoutMs: 100,
     });
     cleanups.push(() => relay.stop());
@@ -470,12 +469,30 @@ describe("libp2p-tunnel", () => {
     await Promise.all([firstReady.promise, secondReady.promise]);
     await first.stop();
     expect(tunnel.isConnected()).toBe(true);
+    // The first relay accepts TCP but never finishes the WebSocket handshake.
+    const stalledClosed = Promise.withResolvers<void>();
+    const sockets = new Set<NodeNet.Socket>();
+    const stalled = NodeNet.createServer((socket) => {
+      sockets.add(socket);
+      socket.on("error", () => {});
+      socket.on("close", () => stalledClosed.resolve());
+      socket.resume();
+    });
+    await new Promise<void>((resolve) => stalled.listen(0, "127.0.0.1", resolve));
+    cleanups.push(async () => {
+      for (const socket of sockets) socket.destroy();
+      await new Promise<void>((resolve) => stalled.close(() => resolve()));
+    });
+    const address = stalled.address();
+    if (!address || typeof address === "string") throw new Error("Missing relay address");
+    const slow = `/ip4/127.0.0.1/tcp/${address.port}/ws/p2p/${first.peerId}`;
     const peer = await openEnvironmentPeer({
-      relayMultiaddrs: second.getMultiaddrs(),
+      relayMultiaddrs: [slow, ...second.getMultiaddrs()],
       targetPeerId: tunnel.peerId,
       mode: "relay",
     });
     cleanups.push(peer.stop);
+    expect(await Promise.race([peer.connect(), stalledClosed.promise])).toBe("relay");
     const res = await desktopHttpClient(peer).fetch(new Request("https://cove.invalid/healthz"));
     expect(res.status).toBe(200);
   });
@@ -978,6 +995,10 @@ describe("libp2p-tunnel", () => {
       relayConn.remotePeer.toString(),
       relayMultiaddr.encapsulate("/p2p-circuit"),
     );
+
+    const ready = await relayConn.newStream(COVE_TUNNEL_REGISTER_PROTOCOL);
+    await writeJsonLine(ready, { ready: true, endpointKey: options.endpointKey });
+    expect(await readBoundedJsonLine(ready)).toEqual({ ok: true });
 
     const peerId = node.peerId.toString();
     const circuitAddr = node

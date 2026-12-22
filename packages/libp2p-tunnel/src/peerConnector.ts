@@ -1,17 +1,108 @@
 // oxlint-disable effecttsgo/global-date, effecttsgo/global-timers -- libp2p-tunnel is a standalone transport package with no Effect dependency.
+import { CODE_P2P, CODE_P2P_CIRCUIT, multiaddr } from "@multiformats/multiaddr";
 import { raceSignal } from "race-signal";
 import type { Connection, Libp2p, PeerId } from "@libp2p/interface";
+
+import { runTimedDial, type DialAttemptLog } from "./diagnostics.ts";
 
 export type ActivePeerTransport = "direct" | "relay" | "disconnected";
 
 const STREAM_NEGOTIATION_TIMEOUT_MS = 8_000;
 
-export const isRelayRejection = (error: unknown): boolean =>
+const isRelayRejection = (error: unknown): boolean =>
   error instanceof AggregateError
     ? error.errors.length > 0 && error.errors.every(isRelayRejection)
     : error instanceof Error && error.name === "InvalidMessageError";
 
-export function evictStaleRelayConnections(node: Libp2p, targetPeer: PeerId, reason: string) {
+// libp2p coalesces pending dials by destination peer and tries its addresses serially.
+// Race the first hops instead, then open the circuit over an established relay connection.
+async function raceRelays(node: Libp2p, addresses: readonly string[], lifetime: AbortSignal) {
+  const finished = new AbortController();
+  const signal = AbortSignal.any([lifetime, finished.signal, AbortSignal.timeout(10_000)]);
+  if (addresses.length === 0) throw new Error("No relay addresses available");
+  if (addresses.length === 1) return node.dial(multiaddr(addresses[0]!), { signal });
+
+  const parallel = Math.min(4, addresses.length);
+  let next = parallel;
+  let pendingCircuit: Promise<Connection> | undefined;
+  let circuitsTried = 0;
+  // Reserve half the overall budget for the final circuit and first-hop handshakes.
+  const hopTimeout = Math.min(3_000, Math.ceil(5_000 / (addresses.length - 1)));
+  const dial = async (index: number): Promise<Connection> => {
+    if (index > 0 && !signal.aborted) {
+      const delay = AbortSignal.any([signal, AbortSignal.timeout(index * 200)]);
+      await new Promise<void>((resolve) =>
+        delay.addEventListener("abort", () => resolve(), { once: true }),
+      );
+    }
+    for (;;) {
+      signal.throwIfAborted();
+      try {
+        const circuit = multiaddr(addresses[index]!);
+        const relay = circuit.decapsulateCode(CODE_P2P_CIRCUIT);
+        if (relay.getComponents().at(-1)?.code !== CODE_P2P) {
+          throw new Error("Relay address is missing its peer ID");
+        }
+        await node.dial(relay, {
+          signal:
+            next < addresses.length
+              ? AbortSignal.any([signal, AbortSignal.timeout(2_000)])
+              : signal,
+        });
+        // Separate the destination dials so a relay that stalls during HOP cannot
+        // make libp2p attach the next ready circuit to the same timed-out request.
+        const open = () => {
+          circuitsTried += 1;
+          return node.dial(circuit, {
+            signal:
+              circuitsTried < addresses.length
+                ? AbortSignal.any([signal, AbortSignal.timeout(hopTimeout)])
+                : signal,
+          });
+        };
+        pendingCircuit = pendingCircuit ? pendingCircuit.catch(open) : open();
+        return await pendingCircuit;
+      } catch (error) {
+        if (next >= addresses.length) throw error;
+        index = next++;
+      }
+    }
+  };
+  try {
+    return await Promise.any(Array.from({ length: parallel }, (_, index) => dial(index)));
+  } finally {
+    finished.abort();
+  }
+}
+
+export async function dialRelayCircuits(
+  node: Libp2p,
+  peer: PeerId,
+  addresses: readonly string[],
+  signal: AbortSignal,
+  attempts: DialAttemptLog,
+) {
+  try {
+    return await runTimedDial(
+      attempts,
+      "relay",
+      addresses,
+      () => raceRelays(node, addresses, signal),
+      (conn) => conn.remoteAddr.toString(),
+    );
+  } catch (error) {
+    if (
+      !signal.aborted &&
+      !isRelayRejection(error) &&
+      node.getConnections(peer).every((conn) => conn.status !== "open")
+    ) {
+      evictStaleRelayConnections(node, peer, "Relay dial failed; evicting stale relay connection");
+    }
+    throw error;
+  }
+}
+
+function evictStaleRelayConnections(node: Libp2p, targetPeer: PeerId, reason: string) {
   for (const other of node.getConnections()) {
     if (!other.remotePeer.equals(targetPeer)) {
       other.abort(new Error(reason));

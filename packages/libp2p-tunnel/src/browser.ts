@@ -15,11 +15,7 @@ import {
   snapshotConnections,
   type ClientP2pTunnelDiagnostics,
 } from "./diagnostics.ts";
-import {
-  createPeerConnector,
-  evictStaleRelayConnections,
-  isRelayRejection,
-} from "./peerConnector.ts";
+import { createPeerConnector, dialRelayCircuits } from "./peerConnector.ts";
 import { peerHttpClient } from "./peerHttpClient.ts";
 
 export async function openBrowserTunnel(input: {
@@ -113,31 +109,7 @@ export async function openBrowserTunnel(input: {
         if (!direct.length) throw new Error("No browser-accessible address for the paired peer");
         return tryDirect(signal, "direct");
       }
-      try {
-        return await runTimedDial(
-          attempts,
-          "relay",
-          relayed.map(String),
-          () =>
-            node.dial(relayed, {
-              signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
-            }),
-          (conn) => conn.remoteAddr.toString(),
-        );
-      } catch (error) {
-        if (
-          !signal.aborted &&
-          !isRelayRejection(error) &&
-          node.getConnections(peer).every((connection) => connection.status !== "open")
-        ) {
-          evictStaleRelayConnections(
-            node,
-            peer,
-            "Relay dial failed; evicting stale relay connection",
-          );
-        }
-        throw error;
-      }
+      return dialRelayCircuits(node, peer, relayed.map(String), signal, attempts);
     },
   });
 

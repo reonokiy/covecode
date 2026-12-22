@@ -167,7 +167,7 @@ const make = Effect.gen(function* () {
     body: unknown,
     headers: Record<string, string>,
   ) =>
-    targetClient.execute(
+    HttpClient.withScope(targetClient).execute(
       HttpClientRequest.post(`${baseUrl}/mcp`).pipe(
         HttpClientRequest.setHeaders({
           accept: "application/json, text/event-stream",
@@ -247,6 +247,7 @@ const make = Effect.gen(function* () {
     // Only the handshake is bounded: a forwarded tool call may wait for minutes.
     (effect, { url }) =>
       effect.pipe(
+        Effect.scoped,
         Effect.timeout(PeerLinks.probeTimeout(url)),
         Effect.catchTags({
           HttpClientError: (cause) => Effect.fail(new PeerSessionNotStarted({ cause })),
@@ -302,6 +303,16 @@ const make = Effect.gen(function* () {
             "mcp-session-id": sessionId,
             "mcp-protocol-version": PROTOCOL_VERSION,
           },
+        ).pipe(
+          Effect.flatMap(({ status, headers, text }) =>
+            status === 200
+              ? recordLinkExpiry(resolved.link, headers).pipe(
+                  Effect.andThen(text),
+                  Effect.map((body) => ({ status, headers, body })),
+                )
+              : Effect.succeed({ status, headers, body: "" }),
+          ),
+          Effect.scoped,
         );
       const existing = (yield* Ref.get(sessions)).get(sessionKey);
       const sessionId = existing ?? (yield* openSession(resolved, limitHeader));
@@ -332,9 +343,8 @@ const make = Effect.gen(function* () {
           message: `The linked environment answered HTTP ${response.status}.`,
         });
       }
-      yield* recordLinkExpiry(resolved.link, response.headers);
       const body = yield* decodeToolCallResponse(
-        responseJson(response.headers["content-type"], yield* response.text),
+        responseJson(response.headers["content-type"], response.body),
       ).pipe(
         Effect.mapError(
           () =>
